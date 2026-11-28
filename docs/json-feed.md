@@ -6,7 +6,7 @@ wallpaper and screen saver; enabling it never changes Immich/Google selection.
 
 The complete wire format, JSON example with image/video attachments and pagination,
 refresh/cache limits and shared image behavior are documented in the pinned
-[shared media provider](https://github.com/rainu/libcountertop/blob/c932e5c13a2e2cd993721539ee74829200d494fe/docs/json-feed.md).
+[shared media provider](https://github.com/rainu/libcountertop/blob/ef1e7d9d4fda32ccd6ca6d0a1f0534802b576b7b/docs/json-feed.md).
 
 Video cards open the existing video playback UI. CDN links are kept behind an
 opaque in-process URL so player errors, metadata and diagnostics cannot expose
