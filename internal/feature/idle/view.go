@@ -19,6 +19,6 @@ func newView() *idleview.View {
 	return idleview.New(idleview.Dependencies{
 		Read:    func() idleview.Settings { return settings(config.Get()) },
 		Visuals: visuals.Get(), GPU: gpu.Get(), Display: display.Get(), Shell: shell.Get(),
-		Photos: photos.Get(),
+		Photos: photos.Get().Source("saver"),
 	})
 }

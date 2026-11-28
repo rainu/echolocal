@@ -31,10 +31,12 @@ import (
 	"github.com/ygelfand/echolocal/internal/feature/chromecast"
 	"github.com/ygelfand/echolocal/internal/feature/media"
 	"github.com/ygelfand/echolocal/internal/feature/playout"
+	"github.com/ygelfand/echolocal/internal/feedvideo"
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/layout"
 	"github.com/ygelfand/echolocal/internal/networkmedia"
+	"github.com/ygelfand/libcountertop/pkg/media/photos"
 )
 
 func init() {
@@ -60,13 +62,15 @@ type Receiver struct {
 	handler http.Handler
 	youtube *webreceiver.YouTube
 	network *networkmedia.Player
+	feed    *feedvideo.Transport
 }
 
 var Get = sync.OnceValue(func() *Receiver {
 	output := playout.New()
 	client := fetch.Client(0)
 	transport := networkmedia.NewTransport(Source(), client.Transport)
-	client.Transport = transport
+	feed := feedvideo.New(transport)
+	client.Transport = feed
 	p := urlplayer.New(urlplayer.Options{
 		Output: output,
 		Screen: true,
@@ -87,6 +91,7 @@ var Get = sync.OnceValue(func() *Receiver {
 	network := networkmedia.Wrap(shared.Route(p, y), Source(), transport)
 	r := newReceiver(network, mediaVolume{})
 	r.network = network
+	r.feed = feed
 	r.youtube = y
 	Source().Changed = func() { _ = r.player.Stop() }
 	media.Get().SetURLHandler(r.speaker)
@@ -277,3 +282,12 @@ var source = sync.OnceValue(
 )
 
 func Source() *networkmedia.Store { return source() }
+
+// PlayFeed uses the existing video UI/controls, never the image/wallpaper path.
+func (r *Receiver) PlayFeed(p photos.Picture) error {
+	target, err := r.feed.Select(p.URL)
+	if err != nil {
+		return err
+	}
+	return r.player.Load(cast.Media{ContentID: target, ContentType: p.MIME, StreamType: cast.StreamBuffered, Metadata: cast.Metadata{Title: "Feed video"}}, 0, true)
+}

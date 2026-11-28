@@ -1,0 +1,85 @@
+package feedvideo
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func TestOpaqueVideoURLPreservesRangeAndQueryWithoutExposingCDN(t *testing.T) {
+	var queried string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queried = r.URL.RawQuery
+		if r.Header.Get("Range") != "bytes=2-4" {
+			t.Error("range lost")
+		}
+		w.Header().Set("Content-Range", "bytes 2-4/10")
+		w.Header().Set("Content-Type", "video/mp4")
+		w.WriteHeader(206)
+		w.Write([]byte("abc"))
+	}))
+	defer srv.Close()
+	transport := New(http.DefaultTransport)
+	alias, e := transport.Select(srv.URL + "?token=private&rank=1")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if strings.Contains(alias, srv.URL) || strings.Contains(alias, "token") {
+		t.Fatal("private URL leaked")
+	}
+	req, _ := http.NewRequest("GET", alias, nil)
+	req.Header.Set("Range", "bytes=2-4")
+	req.Header.Set("Authorization", "must-not-forward")
+	resp, e := transport.RoundTrip(req)
+	if e != nil {
+		t.Fatal(e)
+	}
+	body, e := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if e != nil || string(body) != "abc" || queried != "token=private&rank=1" || resp.StatusCode != 206 || resp.Request.URL.String() != alias {
+		t.Fatal("source or response changed")
+	}
+	transport.Select(srv.URL + "?new=1")
+	if _, e = transport.RoundTrip(req); e == nil || strings.Contains(e.Error(), "private") {
+		t.Fatal("stale URL not revoked or leaked")
+	}
+}
+func TestFeedVideoRejectsUnsafeSourcesAndSanitizesErrors(t *testing.T) {
+	transport := New(http.DefaultTransport)
+	for _, raw := range []string{"file:///private", "http://u:p@example.com/video", "https://json-feed.invalid/1", "https://example.com/a#fragment"} {
+		if _, e := transport.Select(raw); e == nil {
+			t.Fatal("unsafe source accepted")
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "file:///private?token=secret", 302) }))
+	defer srv.Close()
+	alias, e := transport.Select(srv.URL + "?token=secret")
+	if e != nil {
+		t.Fatal(e)
+	}
+	req, _ := http.NewRequest("GET", alias, nil)
+	_, e = transport.RoundTrip(req)
+	if e == nil || strings.Contains(e.Error(), "secret") || strings.Contains(e.Error(), srv.URL) {
+		t.Fatalf("private transport error %v", e)
+	}
+}
+
+// A single budget is shared by all range responses for an opened feed video.
+func TestTransferBudgetIsSharedAndCannotOvershoot(t *testing.T) {
+	budget := &atomic.Int64{}
+	budget.Store((512 << 20) - 3)
+	cancel := func() {}
+	a := &boundedBody{ReadCloser: io.NopCloser(strings.NewReader("abcdefgh")), read: budget, cancel: cancel}
+	b := &boundedBody{ReadCloser: io.NopCloser(strings.NewReader("abcdefgh")), read: budget, cancel: cancel}
+	got := make([]byte, 10)
+	n, e := a.Read(got)
+	if e != nil || n != 3 || budget.Load() != 512<<20 {
+		t.Fatal("transfer cap overshot", n, e)
+	}
+	if n, e = b.Read(got); n != 0 || e == nil {
+		t.Fatal("second range bypassed the shared budget")
+	}
+}
