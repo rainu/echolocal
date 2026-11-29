@@ -81,7 +81,7 @@ func extendTalkPrompt(look *widgets.UI, o *screens.Options, _ func() *screens.Ap
 						w.EventFn(&gogui.Event{Type: gogui.EventKeyUp, KeyCode: gogui.KeyEnter})
 						w.InvalidateLayout()
 					})
-				}}}, look.Palette())
+				}}}, nil, look.Palette())
 				body = append(body, gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.PaddingMedium, Spacing: gogui.SpacingSmall, Content: []gogui.View{
 					gogui.Text(gogui.TextCfg{Text: row.Label, Mode: gogui.TextModeWrap}),
 					gogui.Text(gogui.TextCfg{Text: row.Hint, TextStyle: widgets.Secondary(), Mode: gogui.TextModeWrap}),
@@ -89,6 +89,6 @@ func extendTalkPrompt(look *widgets.UI, o *screens.Options, _ func() *screens.Ap
 				}}))
 			}
 			return gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: body})
-		}, Foot: func(w *gogui.Window) gogui.View { return look.Toolkit.ActionBar(w, p.Actions, look.Palette()) }}
+		}, Foot: func(w *gogui.Window) gogui.View { return look.Toolkit.ActionBar(w, p.Actions, p.Busy, look.Palette()) }}
 	})
 }

@@ -44,6 +44,7 @@ func TestSavedKeysKeepTheirLayout(t *testing.T) {
 		"certs",
 		"clock",
 		"diag",
+		"dial",
 		"doorbell",
 		"feedback",
 		"frontend",
@@ -73,6 +74,7 @@ func TestSavedKeysKeepTheirLayout(t *testing.T) {
 		"radio",
 		"todo",
 		"tv",
+		"mealie",
 		"voice",
 	}
 	slices.Sort(want)

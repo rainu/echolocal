@@ -14,7 +14,7 @@ import (
 )
 
 func WakeChoices() []clawtalk.Choice {
-	out := []clawtalk.Choice{{Value: "", Label: say.T("assistants.off")}}
+	out := []clawtalk.Choice{{Value: "", Label: say.T("common.states.off")}}
 	for _, m := range wake.Lib().Ours() {
 		out = append(out, clawtalk.Choice{Value: m.ID, Label: m.Phrase})
 	}

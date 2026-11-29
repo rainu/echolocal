@@ -230,7 +230,7 @@ func talkWordRow(slot int) (menu.Row, func(int), bool) {
 		return menu.Row{}, nil, false
 	}
 	id := config.Get().Wake.Slot(slot).ID
-	phrase := say.T("assistants.off")
+	phrase := say.T("common.states.off")
 	for _, m := range wake.Lib().Ours() {
 		if m.ID == id {
 			phrase = m.Phrase
@@ -238,7 +238,7 @@ func talkWordRow(slot int) (menu.Row, func(int), bool) {
 	}
 	return menu.Row{Label: say.T("assistants.word"), Value: phrase, Kind: menu.Chevron, Open: func() menu.View {
 		return &sharedshell.Page{Title: say.T("assistants.word"), Build: func() ([]menu.Row, []func(int)) {
-			rows := []menu.Row{{Label: say.T("assistants.off"), Chosen: id == ""}}
+			rows := []menu.Row{{Label: say.T("common.states.off"), Chosen: id == ""}}
 			ids := []string{""}
 			for _, m := range wake.Lib().Ours() {
 				rows = append(rows, menu.Row{Label: m.Phrase, Chosen: m.ID == id})

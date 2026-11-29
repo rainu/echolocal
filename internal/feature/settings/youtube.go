@@ -194,5 +194,5 @@ func youtubePage() *sharedshell.Page {
 type youtubeActivationQR struct{}
 
 func (youtubeActivationQR) View(_ *gogui.Window, _, _ float32) gogui.View {
-	return widgets.QR("https://yt.be/activate", 144, 144, gogui.RGB(0, 0, 0))
+	return widgets.QR("https://yt.be/activate", 144, 144)
 }
