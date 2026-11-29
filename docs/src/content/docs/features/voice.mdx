@@ -156,3 +156,38 @@ call, including calls between devices.
 
 "Set a timer for ten minutes" starts a timer, with a countdown on an Echo Show. See
 [Messages, timers and alarms](/features/messages/).
+
+## OpenClaw Talk lifecycle automations
+
+On supported Echo Show devices, the built-in ESPHome integration exposes
+**OpenClaw Talk active** (object ID `openclaw_talk_active`) and two events:
+
+- `esphome.echolocal_talk_started`: transport and audio are ready, not merely requested.
+- `esphome.echolocal_talk_ended`: the ready Talk has released its voice resources.
+
+Home Assistant adds `device_id`; EchoLocal sends no speech, prompts, transcripts or
+session identifiers. Filter by the ESPHome device's actual ID. For example:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: esphome.echolocal_talk_started
+    event_data:
+      device_id: YOUR_ESPHOME_DEVICE_ID
+    id: started
+  - trigger: event
+    event_type: esphome.echolocal_talk_ended
+    event_data:
+      device_id: YOUR_ESPHOME_DEVICE_ID
+    id: ended
+```
+
+Use these in serialized automations to save/mute another player's state and restore
+only a previously saved state. Use the binary sensor for idempotent reconciliation
+after HA restart or reconnect; events are not replayed. A disconnected device is
+**unavailable**, not a clean Talk end. A device process restart reports off without
+inventing an end event. Recoverable voice interruptions stay in the same logical
+Talk until recovery succeeds or its finite retry budget ends. Mute is not hang-up.
+
+No HACS extension, new credentials or HA service-call permission is required for
+these ESPHome events. Existing HA voice assistants and Talk actions are unchanged.

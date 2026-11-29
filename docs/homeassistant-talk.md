@@ -13,6 +13,9 @@ ESPHome connection; no new OpenClaw credentials, grants or protocol are needed.
 | `openclaw_talk_status` | None | Active state and final transfer/recovery outcome, no prompts/history. |
 | `openclaw_sessions` | None | `{"sessions": [{"id": "agent:example:voice-demo", "name": "Voice demo"}]}` |
 
+For automation-usable start/end events and a reconnect-safe current-state sensor,
+see [Talk lifecycle](homeassistant-talk-lifecycle.md).
+
 ## Calling the native actions
 
 In **Developer tools > Actions**, find your device's ESPHome actions ending in

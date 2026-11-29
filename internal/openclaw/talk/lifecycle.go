@@ -31,9 +31,15 @@ type Backend interface {
 	Close() error
 }
 type Controller struct {
-	mu      sync.Mutex
-	state   State
-	current *activation
+	// ActiveChanged reports real readiness and completed teardown, not requests.
+	// Set before Start. Calls are ordered, outside mu, and must not start/stop
+	// this controller. Read-only inspection is safe. Recovery transports belong
+	// to the same logical activation and do not generate additional transitions.
+	ActiveChanged func(bool)
+	publishMu     sync.Mutex
+	mu            sync.Mutex
+	state         State
+	current       *activation
 }
 type activation struct {
 	backend      Backend
@@ -45,6 +51,7 @@ type activation struct {
 	ending       bool
 	muted        bool
 	agentWorking bool
+	ready        bool
 }
 
 func New() *Controller { return &Controller{state: Ended} }
@@ -81,14 +88,20 @@ func (c *Controller) Start(ctx context.Context, b Backend, timeout time.Duration
 		c.finish(a, outcome)
 		return errors.New("conversation_open_failed")
 	}
+	c.publishMu.Lock()
+	defer c.publishMu.Unlock()
 	c.mu.Lock()
-	if c.current != a {
+	if c.current != a || a.ending || ctx.Err() != nil {
 		c.mu.Unlock()
 		return context.Canceled
 	}
 	c.state = Listening
+	a.ready = true
 	c.arm(a)
 	c.mu.Unlock()
+	if c.ActiveChanged != nil {
+		c.ActiveChanged(true)
+	}
 	return nil
 }
 func (c *Controller) arm(a *activation) {
@@ -172,18 +185,26 @@ func (c *Controller) finish(a *activation, s State) {
 		if a.timer != nil {
 			a.timer.Stop()
 		}
+		// Prevent a late successful Open from announcing readiness during Close.
+		a.ending = true
 		// Retain ownership until Close has returned.
 		c.mu.Unlock()
 		a.cancel()
 		err := a.backend.Close()
+		c.publishMu.Lock()
+		defer c.publishMu.Unlock()
 		c.mu.Lock()
-		defer c.mu.Unlock()
+		ended := c.current == a && a.ready
 		if c.current == a {
 			c.current = nil
 			c.state = s
 			if err != nil {
 				c.state = Failed
 			}
+		}
+		c.mu.Unlock()
+		if ended && c.ActiveChanged != nil {
+			c.ActiveChanged(false)
 		}
 	})
 }
