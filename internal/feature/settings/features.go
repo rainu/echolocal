@@ -3,6 +3,8 @@
 package settings
 
 import (
+	"github.com/ygelfand/libcountertop/pkg/display/plexapp"
+	sharedrecipes "github.com/ygelfand/libcountertop/pkg/display/recipes"
 	sharedsettings "github.com/ygelfand/libcountertop/pkg/display/settings"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/say"
@@ -11,6 +13,9 @@ import (
 	"github.com/ygelfand/echolocal/internal/feature/a2dp"
 	"github.com/ygelfand/echolocal/internal/feature/airplay"
 	"github.com/ygelfand/echolocal/internal/feature/bluetooth"
+	"github.com/ygelfand/echolocal/internal/feature/chromecast"
+	"github.com/ygelfand/echolocal/internal/feature/plex"
+	"github.com/ygelfand/echolocal/internal/feature/recipes"
 	"github.com/ygelfand/echolocal/internal/feature/sendspin"
 	"github.com/ygelfand/echolocal/internal/feature/shell"
 )
@@ -23,6 +28,7 @@ func featuresPage() *sharedshell.Page {
 			{Key: "features.cast", Page: func() sharedshell.View { return castPage() }},
 			{Key: "features.smb", Page: func() sharedshell.View { return smbPage() }},
 			{Key: "features.youtube", Page: func() sharedshell.View { return youtubePage() }},
+			{Key: "features.dial", Page: func() sharedshell.View { return dialPage() }},
 			{Key: "features.airplay", Page: func() sharedshell.View { return airplayPage() }},
 			{Key: "call.settings", Page: func() sharedshell.View { return callsPage() }},
 			{Key: "features.proxy", On: c.Bluetooth.Proxy, Set: bluetooth.Get().SetProxy},
@@ -33,11 +39,27 @@ func featuresPage() *sharedshell.Page {
 				},
 			},
 			{Key: "features.rtsp", Page: func() sharedshell.View { return streamPage() }},
+			{
+				Key: "features.mealie",
+				Page: func() sharedshell.View {
+					return sharedrecipes.SettingsPage(recipes.Get())
+				},
+			},
+			{
+				Key: "features.plex",
+				Page: func() sharedshell.View {
+					return plexapp.SettingsPage(plex.Get(), shell.Get())
+				},
+			},
 		}
 	}, shell.Get().Push)
 }
 
 func castPage() *sharedshell.Page { return servicePages().Cast() }
+
+func dialPage() *sharedshell.Page {
+	return sharedsettings.ServicePage(say.T("features.dial"), chromecast.Dial().Settings())
+}
 
 func airplayPage() *sharedshell.Page {
 	return sharedsettings.ServicePage(say.T("features.airplay"), airplay.Get().Settings())

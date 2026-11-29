@@ -42,7 +42,7 @@ func extendTalkCaptions(look *widgets.UI, o *screens.Options, _ func() *screens.
 				}
 			}
 			return gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: body})
-		}, Foot: func(w *gogui.Window) gogui.View { return look.Toolkit.ActionBar(w, p.Actions, look.Palette()) }}
+		}, Foot: func(w *gogui.Window) gogui.View { return look.Toolkit.ActionBar(w, p.Actions, p.Busy, look.Palette()) }}
 	})
 }
 

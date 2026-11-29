@@ -15,6 +15,7 @@ func TestSnapshotOwnsEveryMutableSettingsCollection(t *testing.T) {
 		c.Wake.Words = []schema.WakeWord{{ID: "word"}}
 		c.Cast.YouTube.Skip = []string{"sponsor"}
 		c.Camera.Settings = map[string]string{"scene": "auto"}
+		c.Calendar.Colors = map[string]string{"calendar.synthetic": "#123456"}
 		c.Home.Control = map[string]bool{"x": true}
 		c.Home.Group = map[string]int{"x": 2}
 		c.Home.Picks = map[string]schema.HomePick{
@@ -27,6 +28,7 @@ func TestSnapshotOwnsEveryMutableSettingsCollection(t *testing.T) {
 	got.Wake.Words[0].ID = "changed"
 	got.Cast.YouTube.Skip[0] = "changed"
 	got.Camera.Settings["scene"] = "changed"
+	got.Calendar.Colors["calendar.synthetic"] = "#abcdef"
 	got.Home.Control["x"] = false
 	got.Home.Group["x"] = 4
 	pick := got.Home.Picks["x"]
@@ -37,6 +39,7 @@ func TestSnapshotOwnsEveryMutableSettingsCollection(t *testing.T) {
 	actual := s.Get()
 	if actual.Wake.Words[0].ID != "word" || actual.Cast.YouTube.Skip[0] != "sponsor" ||
 		actual.Camera.Settings["scene"] != "auto" ||
+		actual.Calendar.Colors["calendar.synthetic"] != "#123456" ||
 		!actual.Home.Control["x"] ||
 		actual.Home.Group["x"] != 2 {
 		t.Fatal("snapshot mutated store", actual)
