@@ -24,6 +24,9 @@ const videoUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTM
 
 func videoHeaders(r *http.Request, referrer bool) {
 	r.Header.Set("User-Agent", videoUserAgent)
+	// Video ranges are consumed incrementally. Some CDNs also expect this
+	// browser-compatible HTTP priority signal alongside User-Agent and Referer.
+	r.Header.Set("Priority", "i")
 	r.Header.Del("Referer")
 	if referrer {
 		// Never copy feed credentials or signed query parameters into a header.

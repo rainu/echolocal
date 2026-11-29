@@ -103,12 +103,15 @@ func TestFeedVideoCompatibilityHeadersStayScoped(t *testing.T) {
 	var baseCalls int
 	transport := New(roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		baseCalls++
-		if r.Header.Get("Referer") != "" || r.Header.Get("User-Agent") != "" {
+		if r.Header.Get("Referer") != "" || r.Header.Get("User-Agent") != "" || r.Header.Get("Priority") != "" {
 			t.Error("non-feed request headers changed")
 		}
 		return videoResponse(r, 200), nil
 	}))
 	transport.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Priority") != "i" {
+			t.Error("incremental media priority missing")
+		}
 		if !strings.Contains(r.UserAgent(), "Chrome/") {
 			t.Error("browser-compatible user agent missing")
 		}
@@ -165,6 +168,9 @@ func TestFeedVideoRedirectReferrerPolicy(t *testing.T) {
 					} else {
 						if r.Referer() != tc.referer {
 							t.Error("redirect referrer missing or leaked")
+						}
+						if r.Header.Get("Priority") != "i" {
+							t.Error("incremental media priority missing")
 						}
 						if !strings.Contains(r.UserAgent(), "Chrome/") {
 							t.Error("redirect user agent lost")
