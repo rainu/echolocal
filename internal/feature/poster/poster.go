@@ -22,7 +22,7 @@ var get = sync.OnceValue(func() *sharedposter.Poster {
 		sharedposter.Dependencies{
 			Settings: config.PosterSection,
 			Touch:    hwtouch.Get(),
-			Photos:   photos.Get(),
+			Photos:   photos.Get().Source("wallpaper"),
 			DeviceID: component.DeviceScreen,
 		},
 	)
