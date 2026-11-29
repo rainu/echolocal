@@ -24,6 +24,7 @@ import (
 )
 
 type Manager struct {
+	lifecycle      *lifecycleExposure
 	transfer       *transferRequest
 	transferState  string
 	transferReason string
@@ -48,6 +49,8 @@ type Manager struct {
 
 var Get = sync.OnceValue(func() *Manager {
 	m := &Manager{Store: load(layout.StateDir + "/openclaw-assistants.json"), Controller: talk.New(), ctx: context.Background()}
+	m.lifecycle = newLifecycleExposure(func(e sharedcomponent.Event) { component.Fire.Emit(e) })
+	m.Controller.ActiveChanged = m.lifecycle.changed
 	mute.Get().Changed.Listen(m.SetMuted)
 	return m
 })
