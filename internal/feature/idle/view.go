@@ -5,6 +5,7 @@ import (
 
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/photos"
+	"github.com/ygelfand/echolocal/internal/feature/savervideo"
 	"github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/feature/visuals"
 	"github.com/ygelfand/echolocal/internal/hardware/display"
@@ -12,13 +13,20 @@ import (
 )
 
 func settings(c config.Config) idleview.Settings {
-	return idleview.Settings{Screen: c.Screen, Clock: c.Clock, Idle: c.Idle, Visual: c.Visual}
+	return idleview.Settings{
+		Screen: c.Screen,
+		Clock:  c.Clock,
+		Idle:   c.Idle,
+		Visual: c.Visual,
+		Photos: c.Photos,
+	}
 }
 
 func newView() *idleview.View {
 	return idleview.New(idleview.Dependencies{
 		Read:    func() idleview.Settings { return settings(config.Get()) },
 		Visuals: visuals.Get(), GPU: gpu.Get(), Display: display.Get(), Shell: shell.Get(),
-		Photos: photos.Get().Source("saver"),
+		Photos:        photos.Get().Source("saver").AllowVideos(),
+		AutoplayVideo: savervideo.Start,
 	})
 }

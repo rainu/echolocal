@@ -18,6 +18,29 @@ limits, with a 15-second response-header deadline, 20-second no-progress deadlin
 five-redirect limit and 512 MiB transfer budget per opened feed video.
 Codec support is unchanged; unsupported content is reported by the existing player.
 
+## Videos in the screen saver
+
+Select the **native screen saver**, set one of its visual slots to **Photos**, and
+select **JSON Feed** (or explicit mixed sources) as the screen-saver photo source.
+The normal idle delay determines when it appears. No extra video switch is needed.
+
+Feed images use the existing screen-saver interval, fit and transition settings.
+Video entries autoplay silently inside their allocated visual slot, beneath the
+clock and normal wake/navigation targets. Natural video completion advances to
+the next entry; a failed video is skipped after five seconds. Delayed next batches
+are retried without restarting the finished clip, and full traversals reload.
+
+At most one saver video is decoded at a time, even with two Photos slots. Pending
+video slots take turns. Playback stops on wake, a covering page, source changes,
+screen-off or a quiet night mode. Saver video does not claim the foreground player,
+speaker output, volume or now-playing session. Tessera/Lovelace retain their own
+screen-saver behavior. Wallpaper remains image-only.
+
+Feed video requests use a browser-compatible User-Agent, incremental Priority and
+a self-referrer without query parameters. Cross-origin redirects remove the
+referrer. Cookies and authorization are not forwarded; ordinary player requests
+are unchanged.
+
 The feed URL is an ordinary text setting. It is readable and writable through
 the shared settings API, Home Assistant text entity and the permission-gated Node
 settings API (`photos` / `feed.url`). This includes query parameters; granting
