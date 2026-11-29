@@ -155,4 +155,4 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261129134317-f0bdcd55216c
+replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261129135139-15374b98f25f

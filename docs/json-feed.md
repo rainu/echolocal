@@ -6,7 +6,7 @@ wallpaper and screen saver; enabling it never changes Immich/Google selection.
 
 The complete wire format, JSON example with image/video attachments and pagination,
 refresh/cache limits and shared image behavior are documented in the pinned
-[shared media provider](https://github.com/rainu/libcountertop/blob/f0bdcd55216c1c25b5ebe79de3ca03a128c1e85f/docs/json-feed.md).
+[shared media provider](https://github.com/rainu/libcountertop/blob/15374b98f25f4b04f5ba6f34814d20bd9aa177b4/docs/json-feed.md).
 
 Video entries automatically open the existing video playback UI while Photos is
 active, then advance after natural completion. Pause remains pause; manual stop
