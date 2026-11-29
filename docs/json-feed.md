@@ -6,9 +6,12 @@ wallpaper and screen saver; enabling it never changes Immich/Google selection.
 
 The complete wire format, JSON example with image/video attachments and pagination,
 refresh/cache limits and shared image behavior are documented in the pinned
-[shared media provider](https://github.com/rainu/libcountertop/blob/77f5fb8ccc86f37db9819f484baa21a02dc4273a/docs/json-feed.md).
+[shared media provider](https://github.com/rainu/libcountertop/blob/f0bdcd55216c1c25b5ebe79de3ca03a128c1e85f/docs/json-feed.md).
 
-Video cards open the existing video playback UI. CDN links are kept behind an
+Video entries automatically open the existing video playback UI while Photos is
+active, then advance after natural completion. Pause remains pause; manual stop
+does not immediately restart the same entry. Failed videos advance after a
+five-second delay. App switches cancel only the owned feed playback. CDN links are kept behind an
 opaque in-process URL so player errors, metadata and diagnostics cannot expose
 signed media URLs. Playback retains the normal range/seek and decoder resource
 limits, with a 15-second response-header deadline, 20-second no-progress deadline,

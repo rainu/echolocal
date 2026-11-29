@@ -32,13 +32,14 @@ func extendCameras(ui *widgets.UI, o *screens.Options, _ func() *screens.App) {
 	apps.Get().Add(cameras.Get().App())
 	apps.Get().Add(doorbell.View().App())
 	photosApp := photosview.New(photosview.Options{
-		Shell:     featureshell.Get(),
-		Photos:    photos.Get().Source("app"),
-		Settings:  config.PhotosSection,
-		PlayVideo: localvideo.Get().PlayFeed,
-		Page:      func() shell.View { return settings.Visuals().Photos() },
-		GPU:       gpu.Get(),
-		Display:   display.Get(),
+		Shell:         featureshell.Get(),
+		Photos:        photos.Get().Source("app"),
+		Settings:      config.PhotosSection,
+		PlayVideo:     localvideo.Get().PlayFeed,
+		AutoplayVideo: localvideo.Get().AutoplayFeed,
+		Page:          func() shell.View { return settings.Visuals().Photos() },
+		GPU:           gpu.Get(),
+		Display:       display.Get(),
 	})
 	apps.Get().Add(photosApp.App())
 	alarmPanel := homealarm.NewView(ui)

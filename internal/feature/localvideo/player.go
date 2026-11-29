@@ -25,6 +25,8 @@ import (
 
 	"github.com/ygelfand/libcountertop/pkg/fetch"
 
+	"github.com/ygelfand/libcountertop/pkg/media/photos"
+
 	"github.com/ygelfand/echolocal/internal/board"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
@@ -36,7 +38,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/layout"
 	"github.com/ygelfand/echolocal/internal/networkmedia"
-	"github.com/ygelfand/libcountertop/pkg/media/photos"
 )
 
 func init() {
@@ -56,13 +57,15 @@ type Volume interface {
 }
 
 type Receiver struct {
-	player  shared.Player
-	entity  *esphome.MediaPlayer
-	volume  Volume
-	handler http.Handler
-	youtube *webreceiver.YouTube
-	network *networkmedia.Player
-	feed    *feedvideo.Transport
+	player   shared.Player
+	direct   *urlplayer.Player
+	ownsPage func(any) bool
+	entity   *esphome.MediaPlayer
+	volume   Volume
+	handler  http.Handler
+	youtube  *webreceiver.YouTube
+	network  *networkmedia.Player
+	feed     *feedvideo.Transport
 }
 
 var Get = sync.OnceValue(func() *Receiver {
@@ -90,6 +93,8 @@ var Get = sync.OnceValue(func() *Receiver {
 	}, webreceiver.Options{Engine: chromecast.Engine()})
 	network := networkmedia.Wrap(shared.Route(p, y), Source(), transport)
 	r := newReceiver(network, mediaVolume{})
+	r.ownsPage = output.OwnsPage
+	r.direct = p
 	r.network = network
 	r.feed = feed
 	r.youtube = y
@@ -289,5 +294,14 @@ func (r *Receiver) PlayFeed(p photos.Picture) error {
 	if err != nil {
 		return err
 	}
-	return r.player.Load(cast.Media{ContentID: target, ContentType: p.MIME, StreamType: cast.StreamBuffered, Metadata: cast.Metadata{Title: "Feed video"}}, 0, true)
+	return r.player.Load(
+		cast.Media{
+			ContentID:   target,
+			ContentType: p.MIME,
+			StreamType:  cast.StreamBuffered,
+			Metadata:    cast.Metadata{Title: "Feed video"},
+		},
+		0,
+		true,
+	)
 }
