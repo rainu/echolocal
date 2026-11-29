@@ -18,6 +18,29 @@ import (
 
 const host = "json-feed.invalid"
 
+// Some video CDNs require both a browser-compatible User-Agent and a referrer.
+// Keep this compatibility policy confined to feed video requests, without cookies.
+const videoUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+
+func videoHeaders(r *http.Request, referrer bool) {
+	r.Header.Set("User-Agent", videoUserAgent)
+	r.Header.Del("Referer")
+	if referrer {
+		// Never copy feed credentials or signed query parameters into a header.
+		u := *r.URL
+		u.User = nil
+		u.RawQuery = ""
+		u.ForceQuery = false
+		u.Fragment = ""
+		u.RawFragment = ""
+		r.Header.Set("Referer", u.String())
+	}
+}
+
+func sameOrigin(a, b *url.URL) bool {
+	return a.Scheme == b.Scheme && a.Host == b.Host
+}
+
 var errUnavailable = errors.New("feed video unavailable; refresh expired links or check the codec")
 
 type Transport struct {
@@ -35,13 +58,20 @@ func New(base http.RoundTripper) *Transport {
 		if len(via) >= 5 || !valid(r.URL.String()) {
 			return errUnavailable
 		}
+		// net/http otherwise derives Referer from the previous URL, which can
+		// expose signed query parameters even on a cross-origin redirect.
+		videoHeaders(r, len(via) > 0 && sameOrigin(r.URL, via[0].URL))
 		return nil
 	}
 	return &Transport{Base: base, client: c}
 }
 func valid(raw string) bool {
 	u, e := url.Parse(raw)
-	return e == nil && len(raw) <= 4096 && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.Hostname() != host && u.User == nil && u.Fragment == ""
+	return e == nil && len(raw) <= 4096 && (u.Scheme == "https" || u.Scheme == "http") &&
+		u.Hostname() != "" &&
+		u.Hostname() != host &&
+		u.User == nil &&
+		u.Fragment == ""
 }
 func (t *Transport) Select(raw string) (string, error) {
 	if !valid(raw) {
@@ -74,6 +104,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			clone.Header.Set(key, v)
 		}
 	}
+	videoHeaders(clone, true)
 	// A header deadline plus a no-progress body deadline bounds broken sources
 	// without imposing a total duration on normal streamed video.
 	ctx, cancel := context.WithCancel(clone.Context())
@@ -84,7 +115,8 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		cancel()
 		return nil, errUnavailable
 	}
-	if (resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent) || resp.ContentLength > 512<<20 {
+	if (resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent) ||
+		resp.ContentLength > 512<<20 {
 		resp.Body.Close()
 		cancel()
 		return nil, errUnavailable
