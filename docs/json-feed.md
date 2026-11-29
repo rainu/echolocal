@@ -5,8 +5,8 @@ or in the web UI under **Settings → Display → JSON Feed**. Choose it explici
 wallpaper and screen saver; enabling it never changes Immich/Google selection.
 
 The complete wire format, JSON example with image/video attachments and pagination,
-refresh/cache limits and shared image behavior are documented in the pinned
-[shared media provider](https://github.com/rainu/libcountertop/blob/15374b98f25f4b04f5ba6f34814d20bd9aa177b4/docs/json-feed.md).
+refresh/cache limits and shared image behavior are documented in the
+[shared media provider](https://github.com/rainu/libcountertop/blob/135fa77d6891a226e7ca43fd8893b1b2e6352ae3/docs/json-feed.md).
 
 Video entries automatically open the existing video playback UI while Photos is
 active, then advance after natural completion. Pause remains pause; manual stop
