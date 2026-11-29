@@ -6,7 +6,7 @@ wallpaper and screen saver; enabling it never changes Immich/Google selection.
 
 The complete wire format, JSON example with image/video attachments and pagination,
 refresh/cache limits and shared image behavior are documented in the pinned
-[shared media provider](https://github.com/rainu/libcountertop/blob/ef1e7d9d4fda32ccd6ca6d0a1f0534802b576b7b/docs/json-feed.md).
+[shared media provider](https://github.com/rainu/libcountertop/blob/77f5fb8ccc86f37db9819f484baa21a02dc4273a/docs/json-feed.md).
 
 Video cards open the existing video playback UI. CDN links are kept behind an
 opaque in-process URL so player errors, metadata and diagnostics cannot expose
@@ -19,3 +19,8 @@ The feed URL is an ordinary text setting. It is readable and writable through
 the shared settings API, Home Assistant text entity and the permission-gated Node
 settings API (`photos` / `feed.url`). This includes query parameters; granting
 settings access also grants read access to the configured URL.
+
+After the selected surface consumes a complete ranked traversal, the provider
+reloads the first feed page on the next provider tick (up to five seconds),
+renewing the media links and starting the full list again. Empty, invalid or
+unusable feeds keep a one-minute retry backoff rather than polling every tick.
