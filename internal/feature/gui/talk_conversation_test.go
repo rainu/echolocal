@@ -11,10 +11,12 @@ import (
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
+	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/libcountertop/pkg/display/screens"
 	"github.com/ygelfand/libcountertop/pkg/display/widgets"
 	"math"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -188,5 +190,42 @@ func TestUnifiedTalkButtonBrowsesWithoutMovingVoiceAndPassesSelectedTarget(t *te
 				t.Fatal("button did not invoke selected target")
 			}
 		})
+	}
+}
+
+func TestChatAppResumesObserverAfterTalkCoverButNotAfterRemoval(t *testing.T) {
+	var binds atomic.Int32
+	v := newClawAppView(widgets.NewUI(config.ScreenSection), func() (chatapp.RPC, error) {
+		binds.Add(1)
+		return conversationTestRPC{}, nil
+	})
+	v.app.SessionTalk(func() chatapp.LiveTalk { return chatapp.LiveTalk{} }, nil)
+	sh := featureshell.Get()
+	sh.Push(v)
+	defer func() { sh.Remove(v); v.Close() }()
+	v.Open()
+	deadline := time.Now().Add(time.Second)
+	for !v.app.Snapshot().Connected && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if !v.app.Snapshot().Connected {
+		t.Fatal("initial observer did not bind")
+	}
+	v.Close() // visibility close while the app remains in the stack
+	w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
+	w.TestRender(v.build)
+	deadline = time.Now().Add(time.Second)
+	for (!v.app.Snapshot().Connected || binds.Load() < 2) && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if !v.app.Snapshot().Connected || binds.Load() != 2 {
+		t.Fatal("covered app remained disconnected", binds.Load())
+	}
+	sh.Remove(v)
+	v.Close()
+	w.TestRender(v.build) // a stale frame cannot reopen a removed app
+	time.Sleep(10 * time.Millisecond)
+	if v.app.Snapshot().Connected || binds.Load() != 2 {
+		t.Fatal("retired frame resurrected observer", binds.Load())
 	}
 }

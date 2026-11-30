@@ -65,6 +65,8 @@ existing reservation prevents parallel starts/transfers. Target identity is
 rechecked before transfer teardown and target opening; recovery remains available
 when it changes. Failed setup does not report an active call. View/selection epochs
 reject stale callbacks; hiding/closing the app never stops an established Talk.
+A covered app resumes its operator observer when shown again after avatar
+navigation or call teardown; a retired frame cannot reopen a removed app.
 
 The Talk protocol accepts `sessionKey`, not an expected session ID. External resets
 racing the final create request remain governed by the Gateway's Talk lifecycle;
