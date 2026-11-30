@@ -70,6 +70,7 @@ func TestNativeLiveDeltasAndClosure(t *testing.T) {
 	s.PartialCaption = func(role, text string) { l.Delta(1, role, text) }
 	s.Caption = func(role, text, id string) { l.Append(1, role, text, id) }
 	s.ClearPartial = func() { l.DropPending(1) }
+	s.ClearOutputPartial = func() { l.DropPending(1, "assistant") }
 	ctx, cancel := context.WithCancel(context.Background())
 	go s.nativeLoop(ctx)
 	defer func() { cancel(); <-s.native.done }()
@@ -95,4 +96,63 @@ func TestNativeLiveDeltasAndClosure(t *testing.T) {
 	eventually(t, func() bool { return s.Diagnostics().OutputDeltas == 2 })
 	emit(s, `{"type":"output_audio_buffer.cleared"}`)
 	eventually(t, func() bool { return len(l.Snapshot()[0].Entries) == 2 })
+}
+
+// Exercise the real native JSON dispatcher, not just the caption callback.
+func TestRealtimeUserTranscriptionReachesConversation(t *testing.T) {
+	for _, deltaType := range []string{"conversation.input_transcript.delta", "conversation.item.input_audio_transcription.delta"} {
+		t.Run(deltaType, func(t *testing.T) {
+			s, _, _ := nativeHarness(t)
+			var l ConversationLog
+			l.Begin(1)
+			s.PartialCaption = func(role, text string) { l.Delta(1, role, text) }
+			s.Caption = func(role, text, id string) { l.Append(1, role, text, id) }
+			emit(s, "{\"type\":\""+deltaType+"\",\"item_id\":\"question\",\"delta\":\"synthetic question\"}")
+			eventually(t, func() bool { return len(l.Snapshot()[0].Entries) == 1 })
+			entries := l.Snapshot()[0].Entries
+			if entries[0].Role != "user" || entries[0].Text != "synthetic question" || !entries[0].Provisional {
+				t.Fatal("missing live user speech")
+			}
+			emit(s, `{"type":"conversation.item.input_audio_transcription.completed","item_id":"question","transcript":"synthetic revised question"}`)
+			eventually(t, func() bool { return s.utterances.Load() == 1 })
+			entries = l.Snapshot()[0].Entries
+			if len(entries) != 1 || entries[0].Role != "user" || entries[0].Provisional || entries[0].Text != "synthetic revised question" {
+				t.Fatal("missing user final reconciliation")
+			}
+		})
+	}
+}
+
+func TestOutputInterruptionKeepsUnfinalizedUserSpeech(t *testing.T) {
+	s, _, _ := nativeHarness(t)
+	var l ConversationLog
+	l.Begin(1)
+	s.PartialCaption = func(role, text string) { l.Delta(1, role, text) }
+	s.ClearOutputPartial = func() { l.DropPending(1, "assistant") }
+	emit(s, `{"type":"session.input_transcript.delta","delta":"synthetic user contribution"}`)
+	emit(s, `{"type":"session.output_transcript.delta","delta":"interrupted answer"}`)
+	emit(s, `{"type":"output_audio_buffer.cleared"}`)
+	eventually(t, func() bool { return s.native.messages.Load() == 3 && len(l.Snapshot()[0].Entries) == 1 })
+	entries := l.Snapshot()[0].Entries
+	if entries[0].Role != "user" || entries[0].Text != "synthetic user contribution" {
+		t.Fatal("audio clear discarded input transcript")
+	}
+}
+
+func TestRealtimeUserFinalWithoutDeltaAndDuplicate(t *testing.T) {
+	s, d, _ := nativeHarness(t)
+	var l ConversationLog
+	l.Begin(1)
+	s.Caption = func(role, text, id string) { l.Append(1, role, text, id) }
+	final := `{"type":"conversation.item.input_audio_transcription.completed","item_id":"question","transcript":"synthetic final-only question"}`
+	emit(s, final)
+	emit(s, final)
+	eventually(t, func() bool { return len(s.native.transcripts) == 2 })
+	entries := l.Snapshot()[0].Entries
+	if d.stops.Load() != 0 {
+		t.Fatal("late transcription interrupted playback")
+	}
+	if len(entries) != 1 || entries[0].Provisional || entries[0].Role != "user" {
+		t.Fatal("missing or duplicated final-only user caption")
+	}
 }

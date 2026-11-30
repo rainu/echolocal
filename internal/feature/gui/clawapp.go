@@ -95,7 +95,7 @@ func (v *clawAppView) button(id, label string, disabled bool, do func()) gogui.V
 	height := float32(44)
 	minWidth := float32(0)
 	padding := gogui.PaddingSmall
-	if id == "claw-send" || id == "claw-talk" {
+	if id == "claw-send" || id == "claw-talk" || id == "claw-avatar" {
 		height = 72
 		minWidth = 112
 		padding = gogui.NewPadding(16, 20, 16, 20)
@@ -118,9 +118,11 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	v.historyHeight = height
 	locked := s.Busy || s.Talk || s.FollowingTalk
 	controls := []gogui.View{
-		v.navigationButton(),
 		v.button("claw-sessions", appText("sessions"), false, func() { v.sidebar = !v.sidebar }),
 		v.button("claw-refresh", appText("refresh"), s.Busy, v.app.Refresh),
+	}
+	if v.returnAvatar == nil {
+		controls = append([]gogui.View{v.navigationButton()}, controls...)
 	}
 	talkLabel := appText("talk")
 	if s.Talk {
@@ -238,19 +240,22 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 			},
 		}))
 	}
-	composerStyle := appSmallStyle(v)
-	composerStyle.Size = 22
-	placeholderStyle := composerStyle
-	placeholderStyle.Color = gogui.Hex(0xAAB4B6)
-	input := v.look.Input(gogui.InputCfg{TextStyle: composerStyle, PlaceholderStyle: placeholderStyle, ID: fmt.Sprintf("claw-compose-%d", s.Generation), Text: s.Draft, Placeholder: appText("compose"), Sizing: gogui.FillFit, Height: 72, MinHeight: 72, MaxHeight: 72, Padding: gogui.NewPadding(16, 20, 16, 20), Disabled: locked || !s.Connected || s.Selected.Key == "", OnTextChanged: func(text string, e gogui.EventCtx) { v.app.Draft(text, s.Generation); e.Window.InvalidateLayout() }}, func() {})
-	sendButton := v.button("claw-send", appText("send"), locked || !s.Connected || s.Selected.Key == "" || s.Draft == "", func() { v.app.Send(s.Generation) })
-	composerContent := []gogui.View{input, sendButton, talkButton}
-	vw, _ := w.WindowSize()
-	if v.sidebar && vw < 900 {
-		main = append(main, input)
-		composerContent = []gogui.View{sendButton, talkButton}
+	if v.returnAvatar == nil {
+		composerStyle := appSmallStyle(v)
+		composerStyle.Size = 22
+		placeholderStyle := composerStyle
+		placeholderStyle.Color = gogui.Hex(0xAAB4B6)
+		input := v.look.Input(gogui.InputCfg{TextStyle: composerStyle, PlaceholderStyle: placeholderStyle, ID: fmt.Sprintf("claw-compose-%d", s.Generation), Text: s.Draft, Placeholder: appText("compose"), Sizing: gogui.FillFit, Height: 72, MinHeight: 72, MaxHeight: 72, Padding: gogui.NewPadding(16, 20, 16, 20), Disabled: locked || !s.Connected || s.Selected.Key == "", OnTextChanged: func(text string, e gogui.EventCtx) { v.app.Draft(text, s.Generation); e.Window.InvalidateLayout() }}, func() {})
+		sendButton := v.button("claw-send", appText("send"), locked || !s.Connected || s.Selected.Key == "" || s.Draft == "", func() { v.app.Send(s.Generation) })
+		composerContent := []gogui.View{input, sendButton, talkButton}
+		vw, _ := w.WindowSize()
+		if v.sidebar && vw < 900 {
+			main = append(main, input)
+			composerContent = []gogui.View{sendButton, talkButton}
+		}
+		main = append(main, gogui.Row(gogui.ContainerCfg{ID: "claw-composer", Sizing: gogui.FillFit, VAlign: gogui.VAlignMiddle, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: composerContent}))
+
 	}
-	main = append(main, gogui.Row(gogui.ContainerCfg{ID: "claw-composer", Sizing: gogui.FillFit, VAlign: gogui.VAlignMiddle, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: composerContent}))
 
 	body := []gogui.View{}
 	if v.sidebar {
@@ -308,11 +313,31 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 		body = append(body, gogui.Column(gogui.ContainerCfg{ID: "claw-sidebar", Sizing: gogui.FixedFill, Width: width, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Padding: gogui.NoPadding, Spacing: gogui.NoSpacing, Content: side}))
 	}
 	body = append(body, gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: main}))
+	content := []gogui.View{
+		gogui.Wrap(gogui.ContainerCfg{ID: "claw-toolbar", Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: controls}),
+		gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: body}),
+	}
+	if v.returnAvatar != nil {
+		// Span the whole display, not only the conversation column: the return
+		// target stays bottom-center even when the session sidebar is toggled.
+		content = append(content, gogui.Row(gogui.ContainerCfg{
+			ID: "claw-talk-footer", Sizing: gogui.FillFit, Padding: gogui.NoPadding,
+			VAlign: gogui.VAlignMiddle, Content: []gogui.View{
+				gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding}),
+				v.navigationButton(),
+				gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, HAlign: gogui.HAlignEnd, Padding: gogui.NoPadding, Content: []gogui.View{talkModeButton("claw-talk", gogui.IconPhone, talkLabel, true, func() {
+					if !s.Stopping {
+						clawtalk.Get().StopOwned(s.TalkGeneration)
+					}
+				})}}),
+			},
+		}))
+	}
 	return gogui.Column(gogui.ContainerCfg{ID: "claw-app", Height: height, AmendLayout: func(e gogui.EventCtx) {
 		if v.look.Editor.Typing(e.Window) && v.look.Editor.Top > 0 && height > v.look.Editor.Top {
 			e.Window.QueueCommand(func(w *gogui.Window) { w.InvalidateLayout() })
 		}
-	}, Padding: gogui.PaddingSmall, Sizing: gogui.FillFixed, Spacing: gogui.SpacingSmall, Content: []gogui.View{gogui.Wrap(gogui.ContainerCfg{ID: "claw-toolbar", Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: controls}), gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: body})}})
+	}, Padding: gogui.PaddingSmall, Sizing: gogui.FillFixed, Spacing: gogui.SpacingSmall, Content: content})
 }
 
 // The embedded device theme predates go-gui's document-role ladder. Do not

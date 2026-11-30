@@ -13,6 +13,7 @@ import (
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/libcountertop/pkg/display/screens"
 	"github.com/ygelfand/libcountertop/pkg/display/widgets"
+	"math"
 	"testing"
 	"time"
 )
@@ -80,6 +81,15 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 				for _, id := range []string{"claw-app", "claw-sidebar", "claw-title", "claw-avatar", "claw-microphone", "claw-talk"} {
 					avatarCaptionShape(t, root, id)
 				}
+				for _, id := range []string{"claw-send", fmt.Sprintf("claw-compose-%d", state.Generation)} {
+					if avatarCaptionFind(root, id) != nil {
+						t.Fatal("Talk still shows text composer", id)
+					}
+				}
+				back := avatarCaptionShape(t, root, "claw-avatar")
+				if math.Abs(float64(back.X+back.Width/2-float32(size[0])/2)) > 1 || back.Y < float32(size[1])-100 {
+					t.Fatal("return button is not bottom center", back)
+				}
 				if avatarCaptionFind(root, "talk-avatar-canvas") != nil {
 					t.Fatal("split avatar retained")
 				}
@@ -89,6 +99,18 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 						t.Fatal("control unreachable", id, s)
 					}
 				}
+				if err := w.TestClick(avatarCaptionID(t, w, "claw-sessions")); err != nil {
+					t.Fatal(err)
+				}
+				root = w.TestRender(nil)
+				back = avatarCaptionShape(t, root, "claw-avatar")
+				if math.Abs(float64(back.X+back.Width/2-float32(size[0])/2)) > 1 {
+					t.Fatal("sidebar moved return target", back)
+				}
+				if err := w.TestClick(avatarCaptionID(t, w, "claw-sessions")); err != nil {
+					t.Fatal(err)
+				}
+				w.TestRender(nil)
 				if err := w.TestClick(avatarCaptionID(t, w, "claw-avatar")); err != nil {
 					t.Fatal(err)
 				}

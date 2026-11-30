@@ -14,7 +14,12 @@ final batch paragraph placement is approximate, not a sample-accurate timeline.
 No provider-final event is invented at a role switch or on audio completion.
 Native partials are authoritative when the native channel is enabled, avoiding
 double appends from the Gateway subscription. Legacy turn.done and Gateway
-transcript.done/output.text.done remain usable without partials.
+transcript.done/output.text.done remain usable without partials. Standard Realtime
+user events (conversation.input_transcript.delta and
+conversation.item.input_audio_transcription.delta/completed) also feed the native
+caption path; a completed input transcript reconciles provisional user text and
+uses the existing final-only history queue. An output-audio clear removes only
+pending assistant captions, never the user's still-unfinalized contribution.
 
 Pending captions are bounded, volatile, and excluded from the local history
 browser. Cancellation and closure discard unconfirmed text. Reconnect creates

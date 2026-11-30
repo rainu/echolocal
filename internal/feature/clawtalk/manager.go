@@ -303,6 +303,7 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 			})
 		}
 		b.ClearPartial = func() { owned(func() { m.captions.DropPending(generation); m.uiDirty = true }) }
+		b.ClearOutputPartial = func() { owned(func() { m.captions.DropPending(generation, "assistant"); m.uiDirty = true }) }
 		b.End = ended
 		b.Failure = func() {
 			if b.RecoverableFailure() {
