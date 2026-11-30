@@ -47,15 +47,22 @@ func poseGUIFixture(t *testing.T) (*gogui.Window, *avatarView, *poseTestControll
 	})
 	return w, v, c
 }
-func TestSmallPosePreviewIsReadOnly(t *testing.T) {
+func TestQuickModelViewEditsPoseWithoutMovingCamera(t *testing.T) {
 	w, _, c := poseGUIFixture(t)
 	before := c.state.Options
 	avatarSwipe(w, 964, 300, 1004, 300)
+	if c.pose.Rotations[avatar.PoseBoneNames[7]][0] != 20 {
+		t.Fatal("model joint drag missing", c.pose.Rotations)
+	}
 	avatarSwipe(w, 790, 300, 790, 300)
-	if len(c.actions) != 0 || c.pose.Selected != 7 || c.state.Options != before || len(c.pose.Rotations) != 0 {
-		t.Fatal("small preview edited model or composition")
+	if c.pose.Selected != 8 || c.state.Options != before {
+		t.Fatal("joint selection moved model camera")
+	}
+	if strings.Join(c.actions, ",") != "begin-edit,end-edit" {
+		t.Fatal("pose history boundary", c.actions)
 	}
 }
+
 func TestPosePanelLocalizationAndUnavailableRig(t *testing.T) {
 	old := say.Chosen()
 	defer say.Use(old)
@@ -157,7 +164,7 @@ func TestPoseJointDropdownSelectionAndModelSync(t *testing.T) {
 		if poseTextShape(root, poseJointName(8)) == nil {
 			t.Fatal("selected field out of sync")
 		}
-		// A tap on the read-only preview closes the dropdown without editing.
+		// A model-joint tap closes the dropdown and updates the selected joint.
 		if err := w.TestClick(avatarCaptionID(t, w, "pose-joint")); err != nil {
 			t.Fatal(err)
 		}
@@ -169,8 +176,8 @@ func TestPoseJointDropdownSelectionAndModelSync(t *testing.T) {
 		if ids := w.ResolveID("avatar-app:avatar-workspace:vrm-controls-1:pose-joint:dropdown"); len(ids) != 0 {
 			t.Fatal("model tap left dropdown open", ids)
 		}
-		if c.pose.Selected != 8 {
-			t.Fatal("read-only model selected a joint", c.pose.Selected)
+		if c.pose.Selected != 5 {
+			t.Fatal("model joint was not selected", c.pose.Selected)
 		}
 		c.SelectJoint(5)
 		w.InvalidateLayout()

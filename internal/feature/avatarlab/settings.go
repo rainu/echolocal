@@ -157,7 +157,7 @@ func SavePresentation(o avatar.Options) error {
 	return config.AvatarSection.Update(func(a *config.Avatar) { applyPresentation(a, o) })
 }
 
-func applyPresentation(a *config.Avatar, o avatar.Options) {
+func applyExpression(a *config.Avatar, o avatar.Options) {
 	n := int(math.Round(o.MouthIntensity * 100))
 	n = max(0, min(config.AvatarMouthIntensityMax, n))
 	if a.MouthPercent() != n {
@@ -166,6 +166,14 @@ func applyPresentation(a *config.Avatar, o avatar.Options) {
 	a.IdleDisabled = !o.Idle
 	a.BlinkDisabled = !o.Blink
 	a.AnimationDisabled = !o.Animation
+}
+
+func SaveExpression(o avatar.Options) error {
+	return config.AvatarSection.Update(func(a *config.Avatar) { applyExpression(a, o) })
+}
+func applyPresentation(a *config.Avatar, o avatar.Options) {
+	applyExpression(a, o)
+
 	a.Zoom = int(math.Round(avatar.EffectiveZoom(o.Zoom) * 100))
 	a.Yaw = int(math.Round(o.Yaw))
 	a.Pitch = int(math.Round(o.Pitch))

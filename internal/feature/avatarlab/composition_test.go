@@ -47,3 +47,26 @@ func TestOnlyCanonicalAvatarSettingsAreExposed(t *testing.T) {
 		t.Fatal("missing settings", expected)
 	}
 }
+
+func TestModelExpressionSaveDoesNotOverwriteScene(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	config.Use(path)
+	before := config.Avatar{Zoom: 468, Yaw: -10, Pitch: 1, X: -5, Y: 168, Background: "scene.png", Foreground: "front.png"}
+	if err := config.AvatarSection.Update(func(a *config.Avatar) { *a = before }); err != nil {
+		t.Fatal(err)
+	}
+	camera := Options(before)
+	camera.Zoom = 1
+	camera.Yaw = 90
+	camera.PanX = 2
+	camera.PanY = 0
+	camera.MouthIntensity = 0
+	camera.Animation = false
+	if err := SaveExpression(camera); err != nil {
+		t.Fatal(err)
+	}
+	got := config.AvatarSection.Read()
+	if got.Zoom != before.Zoom || got.Yaw != before.Yaw || got.X != before.X || got.Y != before.Y || got.Background != before.Background || got.Foreground != before.Foreground || got.MouthPercent() != 0 || !got.AnimationDisabled {
+		t.Fatal("model expression save moved the scene", got)
+	}
+}

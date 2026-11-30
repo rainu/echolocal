@@ -179,9 +179,12 @@ Session selection, sending and model changes remain locked while Talk is active.
 The app also retains input mute and a return-to-avatar control. Hardware mute and
 the fullscreen turn/activity indicators keep their existing behavior.
 
-Avatar Lab edits one shared composition. The compact avatar is a read-only
-quick preview; open Preview for one-/two-finger rotation, translation and zoom.
-Both views use the same model, image layers and saved placement. Preview renderers
+Avatar Lab has a right-hand 3D model workbench for animation and pose editing.
+Its camera is transient, initially fitted and centered, and has no scene image
+layers. Model-camera navigation and expression saves cannot overwrite scene
+placement. Open the enlarged Preview to edit 2D placement and background/
+foreground images. That editor keeps its own composition draft across returns;
+the workbench camera remains unchanged. Preview renderers
 are reused during the Lab visit and released on exit; the expanded editor is
 silent and the hidden compact preview does not retain microphone capture.
 
@@ -295,25 +298,28 @@ Different authored mouth shapes can still warrant a different saved percentage.
 
 ### Avatar Lab editing workspace
 
-The left side is divided into four workflow sections; the right side keeps
-a read-only quick preview of the fullscreen composition:
+The right-hand model workbench has no background/foreground layers. It starts
+with a fitted, centered camera independent of saved scene placement. Orbit,
+pan/pinch and joint handles operate on that model view; animation selection and
+pose modeling stay available there. The camera is transient, not another saved
+presentation or Talk mode.
 
-- **Assets**: model file, background and saved presentation settings.
-- **Framing**: current rotation, zoom/position readout and front-view reset.
-- **Expression**: speech mouth intensity, silent speech preview and motion toggles.
-- **Advanced**: mouth-source tests, fixed mouth value and renderer/microphone diagnostics.
+The left side has four workflow sections:
+- **Assets**: model and animation selection; open the composition editor.
+- **Model**: temporary model-camera readout/reset and pose controls.
+- **Expression**: mouth intensity, silent speech preview and motion toggles.
+- **Advanced**: local mouth-source tests and diagnostics.
 
-Only the selected section scrolls. Section navigation, Back, Start/Stop,
-Fullscreen and Save stay visible outside the scrolling region. The selected
-section has a filled/marked button and a full heading. Long localized button
-labels wrap and grow rather than being clipped. Each section has independent
-scroll state. Credits remain visible; one-/two-finger gestures are available in fullscreen Preview.
+Back, Start/Stop, Preview and Save remain outside the section scroller. Lab Save
+writes shared expression flags/intensity only, never the model camera or a pending
+scene placement. Front resets only the temporary model camera.
 
-Save is the existing Save presentation operation (including mouth intensity);
-it does not persist the temporary mouth source. Front retains its existing
-reset-and-save behavior. Asset selection, presentation settings and fullscreen
-preview still use the existing pages/lifecycle. No rendering, configuration or
-microphone behavior is changed by selecting a section.
+The enlarged Preview edits the single scene composition: 2D placement plus
+background/foreground selection. Its save/reset/return controls preserve the
+scene draft independently of the workbench camera. Image changes reload the
+scene renderer as needed; ordinary view switching reuses loaded renderers.
+The enlarged editor is silent, and microphone-preview restoration is deferred
+until the Lab itself is visible and discarded on exit.
 
 
 ## Presentation settings contract

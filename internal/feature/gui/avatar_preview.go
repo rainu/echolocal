@@ -9,6 +9,8 @@ import (
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/avatarlab"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
+	"github.com/ygelfand/echolocal/internal/feature/lock"
+	"github.com/ygelfand/echolocal/internal/feature/settings"
 	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/layout"
 	"github.com/ygelfand/libcountertop/pkg/display/screens"
@@ -48,7 +50,7 @@ func (v *avatarView) openPreview() {
 	}
 	if p := v.preview; p != nil {
 		p.controls = true
-		p.Configure(s.Options)
+		p.Configure(v.compositionOptions())
 		p.running = s.Running && s.Notice != "stopping"
 		v.previewHandoff = true
 		featureshell.Get().Push(p)
@@ -56,15 +58,15 @@ func (v *avatarView) openPreview() {
 	}
 	c := avatar.New(layout.AvatarDir, nil, func() bool { return false }, featureshell.Get().Redraw)
 	c.SetSource(func() string { return config.AvatarSection.Read().Path })
-	c.SetBackground(func() string { return saved.Background })
+	c.SetBackground(func() string { return config.AvatarSection.Read().Background })
 	c.EnableTalkLayout()
-	c.SetForeground(func() string { return saved.Foreground })
+	c.SetForeground(func() string { return config.AvatarSection.Read().Foreground })
 
-	o := s.Options
+	o := v.compositionOptions()
 	o.Mouth = avatar.MouthClosed
 	c.Configure(o)
 	c.SetOutput(func() float64 { return 0 }, 5*time.Minute)
-	p := &avatarPreview{renderer: c, lab: v, options: s.Options, running: s.Running && s.Notice != "stopping"}
+	p := &avatarPreview{renderer: c, lab: v, options: v.compositionOptions(), running: s.Running && s.Notice != "stopping"}
 	p.controls = true
 	p.cached = true
 	p.assetKey = key
@@ -95,7 +97,9 @@ func (p *avatarPreview) Close() {
 			p.editor.touchDetach()
 		}
 	}
-	p.lab.app.Configure(p.options)
+	p.lab.composition = p.options
+	p.lab.compositionReady = true
+	p.lab.restoreModelExpression(p.options)
 
 	p.lab.note = p.note
 	if p.lab.note == "" && !samePlacement(p.options, avatarlab.Options(config.AvatarSection.Read().Presentation())) {
@@ -119,6 +123,14 @@ func extendAvatarPreview(_ *widgets.UI, o *screens.Options, _ func() *screens.Ap
 	})
 }
 func (p *avatarPreview) build(w *gogui.Window) gogui.View {
+	current := config.AvatarSection.Read()
+	key := [3]string{current.Path, current.Background, current.Foreground}
+	if key != p.assetKey && p.cached {
+		p.lifecycle.Finish()
+		p.lifecycle = &clawtalk.AvatarPage{Renderer: p.renderer}
+		p.startRequested.Store(false)
+		p.assetKey = key
+	}
 	width, height := w.WindowSize()
 	if p.editor == nil {
 		p.initEditor()
@@ -191,7 +203,7 @@ func (p *avatarPreview) reset() {
 	p.editor.touchReset.Add(1)
 }
 
-const previewEditorHeight = 244
+const previewEditorHeight = 304
 
 func (p *avatarPreview) canvasEditor(width, height int) gogui.View {
 	p.hiddenControlsContains = func(x, y float64) bool {
@@ -226,6 +238,11 @@ func (p *avatarPreview) canvasEditor(width, height int) gogui.View {
 	bar := gogui.Column(gogui.ContainerCfg{ID: "avatar-preview-editor", Height: previewEditorHeight, Sizing: gogui.FillFixed, Padding: gogui.PadAll(8), Spacing: gogui.SpacingSmall, Content: []gogui.View{
 		avatarRow(buttons("save", text("placement_save"), p.save), buttons("reset", text("placement_reset"), p.reset), buttons("exit", text("placement_back"), func() { featureshell.Get().Pop() })),
 		avatarRow(buttons("zoom-out", "−", change(func(o *avatar.Options) { o.Zoom = math.Max(avatar.MinZoom, avatar.EffectiveZoom(o.Zoom)/1.1) })), buttons("zoom-in", "+", change(func(o *avatar.Options) { o.Zoom = math.Min(avatar.MaxZoom, avatar.EffectiveZoom(o.Zoom)*1.1) })), buttons("left", "← 15°", change(func(o *avatar.Options) { o.Yaw -= 15 })), buttons("right", "15° →", change(func(o *avatar.Options) { o.Yaw += 15 })), buttons("hide", text("placement_hide"), func() { p.controls = false; p.editor.touchReset.Add(1) })),
+
+		avatarRow(
+			buttons("background", text("background"), func() { lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarBackgroundPage()) }) }),
+			buttons("foreground", text("foreground"), func() { lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarForegroundPage()) }) }),
+		),
 		talkAvatarHint(fmt.Sprintf("%s · X %+.0f%% Y %+.0f%% · %.0f%% · %.0f° / %.0f°", status, o.PanX*100, o.PanY*100, avatar.EffectiveZoom(o.Zoom)*100, o.Yaw, o.Pitch)),
 		previewEditorHint("avatar-preview-help", text("placement_help")),
 	}})

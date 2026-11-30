@@ -35,7 +35,9 @@ func TestPreviewGeometryExitAndLabRestore(t *testing.T) {
 					t.Fatal("exit unreachable", exit)
 				}
 				p.Close()
-				if lab.state.Options != options || !v.loaded.Load() || !v.resume.Load() {
+				want := options
+				want.Mouth = avatar.MouthClosed
+				if lab.state.Options != want || v.composition != options || !v.loaded.Load() || !v.resume.Load() {
 					t.Fatal("unsaved lab state lost")
 				}
 			})

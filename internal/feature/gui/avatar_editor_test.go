@@ -56,7 +56,7 @@ func TestCanvasEditorControlsLanguagesAndAperture(t *testing.T) {
 				if bar.Y != float32(size[1]-previewEditorHeight) || bar.Width != float32(size[0]) {
 					t.Fatal("aperture geometry", bar)
 				}
-				for _, id := range []string{"save", "reset", "exit", "zoom-in", "zoom-out", "left", "right", "hide"} {
+				for _, id := range []string{"background", "foreground", "save", "reset", "exit", "zoom-in", "zoom-out", "left", "right", "hide"} {
 					s := avatarCaptionShape(t, root, "avatar-preview-"+id)
 					if s.Height < 48 || s.Y < bar.Y || s.Y+s.Height > float32(size[1]) || s.X < 0 || s.X+s.Width > float32(size[0]) {
 						t.Fatal("unreachable control", id, s)
@@ -107,7 +107,7 @@ func TestCanvasEditorSharedDraftSaveResetAndExit(t *testing.T) {
 		t.Fatal("mode switch lost draft", p.options)
 	}
 	p.Close()
-	if p.lab.app.Snapshot().Options != o {
+	if p.lab.composition != o {
 		t.Fatal("Lab did not receive unsaved edit")
 	}
 	if config.AvatarSection.Read() != initial {
@@ -133,10 +133,10 @@ func TestCanvasEditorSharedDraftSaveResetAndExit(t *testing.T) {
 		t.Fatal("reset saved or failed", p.options, config.AvatarSection.Read(), got)
 	}
 	p.Close()
-	if p.lab.app.Snapshot().Options != p.options {
+	if p.lab.composition != p.options {
 		t.Fatal("reset draft lost on exit")
 	}
-	if p.lab.app.Snapshot().Options != p.options {
+	if p.lab.composition != p.options {
 		t.Fatal("Lab mode switch lost draft")
 	}
 }
