@@ -14,6 +14,7 @@ import (
 	gogui "github.com/go-gui-org/go-gui/gui"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	"github.com/ygelfand/libcountertop/pkg/display/widgets"
 	"github.com/ygelfand/libcountertop/pkg/say"
 )
@@ -198,4 +199,85 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestToolProjectionCacheInvalidationAndCaptions(t *testing.T) {
+	v := &clawAppView{}
+	s := chatapp.State{Generation: 1, HistoryRevision: 1, Messages: []chatapp.Message{
+		{ID: "u", Role: "user", Content: json.RawMessage(`"Question"`)},
+		{ID: "a", Role: "assistant", Content: json.RawMessage(`[{"type":"toolCall","id":"c","name":"read","arguments":{"token":"CACHE_SECRET"}}]`)},
+	}, InFlight: json.RawMessage(`{"events":[{"stream":"tool","data":{"toolCallId":"c","phase":"start","name":"read"}}]}`)}
+	s.Conversation = chatapp.Conversation(s.Messages, s.InFlight)
+	first := v.messageEntries(s, nil)
+	tool := first[1].tools[0]
+	if strings.Contains(tool.Input, "CACHE_SECRET") {
+		t.Fatal("cache bypassed redaction")
+	}
+	if v.messageEntries(s, nil)[1].tools[0] != tool {
+		t.Fatal("unchanged frame rebuilt projection")
+	}
+	// Unrelated state changes, disclosure and snapshot copies must reuse it.
+	s.Draft, s.Active = "draft", true
+	s.Messages = append([]chatapp.Message(nil), s.Messages...)
+	if v.messageEntries(s, nil)[1].tools[0] != tool {
+		t.Fatal("unrelated change rebuilt projection")
+	}
+	captions := []talk.Caption{{Role: "assistant", Text: "live one"}}
+	live := v.messageEntries(s, captions)
+	if live[len(live)-1].text != "live one" || len(v.messageEntries(s, nil)) != len(first) {
+		t.Fatal("caption mutated cached history")
+	}
+	captions[0].Text = "live two"
+	live = v.messageEntries(s, captions)
+	if live[len(live)-1].text != "live two" || live[1].tools[0] != tool {
+		t.Fatal("caption stale or history rebuilt")
+	}
+	s.HistoryRevision++
+	s.InFlight = nil
+	s.Messages = append(s.Messages, chatapp.Message{Role: "toolResult", ToolCallID: "c", IsError: new(bool), Content: json.RawMessage(`"done"`)})
+	s.Conversation = chatapp.Conversation(s.Messages, s.InFlight)
+	next := v.messageEntries(s, nil)[1].tools[0]
+	if next == tool || next.Status != "completed" || next.Output != "done" {
+		t.Fatal("history/live revision left stale tool")
+	}
+	// Session switches invalidate even before their first history arrives.
+	s.Generation++
+	s.Messages, s.InFlight, s.Conversation = nil, nil, nil
+	if len(v.messageEntries(s, nil)) != 0 {
+		t.Fatal("previous session leaked into selection")
+	}
+}
+
+func benchmarkToolHistory() chatapp.State {
+	s := chatapp.State{Generation: 1, HistoryRevision: 1, Messages: []chatapp.Message{{ID: "u", Role: "user", Content: json.RawMessage(`"Question"`)}}}
+	body, _ := json.Marshal(strings.Repeat("Long tool output remains private until inspected. ", 400))
+	for i := 0; i < 100; i++ {
+		id := fmt.Sprint(i)
+		s.Messages = append(s.Messages,
+			chatapp.Message{ID: "a" + id, Role: "assistant", Content: json.RawMessage(fmt.Sprintf(`[{"type":"toolCall","id":%q,"name":"read","arguments":{"path":"sample","token":"SECRET"}}]`, id))},
+			chatapp.Message{ID: "r" + id, Role: "toolResult", ToolCallID: id, IsError: new(bool), Content: body})
+	}
+	return s
+}
+
+var toolProjectionSink []appMessageEntry
+
+func BenchmarkToolProjection(b *testing.B) {
+	s := benchmarkToolHistory()
+	b.Run("reparse-every-frame", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			toolProjectionSink = appMessageEntries(s.Messages, nil, s.InFlight)
+		}
+	})
+	b.Run("cached-frame", func(b *testing.B) {
+		v := &clawAppView{}
+		s.Conversation = chatapp.Conversation(s.Messages, s.InFlight)
+		v.messageEntries(s, nil)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			toolProjectionSink = v.messageEntries(s, nil)
+		}
+	})
 }

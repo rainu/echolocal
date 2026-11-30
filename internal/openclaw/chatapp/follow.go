@@ -26,6 +26,7 @@ func (a *App) SyncTalk() {
 		a.state.Selected = s
 		a.state.TalkGeneration = id
 		a.state.Messages = nil
+		a.state.Conversation = nil
 		a.state.InFlight = nil
 		a.state.HistoryReady = false
 		a.state.Active = false

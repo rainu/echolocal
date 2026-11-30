@@ -2,11 +2,13 @@
 package chatapp
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -116,6 +118,11 @@ func (m Model) Key() string {
 }
 
 type State struct {
+	// Conversation is an immutable sanitized projection prepared by the history worker.
+	Conversation []ConversationEntry
+	// HistoryRevision changes whenever a new conversation projection is published.
+	// Together with Generation it keys immutable display projections.
+	HistoryRevision                                                             uint64
 	InFlight                                                                    json.RawMessage
 	Live                                                                        LiveTalk
 	TalkAction                                                                  string
@@ -148,28 +155,29 @@ func unreadAttempt(epoch, gen uint64, s Session) readAttempt {
 }
 
 type App struct {
-	liveTalk      func() LiveTalk
-	activateTalk  func(context.Context, Session, LiveTalk) (string, error)
-	observedTalk  LiveTalk
-	mu            sync.Mutex
-	state         State
-	drafts        map[string]string
-	pending       map[string]*pending
-	subscribed    string
-	olderMessages []Message
-	bind          func() (RPC, error)
-	redraw        func()
-	startTalk     func(Session) (uint64, error)
-	stopTalk      func(uint64) bool
-	talkBusy      func() bool
-	talkID        uint64
-	followTalk    func() (Session, uint64)
-	rpc           RPC
-	ctx           context.Context
-	cancel        context.CancelFunc
-	refresh       chan struct{}
-	epoch         uint64
-	readAttempt   readAttempt
+	historyVersion uint64
+	liveTalk       func() LiveTalk
+	activateTalk   func(context.Context, Session, LiveTalk) (string, error)
+	observedTalk   LiveTalk
+	mu             sync.Mutex
+	state          State
+	drafts         map[string]string
+	pending        map[string]*pending
+	subscribed     string
+	olderMessages  []Message
+	bind           func() (RPC, error)
+	redraw         func()
+	startTalk      func(Session) (uint64, error)
+	stopTalk       func(uint64) bool
+	talkBusy       func() bool
+	talkID         uint64
+	followTalk     func() (Session, uint64)
+	rpc            RPC
+	ctx            context.Context
+	cancel         context.CancelFunc
+	refresh        chan struct{}
+	epoch          uint64
+	readAttempt    readAttempt
 }
 
 func New(bind func() (RPC, error), redraw func(), start func(Session) (uint64, error), stop func(uint64) bool, busy func() bool) *App {
@@ -498,7 +506,6 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 		a.state.Connected = false
 		return
 	}
-	a.state.HistoryReady = true
 	a.state.Selected.Model = h.SessionInfo.Model
 	a.state.Selected.ModelProvider = h.SessionInfo.ModelProvider
 	a.state.Active = h.SessionInfo.HasActiveRun || len(h.InFlightRun) > 0 && string(h.InFlightRun) != "null"
@@ -515,6 +522,7 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 			h.Messages[i].ActivityProvided = true
 		}
 	}
+	previousMessages, previousFlight := a.state.Messages, a.state.InFlight
 	if cursor == "" {
 		a.state.InFlight = h.InFlightRun
 	}
@@ -528,6 +536,22 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 		if len(a.olderMessages) == 0 {
 			a.state.Older = h.OlderCursor
 		}
+	}
+	messages, flight := a.state.Messages, a.state.InFlight
+	if a.state.HistoryReady && reflect.DeepEqual(previousMessages, messages) && bytes.Equal(previousFlight, flight) {
+		return
+	}
+	// Parsing and redacting a long transcript must not run on the GUI thread
+	// or hold its snapshot lock. A selection made meanwhile invalidates this work.
+	a.historyVersion++
+	version := a.historyVersion
+	a.mu.Unlock()
+	conversation := Conversation(messages, flight)
+	a.mu.Lock()
+	if a.epoch == epoch && a.state.Generation == gen && a.historyVersion == version {
+		a.state.HistoryReady = true
+		a.state.Conversation = conversation
+		a.state.HistoryRevision++
 	}
 }
 func (a *App) Select(key string) {
@@ -545,6 +569,7 @@ func (a *App) Select(key string) {
 			a.state.Active = s.HasActiveRun
 			a.state.Draft = a.drafts[key]
 			a.state.Messages = nil
+			a.state.Conversation = nil
 			a.state.InFlight = nil
 			a.state.HistoryReady = false
 			a.olderMessages = nil

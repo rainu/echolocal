@@ -169,13 +169,24 @@ func TestHistoryLoadsActivitySnapshotAndRefreshesPagedCalls(t *testing.T) {
 	if got := allTools(Conversation(a.Snapshot().Messages, nil))[0]; got.Title != "Run check" || got.Status != "failed" {
 		t.Fatal("projection not attached", got)
 	}
+	original, revision := a.state.Conversation[0].Tools[0], a.state.HistoryRevision
+	a.history(context.Background(), 0, 0, page, a.state.Selected, "")
+	if a.state.HistoryRevision != revision || a.state.Conversation[0].Tools[0] != original {
+		t.Fatal("identical refresh reprocessed history")
+	}
 	a.olderMessages = append([]Message(nil), a.state.Messages...)
 	page.payload = strings.ReplaceAll(page.payload, "failed", "skipped")
 	a.history(context.Background(), 0, 0, page, a.state.Selected, "")
 	if len(a.state.Messages) != 1 || a.state.Messages[0].Activity[0].Status != "skipped" {
 		t.Fatal("paged prefix shadowed refreshed call")
 	}
+	if a.state.HistoryRevision <= revision || a.state.Conversation[0].Tools[0].Status != "skipped" {
+		t.Fatal("projection did not refresh with paged history")
+	}
 	a.Select("agent:test:b")
+	if len(a.state.Conversation) != 0 {
+		t.Fatal("projection crossed session selection")
+	}
 	if len(a.state.InFlight) != 0 {
 		t.Fatal("live activity crossed session selection")
 	}
@@ -246,5 +257,13 @@ func TestSuppressedDuplicateDoesNotHideVisibleCanonicalTool(t *testing.T) {
 	tools := allTools(Conversation(messages, live))
 	if len(tools) != 1 || tools[0].Status != "running" || tools[0].Title != "Run check" {
 		t.Fatalf("suppressed duplicate hid visible call: %+v", tools)
+	}
+}
+
+func TestEmptyHistoryPublishesReadyProjection(t *testing.T) {
+	a := fixture(&fakeRPC{})
+	a.history(context.Background(), 0, 0, toolHistoryRPC{`{"sessionId":"existing-id","messages":[]}`}, a.state.Selected, "")
+	if !a.state.HistoryReady || a.state.HistoryRevision != 1 || len(a.state.Conversation) != 0 {
+		t.Fatal("empty history never became ready")
 	}
 }

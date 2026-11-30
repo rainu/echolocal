@@ -31,20 +31,23 @@ import (
 )
 
 type clawAppView struct {
-	app               *chatapp.App
-	look              *widgets.UI
-	folded            map[string]bool
-	toolOpen          map[string]bool
-	toolSession       string
-	sidebar           bool
-	models            bool
-	historyGeneration uint64
-	historyCount      int
-	historySize       int
-	historyHeight     float32
-	followTail        bool
-	returnAvatar      func()
-	talkPage          *clawtalk.AvatarPage
+	entryCacheValid                bool
+	entryGeneration, entryRevision uint64
+	entryCache                     []appMessageEntry
+	app                            *chatapp.App
+	look                           *widgets.UI
+	folded                         map[string]bool
+	toolOpen                       map[string]bool
+	toolSession                    string
+	sidebar                        bool
+	models                         bool
+	historyGeneration              uint64
+	historyCount                   int
+	historySize                    int
+	historyHeight                  float32
+	followTail                     bool
+	returnAvatar                   func()
+	talkPage                       *clawtalk.AvatarPage
 }
 
 func (*clawAppView) Covers() bool           { return true }
@@ -86,30 +89,31 @@ func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) 
 	})
 }
 
-func appText(key string) string {
-	words := map[string][2]string{
-		"tools":      {"Tools", "Werkzeuge"},
-		"tool_input": {"Call", "Aufruf"}, "tool_output": {"Result / latest output", "Ergebnis / letzte Ausgabe"},
-		"tool_unavailable": {"Details unavailable or withheld.", "Details nicht verfügbar oder ausgeblendet."},
-		"tool_running":     {"Running", "Läuft"}, "tool_completed": {"Completed", "Abgeschlossen"},
-		"tool_failed": {"Failed", "Fehlgeschlagen"}, "tool_blocked": {"Blocked", "Blockiert"},
-		"tool_skipped": {"Skipped", "Übersprungen"}, "tool_unknown": {"Outcome unknown", "Ausgang unbekannt"},
+var appWords = map[string][2]string{
+	"tools":      {"Tools", "Werkzeuge"},
+	"tool_input": {"Call", "Aufruf"}, "tool_output": {"Result / latest output", "Ergebnis / letzte Ausgabe"},
+	"tool_unavailable": {"Details unavailable or withheld.", "Details nicht verfügbar oder ausgeblendet."},
+	"tool_running":     {"Running", "Läuft"}, "tool_completed": {"Completed", "Abgeschlossen"},
+	"tool_failed": {"Failed", "Fehlgeschlagen"}, "tool_blocked": {"Blocked", "Blockiert"},
+	"tool_skipped": {"Skipped", "Übersprungen"}, "tool_unknown": {"Outcome unknown", "Ausgang unbekannt"},
 
-		"talk_changed":           {"Talk changed while the action was pending. Check its current target and try again.", "Talk wurde während der Aktion geändert. Aktuelles Ziel prüfen und erneut versuchen."},
-		"talk_not_ready":         {"Talk is connecting or recovering. Wait before switching sessions.", "Talk verbindet sich oder wird wiederhergestellt. Vor dem Wechsel warten."},
-		"talk_transfer":          {"Talk here", "Hier sprechen"},
-		"talk_current":           {"Talk active", "Talk aktiv"},
-		"talk_pending":           {"Connecting…", "Verbinden…"},
-		"talk_transfer_accepted": {"Transfer accepted; waiting for confirmation and reconnect.", "Wechsel angenommen; Bestätigung und Verbindung werden abgewartet."},
-		"talk_transferred":       {"Talk moved to the selected session.", "Talk in die ausgewählte Sitzung gewechselt."},
-		"talk_recovered":         {"Transfer failed; Talk restored in the previous session.", "Wechsel fehlgeschlagen; Talk in der bisherigen Sitzung wiederhergestellt."},
-		"talk_transfer_failed":   {"Talk transfer did not complete. Check the current target before retrying.", "Talk-Wechsel nicht abgeschlossen. Vor erneutem Versuch aktuelles Ziel prüfen."},
-		"avatar":                 {"Avatar", "Avatar"},
-		"read_failed":            {"Read status could not be saved.", "Lesestatus konnte nicht gespeichert werden."},
-		"mute":                   {"Mute mic", "Mikrofon stumm"}, "unmute": {"Unmute mic", "Mikrofon freigeben"},
-		"activity": {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Wait for the current action before switching sessions.", "Vor dem Sitzungswechsel die laufende Aktion abwarten."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk is running in this session.", "Talk läuft in dieser Sitzung."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
-	}
-	if w, ok := words[key]; ok {
+	"talk_changed":           {"Talk changed while the action was pending. Check its current target and try again.", "Talk wurde während der Aktion geändert. Aktuelles Ziel prüfen und erneut versuchen."},
+	"talk_not_ready":         {"Talk is connecting or recovering. Wait before switching sessions.", "Talk verbindet sich oder wird wiederhergestellt. Vor dem Wechsel warten."},
+	"talk_transfer":          {"Talk here", "Hier sprechen"},
+	"talk_current":           {"Talk active", "Talk aktiv"},
+	"talk_pending":           {"Connecting…", "Verbinden…"},
+	"talk_transfer_accepted": {"Transfer accepted; waiting for confirmation and reconnect.", "Wechsel angenommen; Bestätigung und Verbindung werden abgewartet."},
+	"talk_transferred":       {"Talk moved to the selected session.", "Talk in die ausgewählte Sitzung gewechselt."},
+	"talk_recovered":         {"Transfer failed; Talk restored in the previous session.", "Wechsel fehlgeschlagen; Talk in der bisherigen Sitzung wiederhergestellt."},
+	"talk_transfer_failed":   {"Talk transfer did not complete. Check the current target before retrying.", "Talk-Wechsel nicht abgeschlossen. Vor erneutem Versuch aktuelles Ziel prüfen."},
+	"avatar":                 {"Avatar", "Avatar"},
+	"read_failed":            {"Read status could not be saved.", "Lesestatus konnte nicht gespeichert werden."},
+	"mute":                   {"Mute mic", "Mikrofon stumm"}, "unmute": {"Unmute mic", "Mikrofon freigeben"},
+	"activity": {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Wait for the current action before switching sessions.", "Vor dem Sitzungswechsel die laufende Aktion abwarten."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk is running in this session.", "Talk läuft in dieser Sitzung."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
+}
+
+func appText(key string) string {
+	if w, ok := appWords[key]; ok {
 		if say.Chosen() == "de" {
 			return w[1]
 		}
@@ -245,7 +249,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 		if s.Talk {
 			captions = clawtalk.Get().CaptionsFor(s.TalkGeneration)
 		}
-		entries := appMessageEntries(s.Messages, captions, s.InFlight)
+		entries := v.messageEntries(s, captions)
 		size := 0
 		inspectTools := false
 		loc, err := tz.Location(timesync.Get().Zone())
@@ -615,6 +619,26 @@ type appMessageEntry struct {
 	tools      []*chatapp.Tool
 }
 
+// Only authorized history replacements invalidate the expensive JSON/redaction
+// projection. Touch, scrolling and repainting reuse it, including collapsed tools.
+// Captions are volatile and deliberately appended outside the history cache.
+func (v *clawAppView) messageEntries(s chatapp.State, captions []talk.Caption) []appMessageEntry {
+	if !v.entryCacheValid || v.entryGeneration != s.Generation || v.entryRevision != s.HistoryRevision {
+		v.entryCache = make([]appMessageEntry, 0, len(s.Conversation))
+		for _, row := range s.Conversation {
+			v.entryCache = append(v.entryCache, appMessageEntry{role: row.Role, text: row.Text, timestamp: row.Timestamp, tools: row.Tools})
+		}
+		v.entryGeneration, v.entryRevision = s.Generation, s.HistoryRevision
+		v.entryCacheValid = true
+	}
+	if len(captions) == 0 {
+		return v.entryCache
+	}
+	out := make([]appMessageEntry, len(v.entryCache), len(v.entryCache)+len(captions))
+	copy(out, v.entryCache)
+	return appendAppCaptions(out, captions)
+}
+
 func appMessageEntries(history []chatapp.Message, captions []talk.Caption, inFlight ...json.RawMessage) []appMessageEntry {
 	var live json.RawMessage
 	if len(inFlight) > 0 {
@@ -624,6 +648,10 @@ func appMessageEntries(history []chatapp.Message, captions []talk.Caption, inFli
 	for _, row := range chatapp.Conversation(history, live) {
 		out = append(out, appMessageEntry{role: row.Role, text: row.Text, timestamp: row.Timestamp, tools: row.Tools})
 	}
+	return appendAppCaptions(out, captions)
+}
+
+func appendAppCaptions(out []appMessageEntry, captions []talk.Caption) []appMessageEntry {
 	for _, c := range captions {
 		if (c.Role == "user" || c.Role == "assistant") && c.Text != "" {
 			out = append(out, appMessageEntry{role: c.Role, text: c.Text, timestamp: c.Timestamp, live: true})

@@ -37,6 +37,7 @@ func (a *App) syncLiveTalk() {
 		a.state.Selected = live.Session
 		a.state.Draft = a.drafts[live.Session.Key]
 		a.state.Messages = nil
+		a.state.Conversation = nil
 		a.state.InFlight = nil
 		a.state.HistoryReady = false
 		a.state.Models, a.olderMessages = nil, nil
