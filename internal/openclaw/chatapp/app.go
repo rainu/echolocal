@@ -2,11 +2,13 @@
 package chatapp
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,8 +46,21 @@ func (s Session) Title() string {
 }
 
 type Message struct {
-	ID   string `json:"id"`
-	Meta struct {
+	AlternateToolName string         `json:"tool_name"`
+	AlternateError    *bool          `json:"is_error"`
+	CustomType        string         `json:"customType"`
+	Activity          []ToolActivity `json:"-"`
+	ActivityProvided  bool           `json:"-"`
+	Display           *bool          `json:"display,omitempty"`
+	ToolCallID        string         `json:"toolCallId"`
+	AlternateCallID   string         `json:"tool_call_id"`
+	ToolUseID         string         `json:"toolUseId"`
+	AlternateUseID    string         `json:"tool_use_id"`
+	ToolName          string         `json:"toolName"`
+	Name              string         `json:"name"`
+	IsError           *bool          `json:"isError"`
+	ID                string         `json:"id"`
+	Meta              struct {
 		ID string `json:"id"`
 	} `json:"__openclaw"`
 	Timestamp json.RawMessage `json:"timestamp"`
@@ -103,6 +118,12 @@ func (m Model) Key() string {
 }
 
 type State struct {
+	// Conversation is an immutable sanitized projection prepared by the history worker.
+	Conversation []ConversationEntry
+	// HistoryRevision changes whenever a new conversation projection is published.
+	// Together with Generation it keys immutable display projections.
+	HistoryRevision                                                             uint64
+	InFlight                                                                    json.RawMessage
 	Live                                                                        LiveTalk
 	TalkAction                                                                  string
 	Sessions                                                                    []Session
@@ -134,28 +155,29 @@ func unreadAttempt(epoch, gen uint64, s Session) readAttempt {
 }
 
 type App struct {
-	liveTalk      func() LiveTalk
-	activateTalk  func(context.Context, Session, LiveTalk) (string, error)
-	observedTalk  LiveTalk
-	mu            sync.Mutex
-	state         State
-	drafts        map[string]string
-	pending       map[string]*pending
-	subscribed    string
-	olderMessages []Message
-	bind          func() (RPC, error)
-	redraw        func()
-	startTalk     func(Session) (uint64, error)
-	stopTalk      func(uint64) bool
-	talkBusy      func() bool
-	talkID        uint64
-	followTalk    func() (Session, uint64)
-	rpc           RPC
-	ctx           context.Context
-	cancel        context.CancelFunc
-	refresh       chan struct{}
-	epoch         uint64
-	readAttempt   readAttempt
+	historyVersion uint64
+	liveTalk       func() LiveTalk
+	activateTalk   func(context.Context, Session, LiveTalk) (string, error)
+	observedTalk   LiveTalk
+	mu             sync.Mutex
+	state          State
+	drafts         map[string]string
+	pending        map[string]*pending
+	subscribed     string
+	olderMessages  []Message
+	bind           func() (RPC, error)
+	redraw         func()
+	startTalk      func(Session) (uint64, error)
+	stopTalk       func(uint64) bool
+	talkBusy       func() bool
+	talkID         uint64
+	followTalk     func() (Session, uint64)
+	rpc            RPC
+	ctx            context.Context
+	cancel         context.CancelFunc
+	refresh        chan struct{}
+	epoch          uint64
+	readAttempt    readAttempt
 }
 
 func New(bind func() (RPC, error), redraw func(), start func(Session) (uint64, error), stop func(uint64) bool, busy func() bool) *App {
@@ -458,6 +480,7 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 		params["cursor"] = cursor
 	}
 	var h struct {
+		Activity    []HistoryActivity
 		SessionID   string
 		Messages    []Message
 		OlderCursor string
@@ -483,23 +506,52 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 		a.state.Connected = false
 		return
 	}
-	a.state.HistoryReady = true
 	a.state.Selected.Model = h.SessionInfo.Model
 	a.state.Selected.ModelProvider = h.SessionInfo.ModelProvider
 	a.state.Active = h.SessionInfo.HasActiveRun || len(h.InFlightRun) > 0 && string(h.InFlightRun) != "null"
 	if h.OlderCursor == "" && h.HasMore && h.NextOffset > 0 {
 		h.OlderCursor = "offset:" + strconv.Itoa(h.NextOffset)
 	}
+	activity := map[string][]ToolActivity{}
+	for _, group := range h.Activity {
+		activity[group.MessageID] = group.Items
+	}
+	for i := range h.Messages {
+		if items, ok := activity[h.Messages[i].Identity()]; ok {
+			h.Messages[i].Activity = items
+			h.Messages[i].ActivityProvided = true
+		}
+	}
+	previousMessages, previousFlight := a.state.Messages, a.state.InFlight
+	if cursor == "" {
+		a.state.InFlight = h.InFlightRun
+	}
 	// Keep an explicitly paged-back view stable while live tail updates arrive.
 	if cursor != "" {
-		a.olderMessages = append(h.Messages, a.olderMessages...)
-		a.state.Messages = append(h.Messages, a.state.Messages...)
+		a.olderMessages = mergeMessages(h.Messages, a.olderMessages)
+		a.state.Messages = mergeMessages(h.Messages, a.state.Messages)
 		a.state.Older = h.OlderCursor
 	} else {
 		a.state.Messages = mergeMessages(a.olderMessages, h.Messages)
 		if len(a.olderMessages) == 0 {
 			a.state.Older = h.OlderCursor
 		}
+	}
+	messages, flight := a.state.Messages, a.state.InFlight
+	if a.state.HistoryReady && reflect.DeepEqual(previousMessages, messages) && bytes.Equal(previousFlight, flight) {
+		return
+	}
+	// Parsing and redacting a long transcript must not run on the GUI thread
+	// or hold its snapshot lock. A selection made meanwhile invalidates this work.
+	a.historyVersion++
+	version := a.historyVersion
+	a.mu.Unlock()
+	conversation := Conversation(messages, flight)
+	a.mu.Lock()
+	if a.epoch == epoch && a.state.Generation == gen && a.historyVersion == version {
+		a.state.HistoryReady = true
+		a.state.Conversation = conversation
+		a.state.HistoryRevision++
 	}
 }
 func (a *App) Select(key string) {
@@ -517,6 +569,8 @@ func (a *App) Select(key string) {
 			a.state.Active = s.HasActiveRun
 			a.state.Draft = a.drafts[key]
 			a.state.Messages = nil
+			a.state.Conversation = nil
+			a.state.InFlight = nil
 			a.state.HistoryReady = false
 			a.olderMessages = nil
 			a.state.Older = ""
@@ -711,18 +765,19 @@ func (a *App) Talk(generation ...uint64) {
 // message identities, never identical text (which may be a legitimate repeat).
 func mergeMessages(prefix, tail []Message) []Message {
 	out := make([]Message, 0, len(prefix)+len(tail))
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	for _, part := range [][]Message{prefix, tail} {
 		for _, m := range part {
 			id := m.Meta.ID
 			if id == "" {
 				id = m.ID
 			}
-			if id != "" && seen[id] {
+			if at, ok := seen[id]; id != "" && ok {
+				out[at] = m
 				continue
 			}
 			if id != "" {
-				seen[id] = true
+				seen[id] = len(out)
 			}
 			out = append(out, m)
 		}

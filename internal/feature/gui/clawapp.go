@@ -4,6 +4,8 @@ package gui
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -29,18 +31,23 @@ import (
 )
 
 type clawAppView struct {
-	app               *chatapp.App
-	look              *widgets.UI
-	folded            map[string]bool
-	sidebar           bool
-	models            bool
-	historyGeneration uint64
-	historyCount      int
-	historySize       int
-	historyHeight     float32
-	followTail        bool
-	returnAvatar      func()
-	talkPage          *clawtalk.AvatarPage
+	entryCacheValid                bool
+	entryGeneration, entryRevision uint64
+	entryCache                     []appMessageEntry
+	app                            *chatapp.App
+	look                           *widgets.UI
+	folded                         map[string]bool
+	toolOpen                       map[string]bool
+	toolSession                    string
+	sidebar                        bool
+	models                         bool
+	historyGeneration              uint64
+	historyCount                   int
+	historySize                    int
+	historyHeight                  float32
+	followTail                     bool
+	returnAvatar                   func()
+	talkPage                       *clawtalk.AvatarPage
 }
 
 func (*clawAppView) Covers() bool           { return true }
@@ -82,23 +89,31 @@ func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) 
 	})
 }
 
+var appWords = map[string][2]string{
+	"tools":      {"Tools", "Werkzeuge"},
+	"tool_input": {"Call", "Aufruf"}, "tool_output": {"Result / latest output", "Ergebnis / letzte Ausgabe"},
+	"tool_unavailable": {"Details unavailable or withheld.", "Details nicht verfügbar oder ausgeblendet."},
+	"tool_running":     {"Running", "Läuft"}, "tool_completed": {"Completed", "Abgeschlossen"},
+	"tool_failed": {"Failed", "Fehlgeschlagen"}, "tool_blocked": {"Blocked", "Blockiert"},
+	"tool_skipped": {"Skipped", "Übersprungen"}, "tool_unknown": {"Outcome unknown", "Ausgang unbekannt"},
+
+	"talk_changed":           {"Talk changed while the action was pending. Check its current target and try again.", "Talk wurde während der Aktion geändert. Aktuelles Ziel prüfen und erneut versuchen."},
+	"talk_not_ready":         {"Talk is connecting or recovering. Wait before switching sessions.", "Talk verbindet sich oder wird wiederhergestellt. Vor dem Wechsel warten."},
+	"talk_transfer":          {"Talk here", "Hier sprechen"},
+	"talk_current":           {"Talk active", "Talk aktiv"},
+	"talk_pending":           {"Connecting…", "Verbinden…"},
+	"talk_transfer_accepted": {"Transfer accepted; waiting for confirmation and reconnect.", "Wechsel angenommen; Bestätigung und Verbindung werden abgewartet."},
+	"talk_transferred":       {"Talk moved to the selected session.", "Talk in die ausgewählte Sitzung gewechselt."},
+	"talk_recovered":         {"Transfer failed; Talk restored in the previous session.", "Wechsel fehlgeschlagen; Talk in der bisherigen Sitzung wiederhergestellt."},
+	"talk_transfer_failed":   {"Talk transfer did not complete. Check the current target before retrying.", "Talk-Wechsel nicht abgeschlossen. Vor erneutem Versuch aktuelles Ziel prüfen."},
+	"avatar":                 {"Avatar", "Avatar"},
+	"read_failed":            {"Read status could not be saved.", "Lesestatus konnte nicht gespeichert werden."},
+	"mute":                   {"Mute mic", "Mikrofon stumm"}, "unmute": {"Unmute mic", "Mikrofon freigeben"},
+	"activity": {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Wait for the current action before switching sessions.", "Vor dem Sitzungswechsel die laufende Aktion abwarten."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk is running in this session.", "Talk läuft in dieser Sitzung."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
+}
+
 func appText(key string) string {
-	words := map[string][2]string{
-		"talk_changed":           {"Talk changed while the action was pending. Check its current target and try again.", "Talk wurde während der Aktion geändert. Aktuelles Ziel prüfen und erneut versuchen."},
-		"talk_not_ready":         {"Talk is connecting or recovering. Wait before switching sessions.", "Talk verbindet sich oder wird wiederhergestellt. Vor dem Wechsel warten."},
-		"talk_transfer":          {"Talk here", "Hier sprechen"},
-		"talk_current":           {"Talk active", "Talk aktiv"},
-		"talk_pending":           {"Connecting…", "Verbinden…"},
-		"talk_transfer_accepted": {"Transfer accepted; waiting for confirmation and reconnect.", "Wechsel angenommen; Bestätigung und Verbindung werden abgewartet."},
-		"talk_transferred":       {"Talk moved to the selected session.", "Talk in die ausgewählte Sitzung gewechselt."},
-		"talk_recovered":         {"Transfer failed; Talk restored in the previous session.", "Wechsel fehlgeschlagen; Talk in der bisherigen Sitzung wiederhergestellt."},
-		"talk_transfer_failed":   {"Talk transfer did not complete. Check the current target before retrying.", "Talk-Wechsel nicht abgeschlossen. Vor erneutem Versuch aktuelles Ziel prüfen."},
-		"avatar":                 {"Avatar", "Avatar"},
-		"read_failed":            {"Read status could not be saved.", "Lesestatus konnte nicht gespeichert werden."},
-		"mute":                   {"Mute mic", "Mikrofon stumm"}, "unmute": {"Unmute mic", "Mikrofon freigeben"},
-		"activity": {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Wait for the current action before switching sessions.", "Vor dem Sitzungswechsel die laufende Aktion abwarten."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk is running in this session.", "Talk läuft in dieser Sitzung."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
-	}
-	if w, ok := words[key]; ok {
+	if w, ok := appWords[key]; ok {
 		if say.Chosen() == "de" {
 			return w[1]
 		}
@@ -151,6 +166,11 @@ func (v *clawAppView) text(text string) gogui.View {
 }
 func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	s := v.app.Snapshot()
+	toolSession := s.Selected.Key + "\x00" + s.Selected.SessionID
+	if v.toolSession != toolSession {
+		v.toolOpen = nil
+		v.toolSession = toolSession
+	}
 	_, vh := w.WindowSize()
 	height := float32(vh)
 	if v.look.Editor.Typing(w) && v.look.Editor.Top > 0 {
@@ -229,20 +249,29 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 		if s.Talk {
 			captions = clawtalk.Get().CaptionsFor(s.TalkGeneration)
 		}
-		entries := appMessageEntries(s.Messages, captions)
+		entries := v.messageEntries(s, captions)
 		size := 0
+		inspectTools := false
 		loc, err := tz.Location(timesync.Get().Zone())
 		if err != nil || loc == nil {
 			loc = time.UTC
 		}
 		for i, m := range entries {
+			if len(m.tools) > 0 {
+				inspectTools = inspectTools || v.toolOpen[toolViewID("group:"+m.tools[0].Key)]
+				for _, tool := range m.tools {
+					size += len(tool.Input) + len(tool.Output) + len(tool.Status)
+				}
+				messages = append(messages, v.toolGroup(m.tools))
+				continue
+			}
 			size += len(m.text)
 			messages = append(messages, v.message(w, fmt.Sprintf("claw-message-%d", i), m.role, m.text, appMessageLabel(m.role, m.timestamp, loc), m.live))
 		}
 
 		historyID := fmt.Sprintf("claw-history-%d", s.Generation)
 		changed := v.historyGeneration != s.Generation
-		tail := changed || (v.followTail && (resized || v.historyCount != len(entries) || v.historySize != size))
+		tail := changed || (v.followTail && !inspectTools && (resized || v.historyCount != len(entries) || v.historySize != size))
 		v.historyGeneration = s.Generation
 		v.historyCount = len(entries)
 		v.historySize = size
@@ -270,7 +299,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 				}
 				id := ids[0]
 				offset := e.Window.ScrollVerticalOffset(id)
-				v.followTail = e.Window.ScrollVerticalPct(id) >= 0.98
+				v.followTail = !inspectTools && e.Window.ScrollVerticalPct(id) >= 0.98
 				if v.followTail && s.HistoryReady {
 					v.app.ReadVisible(s.Generation, s.Selected)
 				}
@@ -587,15 +616,42 @@ type appMessageEntry struct {
 	role, text string
 	timestamp  time.Time
 	live       bool
+	tools      []*chatapp.Tool
 }
 
-func appMessageEntries(history []chatapp.Message, captions []talk.Caption) []appMessageEntry {
-	out := make([]appMessageEntry, 0, len(history)+len(captions))
-	for _, m := range history {
-		if (m.Role == "user" || m.Role == "assistant") && m.Text() != "" {
-			out = append(out, appMessageEntry{role: m.Role, text: m.Text(), timestamp: m.Time()})
+// Only authorized history replacements invalidate the expensive JSON/redaction
+// projection. Touch, scrolling and repainting reuse it, including collapsed tools.
+// Captions are volatile and deliberately appended outside the history cache.
+func (v *clawAppView) messageEntries(s chatapp.State, captions []talk.Caption) []appMessageEntry {
+	if !v.entryCacheValid || v.entryGeneration != s.Generation || v.entryRevision != s.HistoryRevision {
+		v.entryCache = make([]appMessageEntry, 0, len(s.Conversation))
+		for _, row := range s.Conversation {
+			v.entryCache = append(v.entryCache, appMessageEntry{role: row.Role, text: row.Text, timestamp: row.Timestamp, tools: row.Tools})
 		}
+		v.entryGeneration, v.entryRevision = s.Generation, s.HistoryRevision
+		v.entryCacheValid = true
 	}
+	if len(captions) == 0 {
+		return v.entryCache
+	}
+	out := make([]appMessageEntry, len(v.entryCache), len(v.entryCache)+len(captions))
+	copy(out, v.entryCache)
+	return appendAppCaptions(out, captions)
+}
+
+func appMessageEntries(history []chatapp.Message, captions []talk.Caption, inFlight ...json.RawMessage) []appMessageEntry {
+	var live json.RawMessage
+	if len(inFlight) > 0 {
+		live = inFlight[0]
+	}
+	out := []appMessageEntry{}
+	for _, row := range chatapp.Conversation(history, live) {
+		out = append(out, appMessageEntry{role: row.Role, text: row.Text, timestamp: row.Timestamp, tools: row.Tools})
+	}
+	return appendAppCaptions(out, captions)
+}
+
+func appendAppCaptions(out []appMessageEntry, captions []talk.Caption) []appMessageEntry {
 	for _, c := range captions {
 		if (c.Role == "user" || c.Role == "assistant") && c.Text != "" {
 			out = append(out, appMessageEntry{role: c.Role, text: c.Text, timestamp: c.Timestamp, live: true})
@@ -603,6 +659,7 @@ func appMessageEntries(history []chatapp.Message, captions []talk.Caption) []app
 	}
 	return out
 }
+
 func appMessageLabel(role string, t time.Time, loc *time.Location) string {
 	label := appText(role)
 	if t.IsZero() {
@@ -643,4 +700,78 @@ func (v *clawAppView) navigationButton() gogui.View {
 		return talkModeButton("claw-avatar", gogui.IconUser, avatar.Text(say.Chosen(), "switch_fullscreen"), false, v.returnAvatar)
 	}
 	return v.button("claw-home", appText("home"), false, func() { v.app.Close(); featureshell.Get().Close() })
+}
+
+// Group and item disclosure state are independent and stable across history
+// refreshes. Hash keys keep provider IDs out of native accessibility identifiers.
+func toolViewID(key string) string { return fmt.Sprintf("claw-tool-%x", sha256.Sum256([]byte(key))) }
+func (v *clawAppView) toolDisclosure(id, title string) gogui.View {
+	if v.toolOpen == nil {
+		v.toolOpen = map[string]bool{}
+	}
+	prefix := "▸ "
+	if v.toolOpen[id] {
+		prefix = "▾ "
+	}
+	style := appSmallStyle(v)
+	style.Size = 20
+	return gogui.Button(gogui.ButtonCfg{ID: id, A11YCfg: gogui.A11YCfg{A11YLabel: prefix + title},
+		Sizing: gogui.FillFit, MinHeight: 48, Padding: gogui.PaddingSmall, Variant: gogui.ButtonGhost,
+		Content: []gogui.View{gogui.Text(gogui.TextCfg{Text: prefix + title, TextStyle: style, Mode: gogui.TextModeWrap, Sizing: gogui.FillFit})},
+		OnClick: func(e gogui.EventCtx) {
+			v.toolOpen[id] = !v.toolOpen[id]
+			v.followTail = false
+			e.Window.InvalidateLayout()
+		},
+	})
+}
+func (v *clawAppView) toolGroup(tools []*chatapp.Tool) gogui.View {
+	groupID := toolViewID("group:" + tools[0].Key)
+	label := fmt.Sprintf("%s · %d", appText("tools"), len(tools))
+	counts := map[string]int{}
+	for _, tool := range tools {
+		counts[tool.Status]++
+	}
+	for _, status := range []string{"running", "failed", "blocked", "skipped", "unknown"} {
+		if counts[status] > 0 {
+			label += fmt.Sprintf(" · %d %s", counts[status], appText("tool_"+status))
+			break
+		}
+	}
+	children := []gogui.View{v.toolDisclosure(groupID, label)}
+	if v.toolOpen[groupID] {
+		for _, tool := range tools {
+			id := toolViewID("entry:" + tool.Key)
+			title := tool.Title + " · " + appText("tool_"+tool.Status)
+			children = append(children, v.toolDisclosure(id, title))
+			if !v.toolOpen[id] {
+				continue
+			}
+			details := []gogui.View{}
+			if tool.Summary != "" {
+				details = append(details, v.toolDetailText(tool.Summary))
+			}
+			input, output := tool.Input, tool.Output
+			if input == "" {
+				input = appText("tool_unavailable")
+			}
+			if output == "" {
+				output = appText("tool_unavailable")
+			}
+			details = append(details, v.toolDetailText(appText("tool_input")+"\n"+input), v.toolDetailText(appText("tool_output")+"\n"+output))
+			// Bounded inner viewport keeps a long result from displacing the composer,
+			// session navigation or sibling tools; native drag/wheel scroll stays local.
+			children = append(children, gogui.Column(gogui.ContainerCfg{ID: id + "-details", Sizing: gogui.FillFit,
+				MaxHeight: 200, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly,
+				Padding: gogui.NewPadding(8, 12, 8, 12), Spacing: gogui.SpacingSmall, Content: details}))
+		}
+	}
+	return gogui.Column(gogui.ContainerCfg{ID: groupID + "-row", Sizing: gogui.FillFit,
+		Padding: gogui.PaddingSmall, Spacing: gogui.SpacingSmall, Color: gogui.Hex(0x243033), Content: children})
+}
+func (v *clawAppView) toolDetailText(body string) gogui.View {
+	style := appSmallStyle(v)
+	style.Size = 20
+	// Plain text intentionally avoids executing embedded widgets, media or links.
+	return gogui.Text(gogui.TextCfg{Text: body, TextStyle: style, Mode: gogui.TextModeWrap, Sizing: gogui.FillFit})
 }
