@@ -347,6 +347,8 @@ const toolDetailLimit = 24000
 
 var secretField = regexp.MustCompile(`(?i)(password|passwd|secret|token|authorization|credential|private.?key|api.?key|cookie|pairing.?code|client.?key)`)
 var secretAssignment = regexp.MustCompile(`(?im)((?:password|passwd|secret|token|authorization|api[_-]?key|cookie|pairing[_-]?code)\s*["']?\s*[:=]\s*)[^\r\n,;]+`)
+var binaryPayload = regexp.MustCompile(`(?im)((?:base64|blob|pcm|(?:audio|image|video)_?(?:data|bytes))\s*["']?\s*[:=]\s*)[^\r\n,;]+`)
+var mediaDataURL = regexp.MustCompile(`(?i)data:(?:image|audio|video)/[^\s;,]+;base64,[A-Za-z0-9+/=_-]*`)
 var bearerSecret = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*`)
 var privateKey = regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|$)`)
 var urlSecrets = regexp.MustCompile(`(https?://)[^\s/@]+:[^\s/@]+@`)
@@ -361,6 +363,8 @@ func safeToolText(s string) string {
 		}
 		s += "\n[truncated]"
 	}
+	s = binaryPayload.ReplaceAllString(s, "${1}[binary content omitted]")
+	s = mediaDataURL.ReplaceAllString(s, "[binary content omitted]")
 	s = privateKey.ReplaceAllString(s, "[redacted private key]")
 	s = bearerSecret.ReplaceAllString(s, "Bearer [redacted]")
 	s = secretAssignment.ReplaceAllString(s, "${1}[redacted]")
@@ -389,6 +393,10 @@ func toolInput(name string, raw json.RawMessage) string {
 			out := map[string]any{}
 			for k, v := range x {
 				lower := strings.ToLower(k)
+				if strings.EqualFold(k, "base64") || strings.EqualFold(k, "blob") || strings.EqualFold(k, "pcm") {
+					out[k] = "[binary content omitted]"
+					continue
+				}
 				if secretField.MatchString(k) {
 					out[k] = "[redacted]"
 					continue

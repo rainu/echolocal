@@ -247,12 +247,14 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 		}
 		entries := appMessageEntries(s.Messages, captions, s.InFlight)
 		size := 0
+		inspectTools := false
 		loc, err := tz.Location(timesync.Get().Zone())
 		if err != nil || loc == nil {
 			loc = time.UTC
 		}
 		for i, m := range entries {
 			if len(m.tools) > 0 {
+				inspectTools = inspectTools || v.toolOpen[toolViewID("group:"+m.tools[0].Key)]
 				for _, tool := range m.tools {
 					size += len(tool.Input) + len(tool.Output) + len(tool.Status)
 				}
@@ -265,7 +267,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 
 		historyID := fmt.Sprintf("claw-history-%d", s.Generation)
 		changed := v.historyGeneration != s.Generation
-		tail := changed || (v.followTail && (resized || v.historyCount != len(entries) || v.historySize != size))
+		tail := changed || (v.followTail && !inspectTools && (resized || v.historyCount != len(entries) || v.historySize != size))
 		v.historyGeneration = s.Generation
 		v.historyCount = len(entries)
 		v.historySize = size
@@ -293,7 +295,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 				}
 				id := ids[0]
 				offset := e.Window.ScrollVerticalOffset(id)
-				v.followTail = e.Window.ScrollVerticalPct(id) >= 0.98
+				v.followTail = !inspectTools && e.Window.ScrollVerticalPct(id) >= 0.98
 				if v.followTail && s.HistoryReady {
 					v.app.ReadVisible(s.Generation, s.Selected)
 				}

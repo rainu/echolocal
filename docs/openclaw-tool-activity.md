@@ -35,7 +35,7 @@ canonical outcome do not receive a fabricated success state.
 
 An additional presentation filter redacts credential-shaped argument keys,
 common credential assignments, bearer values, PEM private keys, URL userinfo,
-and URL queries. This is defense in depth, not a general secret detector or a
+and URL queries. Serialized base64/blob/PCM and media data URLs are omitted. This is defense in depth, not a general secret detector or a
 replacement for server-side authorization/redaction. No omitted detail is
 recovered from another source.
 
@@ -43,7 +43,8 @@ Details are plain wrapped text (no embedded widgets or active links), limited
 to 24,000 bytes per field with an explicit truncation marker. Nested JSON depth
 is bounded. Each expanded item has a 200-pixel native scroll viewport. Group
 and item disclosure state are independent, preserved across refreshes and
-cleared on session-incarnation changes.
+cleared on session-incarnation changes. While a tool group is open, live
+refreshes do not re-enable tail following and interrupt detail reading.
 
 ## Checks
 

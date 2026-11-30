@@ -134,6 +134,9 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 					t.Fatal("group must show only titles")
 				}
 				click(item)
+				if v.followTail {
+					t.Fatal("tool inspection re-enabled tail following")
+				}
 				detail := avatarCaptionShape(t, root, item+"-details")
 				if detail.Height > 201 || detail.Height < 48 {
 					t.Fatal("unbounded/unreadable details", detail)
@@ -170,6 +173,9 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 					time.Sleep(time.Millisecond)
 				}
 				root = w.TestRender(nil)
+				if v.followTail {
+					t.Fatal("live refresh interrupted tool inspection")
+				}
 				if !strings.Contains(layoutText(*root), appText("tool_failed")) || avatarCaptionFind(root, item+"-details") == nil {
 					t.Fatal("refresh lost outcome/disclosure")
 				}

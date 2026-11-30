@@ -198,3 +198,19 @@ func TestResultFailureCannotBeDowngradedToSuccess(t *testing.T) {
 		t.Fatal("failure downgraded", tools)
 	}
 }
+
+func TestSerializedMediaPayloadsAreNotDisplayedAsToolText(t *testing.T) {
+	for _, body := range []string{
+		`{"base64":"BINARY_SENTINEL","width":800}`,
+		`{"base64":"BINARY_SENTINEL`,
+		`data:image/png;base64,BINARY_SENTINEL`,
+	} {
+		if got := safeToolText(body); strings.Contains(got, "BINARY_SENTINEL") {
+			t.Fatal("encoded media exposed", got)
+		}
+	}
+	input := toolInput("camera", json.RawMessage(`{"base64":"BINARY_SENTINEL","format":"png"}`))
+	if strings.Contains(input, "BINARY_SENTINEL") || !strings.Contains(input, "png") {
+		t.Fatal("binary call body not omitted", input)
+	}
+}
