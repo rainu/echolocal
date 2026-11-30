@@ -154,7 +154,7 @@ func (l *ConversationLog) Delta(generation uint64, role, delta string) {
 		e.Text += string(d)
 	}
 }
-func (l *ConversationLog) DropPending(generation uint64) {
+func (l *ConversationLog) DropPending(generation uint64, roles ...string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for i := range l.calls {
@@ -164,7 +164,7 @@ func (l *ConversationLog) DropPending(generation uint64) {
 		}
 		kept := c.Entries[:0]
 		for _, e := range c.Entries {
-			if !e.Provisional {
+			if !e.Provisional || len(roles) > 0 && e.Role != roles[0] {
 				kept = append(kept, e)
 			}
 		}

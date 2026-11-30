@@ -303,6 +303,7 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 			})
 		}
 		b.ClearPartial = func() { owned(func() { m.captions.DropPending(generation); m.uiDirty = true }) }
+		b.ClearOutputPartial = func() { owned(func() { m.captions.DropPending(generation, "assistant"); m.uiDirty = true }) }
 		b.End = ended
 		b.Failure = func() {
 			if b.RecoverableFailure() {
@@ -420,6 +421,9 @@ func (m *Manager) SetMuted(on bool) {
 	defer m.mu.Unlock()
 	m.setMutedLocked(on)
 }
+
+// SetInputMutedOwned cannot mute an unrelated call after a queued UI event.
+func (m *Manager) SetInputMutedOwned(generation uint64, on bool) { m.setMutedOwned(generation, on) }
 func (m *Manager) setMutedOwned(generation uint64, on bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

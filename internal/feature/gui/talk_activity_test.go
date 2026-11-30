@@ -16,12 +16,12 @@ import (
 	"time"
 )
 
-func TestTalkActivityBothLayoutsLocalizedDotsAndClear(t *testing.T) {
+func TestTalkActivityFullscreenLocalizedDotsAndClear(t *testing.T) {
 	old := say.Chosen()
 	defer say.Use(old)
 	for _, lang := range []string{"en", "de", "it", "vi"} {
 		for _, size := range [][2]int{{1280, 800}, {800, 480}, {640, 480}} {
-			for _, full := range []bool{false, true} {
+			for _, full := range []bool{true} {
 				t.Run(fmt.Sprintf("%s-%d-%t", lang, size[0], full), func(t *testing.T) {
 					say.Use(lang)
 					rows := []menu.Row{{Label: say.T("clawtalk.state.listening")}, {Label: say.T("clawtalk.mic_live")}, {Label: say.T("clawtalk.caption_user"), Hint: strings.Repeat("Synthetic caption. ", 80)}}

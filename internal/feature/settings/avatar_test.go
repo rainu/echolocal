@@ -3,6 +3,7 @@
 package settings
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
@@ -57,11 +58,11 @@ func TestAvatarNativeMotionTogglesAndReset(t *testing.T) {
 	}
 	page := avatarPresentationPageFor(c)
 	rows, acts := page.Build()
-	if len(rows) != 10 {
+	if len(rows) != 5 {
 		t.Fatal("missing presentation controls", len(rows))
 	}
 	for i, name := range []string{"idle", "blink", "animation"} {
-		index := 5 + i
+		index := i
 		if rows[index].Kind != menu.Toggle || !rows[index].On {
 			t.Fatal("native toggle", name)
 		}
@@ -72,7 +73,7 @@ func TestAvatarNativeMotionTogglesAndReset(t *testing.T) {
 		}
 	}
 	rows, acts = page.Build()
-	for i := 5; i < 8; i++ {
+	for i := 0; i < 3; i++ {
 		if rows[i].On {
 			t.Fatal("off state not restored")
 		}
@@ -80,7 +81,7 @@ func TestAvatarNativeMotionTogglesAndReset(t *testing.T) {
 	// A settings reset restores framing and motion defaults, not model selection.
 	acts[len(acts)-1](0)
 	o := avatarlab.Options(value)
-	if !o.Idle || !o.Blink || !o.Animation || o.Zoom != 1 || value.Path != "/model.vrm" {
+	if !o.Idle || !o.Blink || !o.Animation || o.Zoom != 1.5 || value.Path != "/model.vrm" {
 		t.Fatal("reset", value)
 	}
 }
@@ -92,21 +93,29 @@ func TestNativeCloseUpZoomSaveAndValidation(t *testing.T) {
 		Read:  func() config.Avatar { return value },
 		Save:  func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) },
 	}
-	page := avatarPresentationPageFor(c)
+	page := avatarCompositionPageFor(c)
 	for _, zoom := range []string{"300", "500", "999"} {
 		rows, _ := page.Build()
-		rows[0].Save(zoom)
+		for _, r := range rows {
+			if r.Label == c.Table.MustRow("zoom").Title() {
+				r.Save(zoom)
+			}
+		}
 		rows, _ = page.Build()
-		if rows[0].Value != zoom || value.Yaw != 20 || value.Y != 75 {
+		if value.Zoom != mustZoom(t, zoom) || value.Yaw != 20 || value.Y != 75 {
 			t.Fatal("native framing", value)
 		}
 	}
 	before := value
 	for _, bad := range []string{"49", "1000", "NaN", "999.1"} {
 		rows, _ := page.Build()
-		rows[0].Save(bad)
+		for _, r := range rows {
+			if r.Label == c.Table.MustRow("zoom").Title() {
+				r.Save(bad)
+			}
+		}
 		rows, _ = page.Build()
-		if value != before || len(rows) != 11 || rows[10].Label == "" {
+		if value != before || rows[len(rows)-1].Label == "" {
 			t.Fatal("invalid native zoom", bad, value)
 		}
 	}
@@ -122,20 +131,20 @@ func TestNativeMouthIntensityEditAndReset(t *testing.T) {
 	page := avatarPresentationPageFor(c)
 	for _, v := range []string{"0", "15", "100"} {
 		rows, _ := page.Build()
-		rows[8].Save(v)
+		rows[3].Save(v)
 		rows, _ = page.Build()
-		if rows[8].Value != v {
-			t.Fatal(rows[8])
+		if rows[3].Value != v {
+			t.Fatal(rows[3])
 		}
 	}
 	rows, _ := page.Build()
-	rows[8].Save("101")
+	rows[3].Save("101")
 	rows, _ = page.Build()
-	if rows[8].Value != "100" || len(rows) != 11 {
+	if rows[3].Value != "100" || len(rows) != 6 {
 		t.Fatal("validation", rows)
 	}
 	_, acts := page.Build()
-	acts[9](0)
+	acts[4](0)
 	if value.MouthPercent() != 50 {
 		t.Fatal("reset", value)
 	}
@@ -148,7 +157,7 @@ func TestAllAvatarAssetRowsUsePickerAndKeepValidation(t *testing.T) {
 		Read:  func() config.Avatar { return value },
 		Save:  func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) },
 	}
-	for _, page := range []*sharedshell.Page{avatarModelPageFor(c), avatarBackgroundPageFor(c), avatarForegroundPageFor(c, false), avatarForegroundPageFor(c, true), avatarFullscreenPageFor(c)} {
+	for _, page := range []*sharedshell.Page{avatarModelPageFor(c), avatarBackgroundPageFor(c), avatarForegroundPageFor(c), avatarForegroundPageFor(c), avatarCompositionPageFor(c)} {
 		rows, _ := page.Build()
 		count := 0
 		for _, row := range rows {
@@ -176,7 +185,7 @@ func TestAllAvatarAssetRowsUsePickerAndKeepValidation(t *testing.T) {
 			}
 		}
 		expected := 1
-		if page.Title == avatar.Text(say.Chosen(), "fullscreen_mode") {
+		if page.Title == avatar.Text(say.Chosen(), "composition") {
 			expected = 2
 		}
 		if count != expected {
@@ -185,17 +194,15 @@ func TestAllAvatarAssetRowsUsePickerAndKeepValidation(t *testing.T) {
 	}
 }
 
-func TestFullscreenBackgroundClearPreservesComposition(t *testing.T) {
+func TestBackgroundClearPreservesComposition(t *testing.T) {
 	value := config.Avatar{
-		Path:                 "/model.vrm",
-		Background:           "/normal.png",
-		FullscreenBackground: "/selected.png",
-		FullscreenZoom:       468,
-		FullscreenYaw:        -10,
-		FullscreenPitch:      1,
-		FullscreenX:          -5,
-		FullscreenY:          168,
-		TalkMode:             "fullscreen",
+		Path:       "/model.vrm",
+		Background: "/selected.png",
+		Zoom:       468,
+		Yaw:        -10,
+		Pitch:      1,
+		X:          -5,
+		Y:          168,
 	}
 	before := value
 	c := &setting.Controls[config.Avatar]{
@@ -203,7 +210,7 @@ func TestFullscreenBackgroundClearPreservesComposition(t *testing.T) {
 		Read:  func() config.Avatar { return value },
 		Save:  func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) },
 	}
-	p := avatarFullscreenPageFor(c)
+	p := avatarCompositionPageFor(c)
 	rows, actions := p.Build()
 	found := false
 	for i, r := range rows {
@@ -215,8 +222,29 @@ func TestFullscreenBackgroundClearPreservesComposition(t *testing.T) {
 	if !found {
 		t.Fatal("missing per-background clear action")
 	}
-	before.FullscreenBackground = ""
+	before.Background = ""
 	if value != before {
 		t.Fatal("image clear reset another setting", value, before)
+	}
+}
+
+func mustZoom(t *testing.T, s string) int {
+	t.Helper()
+	n, e := strconv.Atoi(s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return n
+}
+
+func TestCompositionPageTitleIsNeutralAndTranslated(t *testing.T) {
+	old := say.Chosen()
+	defer say.Use(old)
+	for _, lang := range []string{"en", "de", "it", "vi"} {
+		say.Use(lang)
+		p := avatarCompositionPageFor(&setting.Controls[config.Avatar]{Table: avatarlab.NewTable(), Read: func() config.Avatar { return config.Avatar{} }})
+		if p.Title == "" || p.Title != avatar.Text(lang, "composition") {
+			t.Fatal("composition title", lang, p.Title)
+		}
 	}
 }

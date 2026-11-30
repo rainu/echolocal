@@ -187,7 +187,7 @@ func TestOwnerWebMouthIntensityContractPersists(t *testing.T) {
 	}
 }
 
-func TestFullscreenOwnerWebPersistenceAndValidation(t *testing.T) {
+func TestPresentationOwnerWebPersistenceAndValidation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	config.Use(path)
 	registry := &setting.Registry{}
@@ -207,20 +207,20 @@ func TestFullscreenOwnerWebPersistenceAndValidation(t *testing.T) {
 		api.Handler().ServeHTTP(w, req)
 		return w
 	}
-	if request("talk_mode", "fullscreen", false).Code != 401 {
+	if request("zoom", "225", false).Code != 401 {
 		t.Fatal("owner guard")
 	}
-	for name, value := range map[string]string{"talk_mode": "fullscreen", "fullscreen_zoom": "225", "fullscreen_yaw": "-30", "fullscreen_pitch": "20", "fullscreen_x": "-50", "fullscreen_y": "75"} {
+	for name, value := range map[string]string{"zoom": "225", "yaw": "-30", "pitch": "20", "x": "-50", "y": "75"} {
 		if w := request(name, value, true); w.Code != 200 {
 			t.Fatal(name, w.Code, w.Body.String())
 		}
 	}
 	config.Use(path)
 	a := config.AvatarSection.Read()
-	if a.Mode() != "fullscreen" || a.FullscreenZoom != 225 || a.Zoom != 0 || a.Background != "" || a.FullscreenX != -50 {
+	if a.Zoom != 225 || a.X != -50 {
 		t.Fatal("persisted independent settings", a)
 	}
-	for name, value := range map[string]string{"talk_mode": "bad", "fullscreen_zoom": "1000", "fullscreen_pitch": "86", "fullscreen_yaw": "181", "fullscreen_x": "501", "fullscreen_y": "NaN", "fullscreen_background": "/not-present.png"} {
+	for name, value := range map[string]string{"zoom": "1000", "pitch": "86", "yaw": "181", "x": "501", "y": "NaN", "background": "/not-present.png"} {
 		if request(name, value, true).Code != 422 || config.AvatarSection.Read() != a {
 			t.Fatal("invalid mutated settings", name)
 		}

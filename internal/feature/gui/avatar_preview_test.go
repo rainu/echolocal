@@ -23,20 +23,21 @@ func TestPreviewGeometryExitAndLabRestore(t *testing.T) {
 				v := &avatarView{app: lab}
 				c := avatar.New(t.TempDir(), nil, func() bool { return false }, func() {})
 				c.Configure(avatar.Options{Zoom: 9.99})
-				p := &avatarPreview{renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, lab: v, options: options, running: true}
+				p := &avatarPreview{renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, lab: v, options: options, running: true, controls: true}
 				w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]})
 				root := w.TestRender(p.build)
-				canvas := avatarCaptionShape(t, root, "talk-avatar-canvas")
-				vp := talkAvatarViewport(size[0], size[1])
-				if canvas.X != float32(vp.X) || canvas.Y != 0 || canvas.Width != float32(vp.Width) || canvas.Height != float32(vp.Height) {
-					t.Fatal("preview differs from Talk", canvas, vp)
+				canvas := avatarCaptionShape(t, root, "avatar-preview-edit-canvas")
+				if canvas.Width != float32(size[0]) || canvas.Height != float32(size[1]) {
+					t.Fatal("not full canvas", canvas)
 				}
 				exit := avatarCaptionShape(t, root, "avatar-preview-exit")
-				if exit.Height < 64 || exit.Y < 0 || exit.Y+exit.Height > float32(size[1]) || exit.X+exit.Width > float32(size[0]/2) {
-					t.Fatal("exit not accessible", exit)
+				if exit.Y < 0 || exit.Y+exit.Height > float32(size[1]) {
+					t.Fatal("exit unreachable", exit)
 				}
 				p.Close()
-				if lab.state.Options != options || !v.loaded.Load() || !v.resume.Load() {
+				want := options
+				want.Mouth = avatar.MouthClosed
+				if lab.state.Options != want || v.composition != options || !v.loaded.Load() || !v.resume.Load() {
 					t.Fatal("unsaved lab state lost")
 				}
 			})

@@ -87,7 +87,7 @@ Camera clipping is addressed by skinning-aware camera fitting.
 
 The scalar control contract is version 4; daemon and bundled helper are updated together. Rotation is live, wraps at ±180 degrees and uses a fixed pivot. Camera framing includes the horizontal rotation radius to keep authored props in view.
 
-In Avatar Lab only, one-finger dragging inside the visible running preview
+In Avatar Lab’s fullscreen editor only, one-finger dragging inside the visible running canvas
 rotates horizontally and tilts vertically (180 degrees per preview width;
 pitch limited to ±85°). Diagonal drags combine both. Two fingers starting
 inside the preview choose either pinch zoom (50–999%) or screen-plane pan.
@@ -162,61 +162,31 @@ Model/version/resource errors are recoverable lab states, not daemon failures.
 
 ## Standalone Talk presentation and playback mouth envelope
 
-On Athena, the standalone OpenClaw Talk activation (including assistant wake-word
-routing) opens an avatar beside connection/listening/speaking/error feedback and
-an explicit Stop control. It uses the **same Talk activation, selected agent,
-session and audio lane**. Talk started inside a selected chat retains its normal
-chat view; Home Assistant routing is unchanged.
+On Athena, standalone OpenClaw Talk starts in the fullscreen avatar. The view
+switch opens the **existing OpenClaw app**, with its session sidebar on the left
+and the bound conversation on the right. Returning to the avatar preserves the
+same call, transport, microphone and audio lane. This is a presentation switch,
+not a new Talk activation.
 
-The left side retains the existing recognized user and spoken assistant
-transcripts, including provisional text updates and final replacements. It uses
-the same bounded, volatile device caption cache and the same speaker-colored
-cards as regular Talk. Contributions remain newest-first. Long contributions
-wrap and scroll within the transcript area; status and the **History** / **End
-conversation** buttons remain fixed outside it. History temporarily covers the
-avatar without starting another Talk connection; returning resumes rendering.
-Rendering failures keep the transcript and both actions available. No transcript
-is added to diagnostic logs or persisted by this view.
+The conversation app follows the current Talk's observed session key and
+incarnation, including after transfer, rename or reconnect. It never opens the
+last-viewed or a guessed session. Missing/stale metadata leaves the selection
+empty until the binding can be verified. Full session history is loaded through
+the existing operator read grant and live captions use the existing Talk cache.
+The observer is tied to the Talk socket, not a newly configured connection.
+Closing that observer cannot stop Talk; the explicit end-call control can.
+Session selection, sending and model changes remain locked while Talk is active.
+The app also retains input mute and a return-to-avatar control. Hardware mute and
+the fullscreen turn/activity indicators keep their existing behavior.
 
-Avatar Lab's **Save presentation** persists the preview framing and the Idle
-movement, Blink and VRMA animation switches. **Front** resets and saves all five
-transforms, without resetting the selected model or motion choices. A
-**Presentation** editor with numeric fields and motion toggles is available on the device; the owner web settings and
-existing settings API expose the same fields in domain `avatar`:
-
-| Field | Unit and accepted range | Default and interpretation |
-| --- | --- | --- |
-| mouth_intensity | integer percent, 0–100 | 50: restrained speech; 0 = closed, 100 = original strength |
-| zoom | integer percent, 50–999 | 100: fitted model; larger enlarges |
-| yaw | integer degrees, −180–180 | 0: front; horizontal model-center rotation |
-| pitch | integer degrees, −85–85 | 0: upright; vertical model-center rotation |
-| x | integer percent, −500–500 | 0: centered; positive moves right |
-| y | integer percent, −500–500 | 0: centered; positive moves down |
-| idle | on/off | on: idle movement enabled |
-| blink | on/off | on: automatic blinking enabled |
-| animation | on/off | on: installed VRMA motion playing |
-
-All three motion switches are saved with **Save presentation** and restored in
-both Lab and standalone Talk, including after restart. Native settings, web and
-API/Node edits save immediately. **Front** only resets framing, preserving the
-motion choices. Legacy storage without motion flags keeps all three enabled;
-explicitly saved off states remain off. Storage uses inverse disabled flags to
-distinguish these states without changing legacy defaults. Mouth mode/microphone
-preview is not saved or inherited by Talk: its mouth still follows agent playback.
-
-Position is relative to the **rendering viewport width**, including vertical
-translation, independent of model orientation and zoom. Lab keeps its square
-preview; Talk uses the entire right half from the top to the bottom edge, with
-no title/footer reservation. The model name is in the left status header.
-Aspect-correct projection preserves width-relative model scale and translation
-without stretching the model; the rectangular Talk surface shows additional
-vertical space. Legacy square renderer viewports remain supported.
-Gestures preview continuously; Save rounds to integer degrees/percent. Native numeric edits and API/web writes persist immediately.
-The settings grant also covers these fields for existing Node configuration
-commands. Out-of-range, fractional and nonfinite writes are rejected. Legacy
-storage without zoom uses 100%; malformed manually edited storage is bounded
-when read for rendering. Restart retains settings. Changes are loaded on the next
-lab entry or Talk activation, not halfway through a running conversation.
+Avatar Lab has a right-hand 3D model workbench for animation and pose editing.
+Its camera is transient, initially fitted and centered, and has no scene image
+layers. Model-camera navigation and expression saves cannot overwrite scene
+placement. Open the enlarged Preview to edit 2D placement and background/
+foreground images. That editor keeps its own composition draft across returns;
+the workbench camera remains unchanged. Preview renderers
+are reused during the Lab visit and released on exit; the expanded editor is
+silent and the hidden compact preview does not retain microphone capture.
 
 The mouth uses a local amplitude envelope of **StreamVoice periods successfully
 submitted to ALSA**, after stream mute and output gain. Scalar levels are scheduled
@@ -247,8 +217,8 @@ this range. The native control accepts scale 0.5–9.99; no consumer may clamp t
 3. Save rounds preview scale to integer percent. A saved face close-up is loaded
 unchanged on the next Lab entry and standalone Talk activation.
 
-Future fullscreen/background consumers (#47) must load
-`avatarlab.Options(config.AvatarSection.Read())` and use the same native
+Fullscreen/background consumers must load
+`avatarlab.Options(config.AvatarSection.Read().Composition(true))` and use the same native
 zoom/pan/projection path. Do not add editor-only or 300% limits. Width-relative
 framing remains consistent; a wider viewport naturally scales the model with
 its width and a taller viewport reveals additional vertical area.
@@ -274,22 +244,16 @@ show the normal default clear color. The avatar is rendered in front. The
 fullscreen preview and conversation share both panel geometry and the native
 background/projection path; neither adds a separate camera or transform.
 
-The Lab preview is an editable, silent composition workspace. Switch between
-split-screen and fullscreen to use exactly the corresponding Talk viewport,
-background fit and framing. Drag with one finger to rotate, drag with two fingers
-to position, or pinch to zoom. The reference dimension is the smaller side of the
-actual canvas, just as in Talk. Fullscreen has a compact, touch-friendly editor
-with zoom/rotation buttons, Save, Reset, view switching and Back to Lab. Hide
-controls to inspect the unobscured composition; the two bottom buttons reveal the
-editor or return to the Lab. Gestures cannot start on the editor or exit controls.
+The fullscreen Preview is an editable, silent composition workspace. Drag with
+one finger to rotate, two fingers to position, or pinch to zoom. The reference is
+the smaller side of the actual canvas. The compact editor offers zoom/rotation,
+Save, Reset and Back to Lab; Hide controls reveals the unobscured composition.
+Gestures cannot start on editor or exit controls.
 
-Edits use the Lab's existing composition options and settings, not preview-only
-positions. Unsaved drafts survive switching views and returning to the Lab;
-split and fullscreen continue to have their existing independent saved framing.
-Back keeps a draft in the Lab without saving. Save applies the current
-composition to subsequent Talk sessions. Reset restores centered, front-facing
-100% framing as an **unsaved** draft. The editor reports pending versus saved
-placement. Leaving the Lab retains its existing unsaved-exit behavior.
+There is one fullscreen draft. Back returns it to the Lab without saving.
+Save persists it for subsequent Talk activations; Reset restores centered,
+front-facing 100% framing as an unsaved draft. Pending/saved feedback remains.
+The small Lab preview cannot edit or maintain a second placement.
 
 Preview never starts Talk, captures microphone audio, sends a message, places a
 call or changes the active conversation. Lab mouth-source options cannot enable
@@ -334,95 +298,48 @@ Different authored mouth shapes can still warrant a different saved percentage.
 
 ### Avatar Lab editing workspace
 
-The left side is divided into four workflow sections; the right side keeps
-the same live avatar viewport and gestures:
+The right-hand model workbench has no background/foreground layers. It starts
+with a fitted, centered camera independent of saved scene placement. Orbit,
+pan/pinch and joint handles operate on that model view; animation selection and
+pose modeling stay available there. The camera is transient, not another saved
+presentation or Talk mode.
 
-- **Assets**: model file, background and saved presentation settings.
-- **Framing**: current rotation, zoom/position readout and front-view reset.
-- **Expression**: speech mouth intensity, silent speech preview and motion toggles.
-- **Advanced**: mouth-source tests, fixed mouth value and renderer/microphone diagnostics.
+The left side has four workflow sections:
+- **Assets**: model and animation selection; open the composition editor.
+- **Model**: temporary model-camera readout/reset and pose controls.
+- **Expression**: mouth intensity, silent speech preview and motion toggles.
+- **Advanced**: local mouth-source tests and diagnostics.
 
-Only the selected section scrolls. Section navigation, Back, Start/Stop,
-Fullscreen and Save stay visible outside the scrolling region. The selected
-section has a filled/marked button and a full heading. Long localized button
-labels wrap and grow rather than being clipped. Each section has independent
-scroll state. Credits and the existing one-/two-finger gestures are retained.
+Back, Start/Stop, Preview and Save remain outside the section scroller. Lab Save
+writes shared expression flags/intensity only, never the model camera or a pending
+scene placement. Front resets only the temporary model camera.
 
-Save is the existing Save presentation operation (including mouth intensity);
-it does not persist the temporary mouth source. Front retains its existing
-reset-and-save behavior. Asset selection, presentation settings and fullscreen
-preview still use the existing pages/lifecycle. No rendering, configuration or
-microphone behavior is changed by selecting a section.
+The enlarged Preview edits the single scene composition: 2D placement plus
+background/foreground selection. Its save/reset/return controls preserve the
+scene draft independently of the workbench camera. Image changes reload the
+scene renderer as needed; ordinary view switching reuses loaded renderers.
+The enlarged editor is silent, and microphone-preview restoration is deferred
+until the Lab itself is visible and discarded on exit.
 
 
-## Wake-word Talk presentation modes
+## Presentation settings contract
 
-Standalone wake-word Talk on Athena has **Split-screen** and **Fullscreen**
-compositions. Session-specific Live Talk in Chat is unchanged. The split-screen
-keeps its transcript, status, history and end controls; its expand icon switches
-presentation. Fullscreen contains only the avatar/background and two circular
-bottom controls: split-screen and end conversation. Their accessible names are
-localized. Controls remain available if the model, image or graphics fail.
+The single `avatar` domain uses `background`, `foreground`, `zoom` (50–999%),
+`yaw` (−180…180°), `pitch` (−85…85°), and `x` / `y`
+(−500…500% of the shorter panel dimension). Missing/zero zoom means 100%.
+Positive X moves right; positive Y moves down. These fields are shared by native
+settings, the authenticated owner web/API and permission-gated Node settings.
+API paths remain `/api/v1/settings/avatar/FIELD`.
 
-Both modes use the same Talk connection, playback lane and microphone state.
-One full-panel native surface is retained; mode changes select a rendering region,
-background and saved transform without restarting the renderer or its animation
-clock. Both validated background snapshots are loaded once for the conversation,
-then reused across switches and released with the renderer. Invalid/missing
-backgrounds use the normal dark background. An image change made during Talk
-applies to the next conversation.
+Versioned avatar storage writes only this presentation. A dedicated input migration
+preserves previously displayed framing/layers and shared expression settings.
+Compatibility reading is isolated from settings discovery, UI and rendering.
+Resetting composition does not reset model selection or expression settings.
 
-### Settings contract
-
-All fields are in the existing `avatar` domain, shared by device settings,
-owner-authenticated web settings, configuration API and permission-gated Node
-settings. API paths remain `/api/v1/settings/avatar/FIELD`.
-
-| Field | Values / units | Default / reset value |
-| --- | --- | --- |
-| `talk_mode` | `split_screen`, `fullscreen` | `split_screen` |
-| `fullscreen_background` | Validated absolute device image path | Empty = dark background |
-| `fullscreen_zoom` | Integer 50–999 percent | 100 (fitted framing) |
-| `fullscreen_yaw` | Integer −180–180 degrees | 0 |
-| `fullscreen_pitch` | Integer −85–85 degrees | 0 |
-| `fullscreen_x`, `fullscreen_y` | Integer −500–500 percent of the smaller fullscreen dimension | 0 |
-
-Positive X moves right, positive Y moves down. Image fitting uses centered cover
-cropping against the actual mode's viewport. Fullscreen fills the complete panel;
-split-screen uses the right half at full panel height. Fullscreen's 100% model
-fit uses the smaller panel dimension so a wide viewport does not crop the head
-or feet by default. Fullscreen scales both zoom and translation from the square
-Lab reference by the smaller panel dimension. A saved close-up keeps its
-vertical composition when opening fullscreen; extra landscape width reveals
-more at the sides rather than moving the model offscreen. Split-screen keeps
-its existing viewport-width units.
-Old/missing/invalid stored
-mode values resolve to split-screen. Missing/zero stored zoom resolves to 100.
-API writes reject invalid choices, out-of-range numbers and invalid image paths.
-
-In Avatar Lab the heading identifies the composition being edited. **Assets →
-Edit other mode** selects its independent saved framing; save edits before
-changing mode. Background and presentation settings route to that composition.
-**Default Talk view** selects the next conversation's mode, independently of the
-current preview or current Talk mode. **Reset fullscreen presentation** resets
-only its background and framing to the table above, not the default mode,
-split-screen composition, model or shared expression settings. The same reset
-values can be written through web/API fields individually.
-
-Save and Front/reset write framing only to the selected composition. Model,
-idle/blink/animation and mouth intensity remain shared. Fullscreen image and
-framing never overwrite the split-screen image and framing. The pinned preview
-button opens the selected composition with the real panel geometry, cover crop,
-transform and bottom controls. Its mode button switches the preview and its end
-button returns to the editor. Preview never starts Talk or opens a microphone;
-its renderer uses a closed mouth and a zero scalar audio source.
-
-The optional scalar protocol-4 extension `T 0|1` selects split/full presentation
-only for helpers launched with `--talk-layout`. The surface dimensions remain
-fixed; neither the frame clock nor the model/motion resources are recreated.
-The GUI and native helper share 72-pixel controls, a 24-pixel gap and a 20-pixel
-bottom inset. Transparent circular apertures in the upper native layer reveal
-normal accessible, focusable GUI controls below it. Input stays in the GUI.
+The fullscreen canvas retains the native control apertures: two 72-pixel
+controls, a 24-pixel gap and a 20-pixel bottom inset. Opening the conversation
+app hides the loaded avatar surface; returning reveals the same renderer.
+No Talk/controller/audio restart is involved.
 
 ## Direct pose editing
 
@@ -432,7 +349,7 @@ navigation, model-bound named poses and current experimental limitations.
 
 ### Transient volume feedback during Talk
 
-Fullscreen and split-screen Talk expose the same transient volume card as other
+Fullscreen and conversation Talk views expose the same transient volume card as other
 views when volume buttons are used. Its actual arranged bounds are passed to the
 native avatar as a transparent aperture; the renderer and conversation continue.
 Both edges, channel selection, expansion, slider interaction and the existing
@@ -482,11 +399,10 @@ not the Lab clip. Live Talk and saved motion switches are unchanged.
 
 Avatar Lab's **Foreground image** picker selects an optional PNG (including
 partial alpha) or JPEG independently of the model and background. Clear removes
-only that layer. Fullscreen has its own foreground selection, alongside its
-existing independent background and framing. The owner settings API and granted
-Node settings expose `avatar.foreground` and `avatar.fullscreen_foreground`.
+only that layer. The owner settings API and granted Node settings expose
+`avatar.foreground`, alongside the background and framing.
 All selections survive an application restart and apply at the next renderer
-Start; a conversation freezes both compositions until its renderer restarts.
+Start; a conversation freezes its composition until its renderer restarts.
 
 Rendering order is background → avatar → foreground → editing/accessible
 controls. The existing bounded image decoder, descriptor-backed RGBA snapshots,
@@ -500,8 +416,8 @@ itself translucent over the application.
 is normalized to the background canvas, not independently cropped. Without a
 background, the foreground defines the canvas. With a foreground selected, the
 square Lab composition is centered-covered as one scene: the images, avatar zoom
-and avatar translation scale together when the panel aspect changes. Tall split
-views and wide fullscreen views may crop different edges but image landmarks and
+and avatar translation scale together when the panel aspect changes. Small Lab
+previews and wide fullscreen views may crop different edges but image landmarks and
 the avatar remain registered. Stored framing is never rewritten. An opaque
 foreground can intentionally obscure the model; use a PNG cutout for a desk.
 Without a valid foreground, legacy background/framing behavior is unchanged.
@@ -518,8 +434,8 @@ Animated layers use the bounded frame path described below.
 Both background and foreground pickers also accept **WebP**, including lossy,
 lossless, full-canvas and subrectangle animations with disposal/blending and
 per-frame alpha. PNG/JPEG and empty selections retain their previous behavior.
-All four existing background/foreground fields (split and fullscreen) keep the
-same settings/API/Node permissions and persistence. No new upload endpoint,
+The background/foreground fields keep the existing
+settings/API/Node permissions and persistence. No new upload endpoint,
 audio path, network decoder or transcoding service is introduced.
 
 The maintained **gen2brain/webp v0.6.4** package uses libwebp compiled/transpiled
@@ -533,7 +449,7 @@ Descriptors contain complete immutable RGBA frames, not caller-controlled
 paths. The native helper keeps a single frame buffer and texture per animated
 layer, reads/uploads only changed visible frames, and releases everything when
 the renderer stops. Settings changes apply on the next Start, as for static
-layers. Both presentations are frozen for a running conversation.
+layers. The composition is frozen for a running conversation.
 
 WebP limits (in addition to the existing 8 MiB encoded limit):
 
@@ -550,7 +466,7 @@ WebP limits (in addition to the existing 8 MiB encoded limit):
 
 Start with a short 320 × 200 decorative loop. Author both layers on matching
 canvas proportions: the same centered-cover crop and foreground registration
-rules apply to every frame in Lab, conversation preview, split and fullscreen.
+rules apply to every frame in Lab and fullscreen Preview/Talk.
 Foreground alpha is premultiplied once before GPU filtering; it is never
 flattened. Invalid input is rejected by settings writes, preserving the previous
 selection. A missing/damaged stored asset omits only that layer and reports a
@@ -580,9 +496,9 @@ claimed tested here.
 
 ### Silent background video (MP4)
 
-The existing `background` and `fullscreen_background` selections also accept local
+The existing `background` selection also accepts local
 `.mp4` files. Both Avatar Lab and Talk use the same background renderer, centered
-cover/crop and independent split/fullscreen selections. PNG/JPEG/WebP and all
+cover/crop and fullscreen selection. PNG/JPEG/WebP and all
 foreground image behavior remain unchanged. **Foreground video is rejected.**
 
 Supported video: MP4 containing one H.264 video track, 8-bit YUV420,

@@ -162,6 +162,8 @@ func (s *Session) nativeLoop(ctx context.Context) {
 			var e struct {
 				Type             string
 				Delta            string
+				Transcript       string
+				ItemID           string `json:"item_id"`
 				DelegationItemID string `json:"delegation_item_id"`
 				DelegationID     string `json:"delegation_id"`
 				Item             struct{ ID, Target, Text string }
@@ -247,7 +249,7 @@ func (s *Session) nativeLoop(ctx context.Context) {
 					s.endTranscript.reset(e.Turn.ID)
 					s.nativeUserSpeech()
 				}
-			case "session.input_transcript.delta":
+			case "session.input_transcript.delta", "conversation.input_transcript.delta", "conversation.item.input_audio_transcription.delta":
 				s.partial("user", e.Delta)
 				// The first public delta can already contain the whole end
 				// phrase. Send the once-only guard before immediate closure.
@@ -257,6 +259,22 @@ func (s *Session) nativeLoop(ctx context.Context) {
 				if s.userTranscript("user", e.Delta, "", false, false) {
 					return
 				}
+			case "input_audio_buffer.speech_started":
+				s.endTranscript.reset(e.ItemID)
+				s.nativeUserSpeech()
+			case "conversation.item.input_audio_transcription.completed":
+				// Standard Realtime uses this final instead of turn.done.
+				// Keep it on the same caption/history path as native user turns.
+				if strings.TrimSpace(e.Transcript) == "" {
+					continue
+				}
+				s.nativeUserFinal()
+				s.appendTranscript(ctx, "user", e.Transcript, e.ItemID)
+				s.utterances.Add(1)
+				if s.userTranscript("user", e.Transcript, e.ItemID, true, true) {
+					return
+				}
+				s.activity(Thinking)
 			case "session.output_transcript.delta":
 				s.partial("assistant", e.Delta)
 			case "input_transcript.added", "output_transcript.added":
@@ -270,7 +288,9 @@ func (s *Session) nativeLoop(ctx context.Context) {
 					return
 				}
 			case "output_audio_buffer.cleared":
-				s.clearPartial()
+				if s.ClearOutputPartial != nil {
+					s.ClearOutputPartial()
+				}
 				if s.Audio.Queued() > 0 {
 					s.native.outputClears.Add(1)
 				}

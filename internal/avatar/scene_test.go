@@ -180,11 +180,11 @@ func TestControllerAnimatedCompositionsAndCleanup(t *testing.T) {
 	c := New(t.TempDir(), nil, func() bool { return false }, func() {})
 	c.resolve = fakeAssets
 	c.SetBackground(func() string { return asset })
-	c.EnableTalkLayout(func() string { return asset })
-	c.SetForeground(func() string { return asset }, func() string { return asset })
+	c.EnableTalkLayout()
+	c.SetForeground(func() string { return asset })
 	paths := []string{}
 	c.command = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-		for _, flag := range []string{"--background", "--fullscreen-background", "--foreground", "--fullscreen-foreground"} {
+		for _, flag := range []string{"--background", "--foreground"} {
 			found := false
 			for i, arg := range args {
 				if arg == flag {
@@ -207,8 +207,6 @@ func TestControllerAnimatedCompositionsAndCleanup(t *testing.T) {
 	}
 	c.Start()
 	eventually(t, func() bool { return c.Snapshot().Ready })
-	c.SetTalkMode(true)
-	c.SetTalkMode(false)
 	c.Stop()
 	eventually(t, func() bool { return !c.Snapshot().Running })
 	for _, p := range paths {

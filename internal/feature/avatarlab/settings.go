@@ -22,47 +22,6 @@ func NewTable() *setting.Table[config.Avatar] {
 		c.Path = v
 		return nil
 	}}}
-	rows = append(rows, setting.Setting[config.Avatar]{Name: "background", Kind: setting.Text, Group: "background", Icon: "mdi:image",
-		Read: func(a *config.Avatar) string { return a.Background },
-		Write: func(a *config.Avatar, v string) error {
-			if e := avatar.ValidateBackground(v); e != nil {
-				return errors.New(avatar.Text(say.Chosen(), e.Error()))
-			}
-			a.Background = v
-			return nil
-		}})
-
-	rows = append(rows, setting.Setting[config.Avatar]{Name: "foreground", Kind: setting.Text, Group: "background", Icon: "mdi:image",
-		Read: func(a *config.Avatar) string { return a.Foreground },
-		Write: func(a *config.Avatar, v string) error {
-			if e := avatar.ValidateForeground(v); e != nil {
-				return errors.New(avatar.Text(say.Chosen(), e.Error()))
-			}
-			a.Foreground = v
-			return nil
-		}})
-
-	for _, f := range []struct {
-		name     string
-		min, max int
-		unit     string
-		ptr      func(*config.Avatar) *int
-	}{
-		{"zoom", config.AvatarZoomMin, config.AvatarZoomMax, "%", func(a *config.Avatar) *int { return &a.Zoom }},
-		{"yaw", -180, 180, "°", func(a *config.Avatar) *int { return &a.Yaw }},
-		{"pitch", -85, 85, "°", func(a *config.Avatar) *int { return &a.Pitch }},
-		{"x", -config.AvatarPositionLimit, config.AvatarPositionLimit, "%", func(a *config.Avatar) *int { return &a.X }},
-		{"y", -config.AvatarPositionLimit, config.AvatarPositionLimit, "%", func(a *config.Avatar) *int { return &a.Y }},
-	} {
-		rows = append(rows, setting.Setting[config.Avatar]{Name: f.name, Kind: setting.Number, Group: "presentation", Icon: "mdi:account", Min: f.min, Max: f.max, Unit: f.unit, Read: func(a *config.Avatar) string { v := a.Presentation(); return strconv.Itoa(*f.ptr(&v)) }, Write: func(a *config.Avatar, v string) error {
-			n, e := strconv.Atoi(v)
-			if e != nil || n < f.min || n > f.max {
-				return errors.New(avatar.Text(say.Chosen(), "presentation_invalid"))
-			}
-			*f.ptr(a) = n
-			return nil
-		}})
-	}
 
 	for _, f := range []struct {
 		name     string
@@ -94,8 +53,8 @@ func NewTable() *setting.Table[config.Avatar] {
 			a.MouthIntensity = &n
 			return nil
 		}})
-	rows = append(rows, fullscreenSettings()...)
-	return setting.NewTable("avatar", []setting.Group{"model", "background", "presentation", "fullscreen"}, rows, setting.Messages{
+	rows = append(rows, compositionSettings()...)
+	return setting.NewTable("avatar", []setting.Group{"model", "presentation", "composition"}, rows, setting.Messages{
 		Text: func(k string) string {
 			if key, ok := presentationMessage(k); ok {
 				return avatar.Text(say.Chosen(), key)
@@ -160,9 +119,6 @@ func presentationMessage(k string) (string, bool) {
 			}
 		}
 	}
-	if key, ok := fullscreenMessage(k); ok {
-		return key, true
-	}
 	if k == "avatar.group.background" || k == "avatar.setting.background" || k == "avatar.entity.background" {
 		return "background", true
 	}
@@ -174,6 +130,9 @@ func presentationMessage(k string) (string, bool) {
 	}
 	if k == "avatar.example.background" {
 		return "background_example", true
+	}
+	if k == "avatar.group.composition" {
+		return "composition", true
 	}
 	if k == "avatar.group.presentation" {
 		return "presentation", true
@@ -198,7 +157,7 @@ func SavePresentation(o avatar.Options) error {
 	return config.AvatarSection.Update(func(a *config.Avatar) { applyPresentation(a, o) })
 }
 
-func applyPresentation(a *config.Avatar, o avatar.Options) {
+func applyExpression(a *config.Avatar, o avatar.Options) {
 	n := int(math.Round(o.MouthIntensity * 100))
 	n = max(0, min(config.AvatarMouthIntensityMax, n))
 	if a.MouthPercent() != n {
@@ -207,31 +166,18 @@ func applyPresentation(a *config.Avatar, o avatar.Options) {
 	a.IdleDisabled = !o.Idle
 	a.BlinkDisabled = !o.Blink
 	a.AnimationDisabled = !o.Animation
+}
+
+func SaveExpression(o avatar.Options) error {
+	return config.AvatarSection.Update(func(a *config.Avatar) { applyExpression(a, o) })
+}
+func applyPresentation(a *config.Avatar, o avatar.Options) {
+	applyExpression(a, o)
+
 	a.Zoom = int(math.Round(avatar.EffectiveZoom(o.Zoom) * 100))
 	a.Yaw = int(math.Round(o.Yaw))
 	a.Pitch = int(math.Round(o.Pitch))
 	a.X = int(math.Round(o.PanX * 100))
 	a.Y = int(math.Round(o.PanY * 100))
 	*a = a.Presentation()
-}
-
-// SaveComposition writes only the selected framing and shared expression flags.
-func SaveComposition(o avatar.Options, full bool) error {
-	if !full {
-		return SavePresentation(o)
-	}
-	return config.AvatarSection.Update(func(a *config.Avatar) {
-		split := *a
-		applyPresentation(a, o)
-		a.FullscreenZoom = a.Zoom
-		a.FullscreenYaw = a.Yaw
-		a.FullscreenPitch = a.Pitch
-		a.FullscreenX = a.X
-		a.FullscreenY = a.Y
-		a.Zoom = split.Zoom
-		a.Yaw = split.Yaw
-		a.Pitch = split.Pitch
-		a.X = split.X
-		a.Y = split.Y
-	})
 }

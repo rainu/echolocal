@@ -41,43 +41,44 @@ type Session struct {
 	nativeMedia               bool
 	audioGate                 chan struct{}
 
-	Client            Control
-	Target            string
-	Provider, Model   string
-	runtimeModel      string
-	runtimeProvider   string
-	intentionalEnd    atomic.Bool
-	audibleFrames     atomic.Uint64
-	Greeting          string
-	DeviceContext     string
-	Audio             Device
-	Activity          func(State)
-	Caption           func(role, text, id string)
-	PartialCaption    func(role, delta string)
-	ClearPartial      func()
-	UserSpeech        func()
-	End, Failure      func()
-	mu                sync.Mutex
-	id                string
-	cancel            context.CancelFunc
-	unsubscribe       func()
-	link              *rtc.Link
-	once              sync.Once
-	closeErr          error
-	ready             chan struct{}
-	failed            chan struct{}
-	statsLink         atomic.Pointer[rtc.Link]
-	stage             atomic.Int32
-	setupMS           atomic.Int64
-	reason            atomic.Value
-	failureReason     atomic.Value
-	pendingTools      atomic.Int32
-	tools, utterances atomic.Uint64
-	responseEpoch     atomic.Uint64
-	inputMu           sync.Mutex
-	inputMuted        atomic.Bool
-	providerReady     sync.Once
-	rejected          sync.Once
+	Client             Control
+	Target             string
+	Provider, Model    string
+	runtimeModel       string
+	runtimeProvider    string
+	intentionalEnd     atomic.Bool
+	audibleFrames      atomic.Uint64
+	Greeting           string
+	DeviceContext      string
+	Audio              Device
+	Activity           func(State)
+	Caption            func(role, text, id string)
+	PartialCaption     func(role, delta string)
+	ClearPartial       func()
+	ClearOutputPartial func()
+	UserSpeech         func()
+	End, Failure       func()
+	mu                 sync.Mutex
+	id                 string
+	cancel             context.CancelFunc
+	unsubscribe        func()
+	link               *rtc.Link
+	once               sync.Once
+	closeErr           error
+	ready              chan struct{}
+	failed             chan struct{}
+	statsLink          atomic.Pointer[rtc.Link]
+	stage              atomic.Int32
+	setupMS            atomic.Int64
+	reason             atomic.Value
+	failureReason      atomic.Value
+	pendingTools       atomic.Int32
+	tools, utterances  atomic.Uint64
+	responseEpoch      atomic.Uint64
+	inputMu            sync.Mutex
+	inputMuted         atomic.Bool
+	providerReady      sync.Once
+	rejected           sync.Once
 }
 
 func NewSession(c Control, target string, a Device) *Session {

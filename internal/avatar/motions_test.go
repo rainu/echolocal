@@ -138,7 +138,7 @@ func TestMotionSnapshotAndInvalidRecovery(t *testing.T) {
 	if c.motionFile != nil || c.Motions().Status != "motion_none_status" {
 		t.Fatal(c.Motions())
 	}
-	c.EnableTalkLayout(nil)
+	c.EnableTalkLayout()
 	c.SelectMotion("good.vrma")
 	wire.Reset()
 	sent = 0

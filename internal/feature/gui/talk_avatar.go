@@ -3,7 +3,6 @@
 package gui
 
 import (
-	"fmt"
 	gogui "github.com/go-gui-org/go-gui/gui"
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
@@ -14,13 +13,29 @@ import (
 	"image"
 )
 
-func extendTalkAvatar(_ *widgets.UI, o *screens.Options, _ func() *screens.App) {
+func extendTalkAvatar(look *widgets.UI, o *screens.Options, _ func() *screens.App) {
 	o.Views = append(o.Views, func(view sharedshell.View) *screens.Screen {
 		p, ok := view.(*clawtalk.AvatarPage)
 		if !ok {
 			return nil
 		}
-		return &screens.Screen{View: p, Fixed: true, Build: func(w *gogui.Window) gogui.View { return talkAvatarView(w, p) }}
+		return &screens.Screen{View: p, Fixed: true, Build: func(w *gogui.Window) gogui.View {
+			if !p.Fullscreen {
+				view := p.OpenConversation(func() clawtalk.ConversationView {
+					v := newClawAppView(look, p.ConversationBinding)
+					v.returnAvatar = p.SwitchMode
+					v.talkPage = p
+					v.app.FollowTalk(p.BoundConversation)
+					return v
+				})
+				if view == nil {
+					return gogui.Column(gogui.ContainerCfg{})
+				}
+				v := view.(*clawAppView)
+				return v.build(w)
+			}
+			return talkAvatarView(w, p)
+		}}
 	})
 }
 
@@ -33,87 +48,11 @@ func talkAvatarView(w *gogui.Window, p *clawtalk.AvatarPage) gogui.View {
 	if width/2 >= 128 && height >= 128 {
 		p.Start(avatar.Viewport{Width: width, Height: height})
 	}
-	if p.Fullscreen {
-		return fullscreenActivityComposition(p, width, height, p.SwitchMode, func() {
-			if len(p.Actions) > 0 {
-				p.Actions[len(p.Actions)-1].Do()
-			}
-		}, p.InputMuted != nil && p.InputMuted(), p.AgentActivity != nil && p.AgentActivity().Working)
-	}
-	s := p.Renderer.Snapshot()
-	text := func(k string) string { return avatar.Text(say.Chosen(), k) }
-	rows, _ := p.Build()
-
-	title := ""
-	if p.SessionTitle != nil {
-		title = p.SessionTitle()
-	}
-	if title == "" {
-		title = text("session_unknown")
-	}
-	titleStyle := gogui.CurrentTheme().TextStyleDef
-	titleStyle.Size = 24
-	displayTitle := fitTalkTitle(w, title, titleStyle, float32(width/2-40))
-	header := []gogui.View{gogui.Text(gogui.TextCfg{ID: "talk-session-title", A11YCfg: gogui.A11YCfg{A11YLabel: title}, Text: displayTitle, TextStyle: titleStyle, Mode: gogui.TextModeSingleLine})}
-	status := ""
-	if len(rows) > 0 {
-		status = rows[0].Label
-	}
-	mic := "mic_off"
-	if p.MicrophoneStatus != nil {
-		mic = p.MicrophoneStatus()
-	}
-	privacyStyle := gogui.CurrentTheme().TextStyleDef
-	privacyStyle.Size = 18
-	header = append(header, gogui.Text(gogui.TextCfg{ID: "talk-microphone-status", Text: status + " · " + text(mic), TextStyle: privacyStyle, Mode: gogui.TextModeWrap}))
-	// Healthy avatar/audio operation needs no explanatory paragraph. Keep only
-	// actionable failures, so transcript space does not depend on static prose.
-	if s.Notice != "" && s.Notice != "starting" && s.Notice != "ready" && s.Notice != "running" {
-		header = append(header, talkAvatarHint(text(s.Notice)+" "+text("talk_fallback")))
-	}
-	captions := []gogui.View{}
-	if s.ForegroundNotice != "" {
-		captions = append(captions, talkAvatarHint(text(s.ForegroundNotice)))
-	}
-	if s.BackgroundNotice != "" {
-		captions = append(captions, talkAvatarHint(text(s.BackgroundNotice)))
-	}
-	for i := 2; i < len(rows); i++ {
-		r := rows[i]
-		if r.Hint != "" && (r.Label == say.T("clawtalk.caption_user") || r.Label == say.T("clawtalk.caption_assistant")) {
-			captions = append(captions, captionCard(fmt.Sprintf("talk-avatar-caption-%d", i-2), r.Hint, r.Label == say.T("clawtalk.caption_user")))
-		} else {
-			captions = append(captions, avatarText(r.Label))
+	return fullscreenActivityComposition(p, width, height, p.SwitchMode, func() {
+		if len(p.Actions) > 0 {
+			p.Actions[len(p.Actions)-1].Do()
 		}
-	}
-	activity := []gogui.View{}
-	if p.AgentActivity != nil && p.AgentActivity().Working {
-		activity = append(activity, talkActivityBadge(p))
-	}
-	actions := []gogui.View{}
-	for i, a := range p.Actions {
-		id := "talk-avatar-history"
-		if i == len(p.Actions)-1 {
-			id = "talk-avatar-stop"
-		}
-		actions = append(actions, talkAvatarAction(id, a.Label, a.Do, i == len(p.Actions)-1))
-	}
-	actions = append(actions, talkModeButton("talk-avatar-fullscreen", gogui.IconExpand, text("switch_fullscreen"), false, p.SwitchMode))
-	left := gogui.Column(gogui.ContainerCfg{
-		ID: "talk-avatar-left", SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Width: float32(width / 2), Height: float32(height), Sizing: gogui.FixedFixed,
-		Padding: gogui.PadAll(20), Spacing: gogui.SpacingSmall,
-		Content: []gogui.View{
-			gogui.Column(gogui.ContainerCfg{ID: "talk-avatar-status", SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: header}),
-			gogui.Column(gogui.ContainerCfg{ID: "talk-avatar-transcript", Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Content: captions}),
-			gogui.Column(gogui.ContainerCfg{ID: "talk-avatar-activity-area", Sizing: gogui.FillFit, Padding: gogui.NoPadding, Content: activity}),
-			gogui.Row(gogui.ContainerCfg{ID: "talk-avatar-actions", Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: actions}),
-		},
-	})
-	return avatarComposition(width, height, left)
-}
-func avatarComposition(width, height int, left gogui.View) gogui.View {
-	right := gogui.Column(gogui.ContainerCfg{ID: "talk-avatar-canvas", SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Spacing: gogui.NoSpacing, Width: float32(width - width/2), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.NoPadding})
-	return gogui.Row(gogui.ContainerCfg{SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Spacing: gogui.NoSpacing, Width: float32(width), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, Content: []gogui.View{left, right}})
+	}, p.InputMuted != nil && p.InputMuted(), p.AgentActivity != nil && p.AgentActivity().Working)
 }
 
 func talkAvatarHint(text string) gogui.View {
@@ -141,11 +80,6 @@ func talkAvatarAction(id, label string, do func(), stop bool) gogui.View {
 	})
 }
 
-// No title strip, footer reservation or square crop on the avatar half.
-func talkAvatarViewport(width, height int) avatar.Viewport {
-	return avatar.ConversationViewport(width, height)
-}
-
 // Must match native ControlCutouts: 72px circles, 24px gap, 20px bottom inset.
 // Optional status flags are input-muted and verified agent-working, respectively.
 func fullscreenComposition(width, height int, switchMode, end func(), status ...bool) gogui.View {
@@ -158,7 +92,7 @@ func fullscreenActivityComposition(p *clawtalk.AvatarPage, width, height int, sw
 	if len(status) > 1 && status[1] {
 		rightContent = append(rightContent, talkActivityBadge(p))
 	}
-	switchButton := talkModeButton("talk-fullscreen-switch", gogui.IconColumns, text("switch_split"), false, switchMode, len(status) > 0 && status[0])
+	switchButton := talkModeButton("talk-fullscreen-switch", gogui.IconColumns, text("open_conversation"), false, switchMode, len(status) > 0 && status[0])
 	if p != nil && p.TurnIndicator != nil {
 		switchButton = talkTurnButton(p.TurnIndicator(), switchMode)
 	}
@@ -250,23 +184,4 @@ func talkActivityAccessibility(p *clawtalk.AvatarPage) gogui.A11YCfg {
 		action = avatar.Text(say.Chosen(), "activity_resume")
 	}
 	return gogui.A11YCfg{A11YLabel: label, A11YDescription: action}
-}
-
-// Measure the actual font rather than guessing a character budget: wide glyphs
-// and every supported language stay inside the split pane on small displays.
-func fitTalkTitle(w *gogui.Window, title string, style gogui.TextStyle, width float32) string {
-	if w.TextWidth(title, style) <= width {
-		return title
-	}
-	r := []rune(title)
-	lo, hi := 0, len(r)
-	for lo < hi {
-		mid := (lo + hi + 1) / 2
-		if w.TextWidth(string(r[:mid])+"…", style) <= width {
-			lo = mid
-		} else {
-			hi = mid - 1
-		}
-	}
-	return string(r[:lo]) + "…"
 }

@@ -47,7 +47,7 @@ func TestForegroundStraightAlphaAndLifetime(t *testing.T) {
 	}
 }
 
-func TestControllerStagesBothForegroundCompositions(t *testing.T) {
+func TestControllerStagesSharedForegroundComposition(t *testing.T) {
 	root := t.TempDir()
 	img := image.NewNRGBA(image.Rect(0, 0, 3, 2))
 	img.SetNRGBA(1, 1, color.NRGBA{20, 40, 60, 128})
@@ -55,12 +55,11 @@ func TestControllerStagesBothForegroundCompositions(t *testing.T) {
 	c := New(t.TempDir(), nil, func() bool { return false }, func() {})
 	c.resolve = fakeAssets
 	c.SetBackground(func() string { return asset })
-	c.EnableTalkLayout(func() string { return asset })
-	c.SetForeground(func() string { return asset }, func() string { return asset })
-	c.SetTalkMode(true)
+	c.EnableTalkLayout()
+	c.SetForeground(func() string { return asset })
 	paths := []string{}
 	c.command = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
-		for _, flag := range []string{"--background", "--fullscreen-background", "--foreground", "--fullscreen-foreground"} {
+		for _, flag := range []string{"--background", "--foreground"} {
 			found := false
 			for i, arg := range args {
 				if arg == flag {
@@ -87,8 +86,6 @@ func TestControllerStagesBothForegroundCompositions(t *testing.T) {
 	c.Start()
 	defer c.Stop()
 	eventually(t, func() bool { return c.Snapshot().Ready })
-	c.SetTalkMode(false)
-	c.SetTalkMode(true)
 	c.Stop()
 	eventually(t, func() bool { return !c.Snapshot().Running })
 	for _, p := range paths {
@@ -104,7 +101,7 @@ func TestControllerStagesBothForegroundCompositions(t *testing.T) {
 func TestForegroundFailureLeavesSceneRunning(t *testing.T) {
 	c := New(t.TempDir(), nil, func() bool { return false }, func() {})
 	c.resolve = fakeAssets
-	c.SetForeground(func() string { return "/absent.png" }, nil)
+	c.SetForeground(func() string { return "/absent.png" })
 	c.command = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
 		for _, arg := range args {
 			if arg == "--foreground" {
@@ -129,7 +126,7 @@ func TestForegroundFailureLeavesSceneRunning(t *testing.T) {
 
 func TestForegroundTranslations(t *testing.T) {
 	for _, lang := range []string{"en", "de", "it", "vi"} {
-		for _, key := range []string{"foreground", "fullscreen_foreground", "foreground_help", "foreground_reset", "foreground_example", "foreground_invalid", "foreground_unavailable", "foreground_storage"} {
+		for _, key := range []string{"foreground", "foreground_help", "foreground_reset", "foreground_example", "foreground_invalid", "foreground_unavailable", "foreground_storage"} {
 			if Text(lang, key) == "" {
 				t.Fatal(lang, key)
 			}

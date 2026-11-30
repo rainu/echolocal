@@ -83,7 +83,7 @@ func eventually(t *testing.T, condition func() bool) {
 func helper(c *Controller, mode string, starts *atomic.Int32) {
 	c.resolve = fakeAssets
 	c.command = func(ctx context.Context, path string, args ...string) *exec.Cmd {
-		if !strings.HasSuffix(path, "/echolocal-avatar") || (len(args) != 9 && len(args) != 11) || args[4] != "--control" || args[6] != "5" {
+		if !strings.HasSuffix(path, "/echolocal-avatar") || (len(args) != 9 && len(args) != 10 && len(args) != 11 && len(args) != 12) || args[4] != "--control" || args[6] != "5" {
 			panic(fmt.Sprintf("unexpected command %s %v", path, args))
 		}
 		if d, ok := ctx.Deadline(); !ok || time.Until(d) > 301*time.Second {

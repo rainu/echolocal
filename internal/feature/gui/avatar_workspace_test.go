@@ -36,7 +36,7 @@ func TestAvatarWorkspaceSectionsAndPinnedActions(t *testing.T) {
 				initial := avatarCaptionShape(t, root, "avatar-save")
 				saveY := initial.Y
 				expected := [][]string{
-					{"avatar-file", "avatar-background", "avatar-foreground", "avatar-presentation"},
+					{"avatar-file", "avatar-composition-open"},
 					{"avatar-rotate-left", "avatar-rotate-reset", "avatar-rotate-right"},
 					{"avatar-intensity-down", "avatar-intensity-up", "avatar-mouth-reset", "avatar-speech-preview", "vrm-idle", "vrm-blink", "vrm-animation"},
 					{"vrm-mouth-0", "vrm-mouth-1", "vrm-mouth-2", "vrm-mouth-3", "vrm-fixed-down", "vrm-fixed-up"},
@@ -71,7 +71,7 @@ func TestAvatarWorkspaceSectionsAndPinnedActions(t *testing.T) {
 							t.Fatalf("%s is clipped: %+v inside %+v", id, shape, scroller)
 						}
 					}
-					for _, id := range []string{"vrm-back", "avatar-section-0", "avatar-section-1", "avatar-section-2", "avatar-section-3", "vrm-start", "vrm-stop", "avatar-save", "avatar-fullscreen"} {
+					for _, id := range []string{"vrm-back", "avatar-section-0", "avatar-section-1", "avatar-section-2", "avatar-section-3", "vrm-start", "vrm-stop", "avatar-save", "avatar-editor"} {
 						shape := avatarCaptionShape(t, root, id)
 						if shape.Y < 0 || shape.Y+shape.Height > float32(size[1]) || shape.X < 0 || shape.X+shape.Width > float32(size[0]/2) || shape.Height < 48 {
 							t.Fatal("inaccessible pinned action", id, shape)
@@ -107,6 +107,35 @@ func TestAvatarWorkspaceSectionsAndPinnedActions(t *testing.T) {
 					t.Fatal("stop no longer works")
 				}
 			})
+		}
+	}
+}
+
+func TestLabHasNeutralSinglePresentationLabels(t *testing.T) {
+	old := say.Chosen()
+	defer say.Use(old)
+	for _, lang := range []string{"en", "de", "it", "vi"} {
+		say.Use(lang)
+		for section := 0; section < 4; section++ {
+			c := &avatarGestureController{state: avatar.State{Options: avatar.Options{Zoom: 1}}}
+			v := &avatarView{app: c, section: section}
+			w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
+			root := w.TestRender(v.build)
+			var walk func(gogui.Layout)
+			walk = func(n gogui.Layout) {
+				if n.Shape != nil && n.Shape.TC != nil {
+					text := strings.ToLower(n.Shape.TC.Text)
+					for _, obsolete := range []string{"vollbild", "fullscreen", "split-screen", "splitmode"} {
+						if strings.Contains(text, obsolete) {
+							t.Fatal("obsolete Lab label", lang, text)
+						}
+					}
+				}
+				for _, child := range n.Children {
+					walk(child)
+				}
+			}
+			walk(*root)
 		}
 	}
 }

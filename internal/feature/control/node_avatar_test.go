@@ -46,9 +46,9 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 	if _, e = call("set", `{"domain":"avatar","name":"path","value":"../bad.vrm"}`); e == nil {
 		t.Fatal("invalid path accepted")
 	}
-	for _, name := range []string{"zoom", "yaw", "pitch", "x", "y", "fullscreen_zoom", "fullscreen_yaw", "fullscreen_pitch", "fullscreen_x", "fullscreen_y"} {
+	for _, name := range []string{"zoom", "yaw", "pitch", "x", "y"} {
 		value := "25"
-		if name == "zoom" || name == "fullscreen_zoom" {
+		if name == "zoom" {
 			value = "150"
 		}
 		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": name, "value": value})
@@ -108,7 +108,7 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 	if _, e = call("set", string(rawBackground)); e == nil {
 		t.Fatal("missing background accepted")
 	}
-	for _, name := range []string{"foreground", "fullscreen_foreground"} {
+	for _, name := range []string{"foreground"} {
 		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": name, "value": ""})
 		if _, e = call("set", string(raw)); e != nil {
 			t.Fatal(name, e)

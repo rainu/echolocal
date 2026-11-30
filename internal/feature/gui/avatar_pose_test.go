@@ -8,7 +8,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/avatar"
 	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/libcountertop/pkg/say"
-	"math"
 	"strings"
 	"testing"
 )
@@ -48,36 +47,22 @@ func poseGUIFixture(t *testing.T) (*gogui.Window, *avatarView, *poseTestControll
 	})
 	return w, v, c
 }
-func TestPoseHandleTouchVersusCamera(t *testing.T) {
-	w, v, c := poseGUIFixture(t)
+func TestQuickModelViewEditsPoseWithoutMovingCamera(t *testing.T) {
+	w, _, c := poseGUIFixture(t)
 	before := c.state.Options
 	avatarSwipe(w, 964, 300, 1004, 300)
-	if math.Abs(c.pose.Rotations["leftUpperArm"][0]-20) > .01 || c.state.Options != before {
-		t.Fatal("handle moved framing or wrong joint", c.pose, c.state.Options)
-	}
-	if len(c.actions) != 2 || c.actions[0] != "begin-edit" || c.actions[1] != "end-edit" {
-		t.Fatal("drag transaction", c.actions)
-	}
-	avatarSwipe(w, 1100, 550, 1200, 550)
-	if c.state.Options != before {
-		t.Fatal("pose empty-space drag changed camera")
+	if c.pose.Rotations[avatar.PoseBoneNames[7]][0] != 20 {
+		t.Fatal("model joint drag missing", c.pose.Rotations)
 	}
 	avatarSwipe(w, 790, 300, 790, 300)
-	if c.pose.Selected != 8 {
-		t.Fatal("visible joint selection", c.pose.Selected)
+	if c.pose.Selected != 8 || c.state.Options != before {
+		t.Fatal("joint selection moved model camera")
 	}
-	v.poseCamera = true
-	c.PoseMode(false)
-	avatarSwipe(w, 900, 400, 1060, 400)
-	if math.Abs(c.state.Options.Yaw-45) > .01 || c.pose.Rotations["leftUpperArm"][0] != 20 {
-		t.Fatal("camera changed joint", c.state.Options, c.pose)
-	}
-	v.leavePose()
-	avatarSwipe(w, 900, 400, 1060, 400)
-	if math.Abs(c.state.Options.Yaw-90) > .01 {
-		t.Fatal("exit did not restore framing")
+	if strings.Join(c.actions, ",") != "begin-edit,end-edit" {
+		t.Fatal("pose history boundary", c.actions)
 	}
 }
+
 func TestPosePanelLocalizationAndUnavailableRig(t *testing.T) {
 	old := say.Chosen()
 	defer say.Use(old)
@@ -179,7 +164,7 @@ func TestPoseJointDropdownSelectionAndModelSync(t *testing.T) {
 		if poseTextShape(root, poseJointName(8)) == nil {
 			t.Fatal("selected field out of sync")
 		}
-		// A tap on the model closes an open dropdown and updates its field.
+		// A model-joint tap closes the dropdown and updates the selected joint.
 		if err := w.TestClick(avatarCaptionID(t, w, "pose-joint")); err != nil {
 			t.Fatal(err)
 		}
@@ -192,8 +177,10 @@ func TestPoseJointDropdownSelectionAndModelSync(t *testing.T) {
 			t.Fatal("model tap left dropdown open", ids)
 		}
 		if c.pose.Selected != 5 {
-			t.Fatal("on-model head not selected", c.pose.Selected)
+			t.Fatal("model joint was not selected", c.pose.Selected)
 		}
+		c.SelectJoint(5)
+		w.InvalidateLayout()
 		root = w.TestRender(nil)
 		if poseTextShape(root, poseJointName(5)) == nil || poseTextShape(root, poseJointName(8)) != nil {
 			t.Fatal("external selection stale")

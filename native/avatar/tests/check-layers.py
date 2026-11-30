@@ -17,12 +17,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("baseline")
     parser.add_argument("composite")
-    parser.add_argument("--split", action="store_true")
     args = parser.parse_args()
     w, h, base = ppm(args.baseline)
     cw, ch, actual = ppm(args.composite)
     assert (w, h) == (cw, ch)
-    x0 = w // 2 if args.split else 0
+    x0 = 0
     vw = w - x0
     aspect = 320 / 200
     cx, cy = (vw / h / aspect, 1) if aspect > vw / h else (1, aspect / (vw / h))

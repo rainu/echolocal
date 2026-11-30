@@ -51,3 +51,25 @@ func TestAppInvalidationsContainNoPayloadAndCloseWithSocket(t *testing.T) {
 		t.Fatal("subscription survived disconnect")
 	}
 }
+
+func TestTalkConversationBindingCannotAdoptNewSocketOrWriteWithReadGrant(t *testing.T) {
+	c := New(t.TempDir()+"/ui.json", "test")
+	c.saved.Talk = true
+	c.rpc = newRPCLink(nil)
+	c.granted = []string{"operator.sessions.read"}
+	talk := &TalkBinding{client: c, link: c.rpc}
+	app, err := talk.BindApp()
+	if err != nil || app.link != talk.link {
+		t.Fatal("not exact talk socket", err)
+	}
+	if err = app.Call(context.Background(), "chat.send", nil, nil); err == nil || err.Error() != "app_scope_required" {
+		t.Fatal("widened read grant", err)
+	}
+	c.rpc = newRPCLink(nil)
+	if _, err = talk.BindApp(); err == nil {
+		t.Fatal("adopted replacement socket")
+	}
+	if err = app.Call(context.Background(), "chat.history", nil, nil); err == nil || err.Error() != "app_connection_changed" {
+		t.Fatal("old observer crossed reconnect", err)
+	}
+}

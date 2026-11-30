@@ -25,7 +25,7 @@ func talkTurnLabel(cue clawtalk.TurnIndicator) string {
 	if cue.Muted && cue.Phase != "turn_muted" {
 		label += " · " + avatar.Text(say.Chosen(), "turn_muted")
 	}
-	return label + " · " + avatar.Text(say.Chosen(), "switch_split")
+	return label + " · " + avatar.Text(say.Chosen(), "open_conversation")
 }
 
 // Same 72px touch target and split-view action. Static mic/speaker/dash shapes

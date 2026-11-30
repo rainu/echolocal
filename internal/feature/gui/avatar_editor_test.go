@@ -22,9 +22,9 @@ func previewEditFixture(t *testing.T, wid, hei int) (*gogui.Window, *avatarPrevi
 	t.Helper()
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
 	lab := &avatarGestureController{state: avatar.State{Running: true, Ready: true}}
-	v := &avatarView{app: lab, fullscreen: true}
+	v := &avatarView{app: lab}
 	c := avatar.New(t.TempDir(), nil, func() bool { return false }, func() {})
-	p := &avatarPreview{lab: v, renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, fullscreen: true, controls: true, options: avatar.Options{Zoom: 1, PanX: .1, Mouth: avatar.MouthMicrophone}}
+	p := &avatarPreview{lab: v, renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, controls: true, options: avatar.Options{Zoom: 1, PanX: .1, Mouth: avatar.MouthMicrophone}}
 	p.initEditor()
 	featureshell.Get().Push(v)
 	featureshell.Get().Push(p)
@@ -43,7 +43,7 @@ func previewEditFixture(t *testing.T, wid, hei int) (*gogui.Window, *avatarPrevi
 	})
 	return w, p
 }
-func TestFullscreenEditorControlsLanguagesAndAperture(t *testing.T) {
+func TestCanvasEditorControlsLanguagesAndAperture(t *testing.T) {
 	old := say.Chosen()
 	defer say.Use(old)
 	for _, lang := range []string{"en", "de", "it", "vi"} {
@@ -56,7 +56,7 @@ func TestFullscreenEditorControlsLanguagesAndAperture(t *testing.T) {
 				if bar.Y != float32(size[1]-previewEditorHeight) || bar.Width != float32(size[0]) {
 					t.Fatal("aperture geometry", bar)
 				}
-				for _, id := range []string{"save", "reset", "split", "exit", "zoom-in", "zoom-out", "left", "right", "hide"} {
+				for _, id := range []string{"background", "foreground", "save", "reset", "exit", "zoom-in", "zoom-out", "left", "right", "hide"} {
 					s := avatarCaptionShape(t, root, "avatar-preview-"+id)
 					if s.Height < 48 || s.Y < bar.Y || s.Y+s.Height > float32(size[1]) || s.X < 0 || s.X+s.Width > float32(size[0]) {
 						t.Fatal("unreachable control", id, s)
@@ -94,7 +94,7 @@ func TestFullscreenEditorControlsLanguagesAndAperture(t *testing.T) {
 	}
 }
 
-func TestFullscreenEditorSharedDraftSaveResetAndExit(t *testing.T) {
+func TestCanvasEditorSharedDraftSaveResetAndExit(t *testing.T) {
 	w, p := previewEditFixture(t, 1280, 800)
 	initial := config.AvatarSection.Read()
 	o := p.options
@@ -103,13 +103,11 @@ func TestFullscreenEditorSharedDraftSaveResetAndExit(t *testing.T) {
 	o.PanY = -.15
 	o.Yaw = 30
 	p.Configure(o)
-	p.switchMode()
-	p.switchMode()
 	if p.options != o {
 		t.Fatal("mode switch lost draft", p.options)
 	}
 	p.Close()
-	if p.lab.app.Snapshot().Options != o || !p.lab.fullscreen {
+	if p.lab.composition != o {
 		t.Fatal("Lab did not receive unsaved edit")
 	}
 	if config.AvatarSection.Read() != initial {
@@ -121,7 +119,7 @@ func TestFullscreenEditorSharedDraftSaveResetAndExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := config.AvatarSection.Read()
-	if got.FullscreenZoom != 225 || got.FullscreenX != 20 || got.FullscreenY != -15 || got.FullscreenYaw != 30 || got.Zoom != initial.Zoom {
+	if got.Zoom != 225 || got.X != 20 || got.Y != -15 || got.Yaw != 30 {
 		t.Fatal("wrong persisted composition", got)
 	}
 	if p.renderer.Snapshot().Options.Mouth != avatar.MouthClosed || p.renderer.Snapshot().Running {
@@ -135,16 +133,14 @@ func TestFullscreenEditorSharedDraftSaveResetAndExit(t *testing.T) {
 		t.Fatal("reset saved or failed", p.options, config.AvatarSection.Read(), got)
 	}
 	p.Close()
-	if p.lab.app.Snapshot().Options != p.options {
+	if p.lab.composition != p.options {
 		t.Fatal("reset draft lost on exit")
 	}
-	p.lab.selectComposition(false)
-	p.lab.selectComposition(true)
-	if p.lab.app.Snapshot().Options != p.options {
+	if p.lab.composition != p.options {
 		t.Fatal("Lab mode switch lost draft")
 	}
 }
-func TestFullscreenEditorRealEventPathAndControlExclusion(t *testing.T) {
+func TestCanvasEditorRealEventPathAndControlExclusion(t *testing.T) {
 	w, p := previewEditFixture(t, 1280, 800)
 	// The real renderer is never launched in host tests. Substitute only its
 	// ready/running state while retaining the actual editor and widget callbacks.
@@ -182,5 +178,37 @@ func TestFullscreenEditorRealEventPathAndControlExclusion(t *testing.T) {
 	avatarPairXY(w, gogui.EventTouchesMoved, 650, 700, 750, 700)
 	if c.state.Options != before {
 		t.Fatal("hidden exit controls became pan")
+	}
+}
+
+type editorTestObserver struct{}
+
+func (editorTestObserver) Open()  {}
+func (editorTestObserver) Close() {}
+func TestCachedEditorReturnKeepsLifecycleAndFinalLabExitReleasesIt(t *testing.T) {
+	_, p := previewEditFixture(t, 1280, 800)
+	p.cached = true
+	p.lab.preview = p
+	for i := 0; i < 10; i++ {
+		p.Close()
+		if p.lab.preview != p {
+			t.Fatal("editor cache discarded")
+		}
+		if p.lifecycle.OpenConversation(func() clawtalk.ConversationView { return editorTestObserver{} }) == nil {
+			t.Fatal("return finished reusable renderer lifecycle")
+		}
+	}
+	p.lab.Close()
+	if p.lab.preview != nil || p.lifecycle.OpenConversation(func() clawtalk.ConversationView { return editorTestObserver{} }) != nil {
+		t.Fatal("Lab exit retained cached renderer")
+	}
+}
+
+func TestLabPreviewHandoffKeepsRendererButSilencesLocalCapture(t *testing.T) {
+	c := &avatarGestureController{state: avatar.State{Running: true, Ready: true, Options: avatar.Options{Mouth: avatar.MouthMicrophone, Zoom: 2}}}
+	v := &avatarView{app: c, previewHandoff: true}
+	v.Close()
+	if !c.state.Running || c.state.Options.Mouth != avatar.MouthClosed || v.previewHandoff {
+		t.Fatal("handoff restarted renderer or retained microphone mode")
 	}
 }

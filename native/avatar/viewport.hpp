@@ -29,14 +29,14 @@ static bool avatarParseViewport(const char *text,int &x,int &y,int &w,int &h) {
 // Map the complete square Lab composition into the centered fullscreen square.
 // Apply this factor to BOTH zoom and pan: fullscreen offsets use the smaller
 // panel dimension, so a Lab close-up cannot move offscreen when previewed.
-static float avatarFullscreenZoom(float zoom, int w, int h) {
+static float avatarPanelZoom(float zoom, int w, int h) {
  return w>h ? zoom*float(h)/float(w) : zoom;
 }
 
 // One projection path for renderer and geometry regression tests.
 static std::array<float,16> avatarFraming(std::array<float,16> base,
-    float zoom,float x,float y,int w,int h,bool fullscreen) {
- const float scale=fullscreen?avatarFullscreenZoom(1,w,h):1;
+    float zoom,float x,float y,int w,int h,bool panel) {
+ const float scale=panel?avatarPanelZoom(1,w,h):1;
  return avatarViewportAspect(avatarPan(avatarZoom(base,zoom*scale),x*scale,y*scale),w,h);
 }
 
@@ -52,7 +52,7 @@ static std::array<float,2> avatarImageCrop(int iw,int ih,int w,int h) {
 // With a foreground configured, treat all three layers as one square-authored
 // scene, then centered-cover it as a unit. The legacy no-foreground framing is
 // untouched. Applying the factor to translation as well as zoom preserves the
-// model's registration with image landmarks in tall/split and wide/full views.
+// model's registration with image landmarks in compact and panel-sized views.
 static float avatarSceneScale(int iw,int ih,int w,int h,bool full) {
  const float cover=std::max(float(w)/iw,float(h)/ih);
  return cover*std::min(iw,ih)/(full?std::min(w,h):w);

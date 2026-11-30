@@ -1172,15 +1172,13 @@ int main(int argc, char **argv) {
          "[--mouth N]");
     int w = 640, h = 640, px = 640, py = 80, protocol = 0;
     double seconds = 5, captureAt = -1;
-    bool show = false, idle = true, demoMouth = false, appMode = false, talkLayout = false, fullscreen = false;
+    bool show = false, idle = true, demoMouth = false, appMode = false, talkLayout = false;
     float fixedMouth = -1;
-    const char *out = nullptr, *wav = nullptr, *animation = nullptr, *background = nullptr, *fullBackground = nullptr, *foreground = nullptr, *fullForeground = nullptr;
+    const char *out = nullptr, *wav = nullptr, *animation = nullptr, *background = nullptr, *foreground = nullptr;
     for (int i = 2; i < argc; i++) {
       std::string a = argv[i];
       if (a == "--talk-layout")
         talkLayout = true;
-      else if (a == "--fullscreen")
-        fullscreen = true;
       else if (a == "--control")
         appMode = true;
       else if (a == "--display")
@@ -1203,12 +1201,8 @@ int main(int argc, char **argv) {
           out = argv[++i];
         else if (a == "--wav")
           wav = argv[++i];
-        else if (a == "--fullscreen-background")
-          fullBackground = argv[++i];
         else if (a == "--foreground")
           foreground = argv[++i];
-        else if (a == "--fullscreen-foreground")
-          fullForeground = argv[++i];
         else if (a == "--background")
           background = argv[++i];
         else if (a == "--animation")
@@ -1228,7 +1222,6 @@ int main(int argc, char **argv) {
     need(!appMode || (protocol == 5 && !wav && !demoMouth && fixedMouth < 0),
          "app control cannot combine with other mouth sources");
     RendererControl controls(appMode);
-    controls.fullscreen=fullscreen;
     double begin = now();
     stage = "gpu_failed";
     void *window = show ? avatar_window_open(w, h, px, py) : nullptr;
@@ -1243,8 +1236,8 @@ int main(int argc, char **argv) {
       unsigned long long appliedMotion=0;
       double motionTime=0, motionPrevious=now(); bool motionOverride=false;
       stage = "gpu_failed";
-      Background backdrop(background), fullBackdrop(fullBackground);
-      Background front(foreground,"AVATAR_FOREGROUND_ERROR",true), fullFront(fullForeground,"AVATAR_FOREGROUND_ERROR",true);
+      Background backdrop(background);
+      Background front(foreground,"AVATAR_FOREGROUND_ERROR",true);
       ControlCutouts cutouts;
  PoseOverlay poseOverlay;
       GLuint prog = program();
@@ -1324,10 +1317,28 @@ int main(int argc, char **argv) {
       size_t frames = 0;
       bool captured = false;
       double nextStats = 0, nextJoints=0;
+      int presentedVisibility=-1;
       while (!stopped && now() - start < seconds) {
         controls.read();
         if (controls.ended)
           break;
+        // Keep the loaded scene and surface, but do no model drawing or layer
+        // decoding behind the conversation UI. K is shared with Lab occlusion.
+        // A transparent frame exposes the app; reveal takes the next feed tick,
+        // not another asset/model load or a process restart.
+        if (appMode && controls.hidden) {
+          const double hiddenAt=now();
+          backdrop.update(hiddenAt,false);front.update(hiddenAt,false);
+          glDisable(GL_SCISSOR_TEST);glClearColor(0,0,0,0);
+          glClear(GL_COLOR_BUFFER_BIT);
+          need(eglSwapBuffers(egl.display,egl.surface),"swap failed");
+          if(presentedVisibility!=0){puts("AVATAR_VISIBILITY=0");fflush(stdout);presentedVisibility=0;}
+          if(frames==0){puts("AVATAR_READY=5");fflush(stdout);}
+          frames++;previous=0;motionPrevious=hiddenAt;
+          deadline=now();
+          std::this_thread::sleep_for(std::chrono::duration<double>(1./30));
+          continue;
+        }
         if(appMode && !talkLayout && controls.motionRevision!=appliedMotion) {
           appliedMotion=controls.motionRevision;
           // Failed replacement leaves the model, surface, pose and old motion
@@ -1350,16 +1361,14 @@ int main(int argc, char **argv) {
         const double motionNow=now();
         if(controls.motionPlay && !controls.poseActive) motionTime+=motionNow-motionPrevious;
         motionPrevious=motionNow;
-        const bool full = talkLayout && controls.fullscreen;
-        const bool layersVisible=!(appMode && !talkLayout && controls.hidden);
+        const bool full = talkLayout;
+        const bool layersVisible=!(appMode && controls.hidden);
         const double layerTime=now();
-        backdrop.update(layerTime,layersVisible && !full);
-        front.update(layerTime,layersVisible && !full);
-        fullBackdrop.update(layerTime,layersVisible && full);
-        fullFront.update(layerTime,layersVisible && full);
-        const int viewX=talkLayout && !full?w/2:0, viewW=w-viewX;
+        backdrop.update(layerTime,layersVisible);
+        front.update(layerTime,layersVisible);
+        const int viewX=0, viewW=w;
         glViewport(viewX,0,viewW,h);
-        const Background &sceneFront=full?fullFront:front, &sceneBack=full?fullBackdrop:backdrop;
+        const Background &sceneFront=front, &sceneBack=backdrop;
         const Background &canvas=sceneBack.texture?sceneBack:sceneFront;
         const float sceneScale=sceneFront.texture?avatarSceneScale(canvas.width,canvas.height,viewW,h,full):1;
         M view =
@@ -1407,7 +1416,7 @@ int main(int argc, char **argv) {
         glEnable(GL_SCISSOR_TEST);glScissor(viewX,0,viewW,h);
         glClearColor(.035f,.045f,.07f,1);
         glClear(GL_COLOR_BUFFER_BIT);
-        (full?fullBackdrop:backdrop).draw(viewW,h);
+        (backdrop).draw(viewW,h);
         glUseProgram(prog);
         for (int pass = 0; pass < 2; pass++) {
           for (auto &p : scene.parts) {
@@ -1477,7 +1486,7 @@ int main(int argc, char **argv) {
                            nullptr);
           }
         }
-        (full?fullFront:front).draw(viewW,h,&(full?fullBackdrop:backdrop));
+        (front).draw(viewW,h,&(backdrop));
         glDepthMask(GL_TRUE);
         glDisable(GL_SCISSOR_TEST);
         if(appMode && controls.poseEdit)poseOverlay.draw(scene,view,controls.selected,w,h);
@@ -1498,8 +1507,7 @@ int main(int argc, char **argv) {
           glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT);
           glDisable(GL_SCISSOR_TEST);
         }
-        // The native layer must not cover the application's full-width keyboard.
-        // Keep all pose/model state alive; transparent pixels expose native UI.
+        // Preserve Avatar Lab's keyboard occlusion semantics.
         if(appMode && !talkLayout && controls.hidden){
           glDisable(GL_SCISSOR_TEST);glClearColor(0,0,0,0);
           glClear(GL_COLOR_BUFFER_BIT);
@@ -1532,12 +1540,13 @@ int main(int argc, char **argv) {
         frames++;
         if (out && !captured && t >= (captureAt<0?std::min(1., seconds * .5):captureAt)) {
           screenshot(out, w, h);
-          printf("AVATAR_LAYER_CAPTURE %d %d\n",(full?fullBackdrop:backdrop).frames.current,(full?fullFront:front).frames.current);
-          const auto &capturedVideo=(full?fullBackdrop:backdrop).video;
+          printf("AVATAR_LAYER_CAPTURE %d %d\n",(backdrop).frames.current,(front).frames.current);
+          const auto &capturedVideo=(backdrop).video;
           if(capturedVideo)printf("AVATAR_VIDEO_CAPTURE %.6f\n",capturedVideo->consumedPts);
           captured = true;
         }
         need(eglSwapBuffers(egl.display, egl.surface), "swap failed");
+        if(appMode && presentedVisibility!=1){puts("AVATAR_VISIBILITY=1");fflush(stdout);presentedVisibility=1;}
         deadline += 1. / 30;
         double wait = deadline - now();
         if (wait > 0)

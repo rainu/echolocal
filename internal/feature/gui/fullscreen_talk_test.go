@@ -46,34 +46,20 @@ func TestFullscreenExactlyTwoControlsAndGeometry(t *testing.T) {
 	}
 }
 
-func TestFullscreenPreviewSwitchKeepsUnsavedFramingAndNoCapture(t *testing.T) {
+func TestPreviewHasOnlyFullscreenEditing(t *testing.T) {
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
-	if err := config.AvatarSection.Update(func(a *config.Avatar) { a.Zoom = 150; a.FullscreenZoom = 225 }); err != nil {
-		t.Fatal(err)
-	}
 	c := avatar.New(t.TempDir(), nil, func() bool { return false }, func() {})
-	lab := &avatarGestureController{state: avatar.State{Running: true}}
-	v := &avatarView{app: lab, fullscreen: true}
-	o := avatar.Options{Zoom: 2.75, Mouth: avatar.MouthMicrophone}
-	p := &avatarPreview{renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, lab: v, options: o, fullscreen: true, controls: true}
+	v := &avatarView{app: &avatarGestureController{state: avatar.State{Running: true}}}
+	p := &avatarPreview{renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, lab: v, controls: true, options: avatar.Options{Zoom: 2.75}}
 	w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
-	w.TestRender(p.build)
-	if err := w.TestClick(avatarCaptionID(t, w, "avatar-preview-split")); err != nil {
-		t.Fatal(err)
+	root := w.TestRender(p.build)
+	if avatarCaptionFind(root, "avatar-preview-split") != nil || avatarCaptionFind(root, "avatar-preview-fullscreen") != nil {
+		t.Fatal("obsolete mode switch")
 	}
-	w.TestRender(nil)
-	if p.fullscreen || c.Snapshot().Options.Zoom != 1.5 || c.Snapshot().Options.Mouth != avatar.MouthClosed {
-		t.Fatal("split preview", c.Snapshot())
-	}
-	if err := w.TestClick(avatarCaptionID(t, w, "avatar-preview-fullscreen")); err != nil {
-		t.Fatal(err)
-	}
-	w.TestRender(nil)
-	if !p.fullscreen || c.Snapshot().Options.Zoom != 2.75 || c.Snapshot().Options.Mouth != avatar.MouthClosed || c.Snapshot().Running {
-		t.Fatal("unsaved preview or capture", c.Snapshot())
+	if p.options.Zoom != 2.75 {
+		t.Fatal("draft lost")
 	}
 }
-
 func TestFullscreenMutedBadgeKeepsBothActionsAndTheirApertures(t *testing.T) {
 	old := say.Chosen()
 	defer say.Use(old)

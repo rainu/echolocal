@@ -41,7 +41,7 @@ func TestVideoOwnerSettingsOnDevice(t *testing.T) {
 		api.Handler().ServeHTTP(out, req)
 		return out
 	}
-	for _, name := range []string{"background", "fullscreen_background"} {
+	for _, name := range []string{"background"} {
 		if request(http.MethodPut, name, fixture, false).Code != 401 {
 			t.Fatal("owner guard")
 		}
@@ -68,7 +68,7 @@ func TestVideoOwnerSettingsOnDevice(t *testing.T) {
 			t.Fatal("clear")
 		}
 	}
-	for _, name := range []string{"foreground", "fullscreen_foreground"} {
+	for _, name := range []string{"foreground"} {
 		if request(http.MethodPut, name, fixture, true).Code == 200 {
 			t.Fatal("foreground video accepted")
 		}

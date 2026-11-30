@@ -135,14 +135,11 @@ func avatarPresentationPageFor(c *setting.Controls[config.Avatar]) *sharedshell.
 	}
 }
 
-func AvatarForegroundPage(full bool) *sharedshell.Page {
-	return avatarForegroundPageFor(avatarlab.Controls(), full)
+func AvatarForegroundPage() *sharedshell.Page {
+	return avatarForegroundPageFor(avatarlab.Controls())
 }
-func avatarForegroundPageFor(c *setting.Controls[config.Avatar], full bool) *sharedshell.Page {
+func avatarForegroundPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Page {
 	name := "foreground"
-	if full {
-		name = "fullscreen_foreground"
-	}
 	note := ""
 	return &sharedshell.Page{Title: avatar.Text(say.Chosen(), name), Build: func() ([]menu.Row, []func(int)) {
 		text := func(k string) string { return avatar.Text(say.Chosen(), k) }
@@ -201,12 +198,12 @@ func avatarBackgroundPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Pa
 	}
 }
 
-// Fullscreen uses the same validated registry as the owner web UI and API.
-func AvatarFullscreenPage() *sharedshell.Page { return avatarFullscreenPageFor(avatarlab.Controls()) }
-func avatarFullscreenPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Page {
+// Composition uses the same validated registry as the owner web UI and API.
+func AvatarCompositionPage() *sharedshell.Page { return avatarCompositionPageFor(avatarlab.Controls()) }
+func avatarCompositionPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Page {
 	note := ""
 	return &sharedshell.Page{
-		Title: avatar.Text(say.Chosen(), "fullscreen_mode"),
+		Title: avatar.Text(say.Chosen(), "composition"),
 		Build: func() ([]menu.Row, []func(int)) {
 			rows := []menu.Row{}
 			acts := []func(int){}
@@ -218,38 +215,12 @@ func avatarFullscreenPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Pa
 				}
 				return err
 			}
-			for _, row := range c.Table.In("fullscreen") {
+			for _, row := range c.Table.In("composition") {
 				row := row
 				a := c.Read()
-				if row.Name == "talk_mode" {
-					for _, mode := range []string{"split_screen", "fullscreen"} {
-						mode := mode
-						key := mode
-						if mode == "fullscreen" {
-							key = "fullscreen_mode"
-						}
-						rows = append(
-							rows,
-							menu.Row{
-								Label: avatar.Text(
-									say.Chosen(),
-									"talk_mode",
-								) + ": " + avatar.Text(
-									say.Chosen(),
-									key,
-								),
-								Hint: row.OptionalText("help"),
-								Kind: menu.Toggle,
-								On:   a.Mode() == mode,
-							},
-						)
-						acts = append(acts, func(int) { _ = save("talk_mode", mode) })
-					}
-					continue
-				}
-				if row.Name == "fullscreen_background" || row.Name == "fullscreen_foreground" {
+				if row.Name == "background" || row.Name == "foreground" {
 					extensions := []string{".png", ".jpg", ".jpeg", ".webp"}
-					if row.Name == "fullscreen_background" {
+					if row.Name == "background" {
 						extensions = append(extensions, ".mp4")
 					}
 					rows = append(
@@ -266,7 +237,7 @@ func avatarFullscreenPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Pa
 						rows,
 						menu.Row{
 							Label: func() string {
-								if row.Name == "fullscreen_foreground" {
+								if row.Name == "foreground" {
 									return avatar.Text(say.Chosen(), "foreground_reset")
 								}
 								return avatar.Text(say.Chosen(), "background_reset")
@@ -291,17 +262,15 @@ func avatarFullscreenPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Pa
 			}
 			rows = append(
 				rows,
-				menu.Row{Label: avatar.Text(say.Chosen(), "reset_fullscreen"), Kind: menu.Plain},
+				menu.Row{Label: avatar.Text(say.Chosen(), "reset_presentation"), Kind: menu.Plain},
 			)
 			acts = append(acts, func(int) {
 				note = ""
 				defaults := config.Avatar{}
-				for _, row := range c.Table.In("fullscreen") {
-					if row.Name != "talk_mode" {
-						if c.ChangeRaw(row.Name, row.Read(&defaults)) != nil {
-							note = avatar.Text(say.Chosen(), "save_failed")
-							break
-						}
+				for _, row := range c.Table.In("composition") {
+					if c.ChangeRaw(row.Name, row.Read(&defaults)) != nil {
+						note = avatar.Text(say.Chosen(), "save_failed")
+						break
 					}
 				}
 			})
