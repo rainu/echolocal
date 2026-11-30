@@ -22,47 +22,6 @@ func NewTable() *setting.Table[config.Avatar] {
 		c.Path = v
 		return nil
 	}}}
-	rows = append(rows, setting.Setting[config.Avatar]{Name: "background", Kind: setting.Text, Group: "background", Icon: "mdi:image",
-		Read: func(a *config.Avatar) string { return a.Background },
-		Write: func(a *config.Avatar, v string) error {
-			if e := avatar.ValidateBackground(v); e != nil {
-				return errors.New(avatar.Text(say.Chosen(), e.Error()))
-			}
-			a.Background = v
-			return nil
-		}})
-
-	rows = append(rows, setting.Setting[config.Avatar]{Name: "foreground", Kind: setting.Text, Group: "background", Icon: "mdi:image",
-		Read: func(a *config.Avatar) string { return a.Foreground },
-		Write: func(a *config.Avatar, v string) error {
-			if e := avatar.ValidateForeground(v); e != nil {
-				return errors.New(avatar.Text(say.Chosen(), e.Error()))
-			}
-			a.Foreground = v
-			return nil
-		}})
-
-	for _, f := range []struct {
-		name     string
-		min, max int
-		unit     string
-		ptr      func(*config.Avatar) *int
-	}{
-		{"zoom", config.AvatarZoomMin, config.AvatarZoomMax, "%", func(a *config.Avatar) *int { return &a.Zoom }},
-		{"yaw", -180, 180, "°", func(a *config.Avatar) *int { return &a.Yaw }},
-		{"pitch", -85, 85, "°", func(a *config.Avatar) *int { return &a.Pitch }},
-		{"x", -config.AvatarPositionLimit, config.AvatarPositionLimit, "%", func(a *config.Avatar) *int { return &a.X }},
-		{"y", -config.AvatarPositionLimit, config.AvatarPositionLimit, "%", func(a *config.Avatar) *int { return &a.Y }},
-	} {
-		rows = append(rows, setting.Setting[config.Avatar]{Name: f.name, Kind: setting.Number, Group: "presentation", Icon: "mdi:account", Min: f.min, Max: f.max, Unit: f.unit, Read: func(a *config.Avatar) string { v := a.Presentation(); return strconv.Itoa(*f.ptr(&v)) }, Write: func(a *config.Avatar, v string) error {
-			n, e := strconv.Atoi(v)
-			if e != nil || n < f.min || n > f.max {
-				return errors.New(avatar.Text(say.Chosen(), "presentation_invalid"))
-			}
-			*f.ptr(a) = n
-			return nil
-		}})
-	}
 
 	for _, f := range []struct {
 		name     string
@@ -95,7 +54,7 @@ func NewTable() *setting.Table[config.Avatar] {
 			return nil
 		}})
 	rows = append(rows, fullscreenSettings()...)
-	return setting.NewTable("avatar", []setting.Group{"model", "background", "presentation", "fullscreen"}, rows, setting.Messages{
+	return setting.NewTable("avatar", []setting.Group{"model", "presentation", "fullscreen"}, rows, setting.Messages{
 		Text: func(k string) string {
 			if key, ok := presentationMessage(k); ok {
 				return avatar.Text(say.Chosen(), key)

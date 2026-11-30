@@ -39,6 +39,9 @@ func TestBoundSessionTitleRenameMissingErrorAndReplacement(t *testing.T) {
 	}
 	send("one", "Original", nil)
 	wait("Original")
+	if key, id := s.BoundIdentity(); key != s.Target || id != "one" {
+		t.Fatal("wrong observed identity", key, id)
+	}
 	send("one", "Renamed", nil)
 	wait("Renamed")
 	send("one", "", nil)
@@ -56,6 +59,9 @@ func TestBoundSessionTitleRenameMissingErrorAndReplacement(t *testing.T) {
 		t.Fatal("observer retained replacement")
 	}
 	wait("")
+	if key, id := s.BoundIdentity(); key != "" || id != "" {
+		t.Fatal("replaced identity retained")
+	}
 	if newer := s.Replacement(&fakeDevice{}); newer.SessionTitle() != "" {
 		t.Fatal("reconnect inherited old title")
 	}

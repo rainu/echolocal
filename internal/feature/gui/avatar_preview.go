@@ -28,7 +28,6 @@ type avatarPreview struct {
 	lab                    *avatarView
 	options                avatar.Options
 	running                bool
-	fullscreen             bool
 	editor                 *avatarView
 	controls               bool
 	note                   string
@@ -44,13 +43,13 @@ func (v *avatarView) openPreview() {
 	c.SetBackground(func() string { return saved.Background })
 	c.EnableTalkLayout(func() string { return saved.FullscreenBackground })
 	c.SetForeground(func() string { return saved.Foreground }, func() string { return saved.FullscreenForeground })
-	c.SetTalkMode(v.fullscreen)
+	c.SetTalkMode(true)
 
 	o := s.Options
 	o.Mouth = avatar.MouthClosed
 	c.Configure(o)
 	c.SetOutput(func() float64 { return 0 }, 5*time.Minute)
-	p := &avatarPreview{renderer: c, lab: v, options: s.Options, running: s.Running && s.Notice != "stopping", fullscreen: v.fullscreen}
+	p := &avatarPreview{renderer: c, lab: v, options: s.Options, running: s.Running && s.Notice != "stopping"}
 	p.controls = true
 	p.initEditor()
 	c.SetOverlay(func() image.Rectangle {
@@ -73,11 +72,10 @@ func (p *avatarPreview) Close() {
 			p.editor.touchDetach()
 		}
 	}
-	p.lab.fullscreen = p.fullscreen
 	p.lab.app.Configure(p.options)
-	p.lab.keepDraft()
+
 	p.lab.note = p.note
-	if p.lab.note == "" && !samePlacement(p.options, avatarlab.Options(config.AvatarSection.Read().Composition(p.fullscreen))) {
+	if p.lab.note == "" && !samePlacement(p.options, avatarlab.Options(config.AvatarSection.Read().Composition(true))) {
 		p.lab.note = "placement_pending"
 	}
 	p.lab.loaded.Store(true)
@@ -100,7 +98,7 @@ func (p *avatarPreview) build(w *gogui.Window) gogui.View {
 	}
 	p.editor.attachAvatarTouch(w)
 	r := image.Rectangle{}
-	if p.fullscreen && p.controls {
+	if p.controls {
 		r = image.Rect(0, height-previewEditorHeight, width, height)
 	}
 	p.bounds.Store(&r)
@@ -108,73 +106,27 @@ func (p *avatarPreview) build(w *gogui.Window) gogui.View {
 	if !p.lab.app.Snapshot().Running {
 		p.lifecycle.Start(avatar.Viewport{Width: width, Height: height})
 	}
-	if p.fullscreen {
-		return p.fullscreenEditor(width, height)
-	}
-	text := func(k string) string { return avatar.Text(say.Chosen(), k) }
-	s := p.renderer.Snapshot()
-	note := text("placement_help")
-	if p.note != "" {
-		note += " " + text(p.note)
-	}
-	if s.ForegroundNotice != "" {
-		note += " " + avatar.Text(say.Chosen(), s.ForegroundNotice)
-	}
-	if s.BackgroundNotice != "" {
-		note += " " + text(s.BackgroundNotice)
-	}
-	if !s.Running && s.Notice != "ready" {
-		note += " " + text(s.Notice)
-	}
-	left := gogui.Column(gogui.ContainerCfg{Width: float32(width / 2), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.PadAll(20), Spacing: gogui.SpacingSmall, Content: []gogui.View{
-		avatarText(text("split_screen")),
-		talkAvatarAction("avatar-preview-fullscreen", text("switch_fullscreen"), p.switchMode, false),
-		talkAvatarAction("avatar-preview-exit", text("preview_exit"), func() { featureshell.Get().Pop() }, true),
-		talkAvatarAction("avatar-preview-save", text("placement_save"), p.save, false),
-		gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Content: []gogui.View{talkAvatarHint(note)}}),
-	}})
-	return p.touchCanvas(width, height, avatarComposition(width, height, left))
-}
-
-func (p *avatarPreview) switchMode() {
-	p.lab.drafts[p.fullscreen] = p.options
-	p.fullscreen = !p.fullscreen
-	p.options = p.lab.draft(p.fullscreen)
-	p.Configure(p.options)
-	p.editor.dragEpoch.Add(1)
-	p.editor.touchReset.Add(1)
-	p.note = ""
-	p.renderer.SetTalkMode(p.fullscreen)
+	return p.fullscreenEditor(width, height)
 }
 
 // The editor adapts the existing Lab gesture path. Its renderer remains silent,
 // and persisted composition settings are identical to those read by Talk.
 func (p *avatarPreview) initEditor() {
-	if p.lab.drafts == nil {
-		p.lab.drafts = map[bool]avatar.Options{}
-	}
 	p.editor = &avatarView{app: p, gestureView: p}
 	p.editor.gestureViewport = func(w, h int) avatar.Viewport {
-		if p.fullscreen {
-			return avatar.Viewport{Size: min(w, h), Width: w, Height: h}
-		}
-		vp := avatar.ConversationViewport(w, h)
-		return avatar.Viewport{X: vp.X, Y: vp.Y, Size: min(vp.Width, vp.Height), Width: vp.Width, Height: vp.Height}
+		return avatar.Viewport{Size: min(w, h), Width: w, Height: h}
 	}
 	p.editor.gestureContains = func(x, y float64) bool {
 		r := p.bounds.Load()
-		if p.fullscreen {
-			if p.controls && r != nil && y >= float64(r.Min.Y) {
-				return false
-			}
-			// Exclude native Talk control apertures even when editor chrome is hidden.
-			if !p.controls && r != nil {
-				// Window dimensions are retained separately by the editor viewport.
-				return p.hiddenControlsContains == nil || !p.hiddenControlsContains(x, y)
-			}
+		if p.controls && r != nil && y >= float64(r.Min.Y) {
+			return false
+		}
+		if !p.controls {
+			return p.hiddenControlsContains == nil || !p.hiddenControlsContains(x, y)
 		}
 		return true
 	}
+
 }
 func (p *avatarPreview) Snapshot() avatar.State {
 	s := p.renderer.Snapshot()
@@ -183,7 +135,6 @@ func (p *avatarPreview) Snapshot() avatar.State {
 }
 func (p *avatarPreview) Configure(o avatar.Options) {
 	p.options = o
-	p.lab.drafts[p.fullscreen] = o
 	p.note = ""
 	o.Mouth = avatar.MouthClosed
 	p.renderer.Configure(o)
@@ -194,7 +145,7 @@ func (p *avatarPreview) Start()                      {}
 func (p *avatarPreview) Stop()                       {}
 func (p *avatarPreview) SetViewport(avatar.Viewport) {}
 func (p *avatarPreview) save() {
-	if err := avatarlab.SaveComposition(p.options, p.fullscreen); err != nil {
+	if err := avatarlab.SaveComposition(p.options, true); err != nil {
 		p.note = "save_failed"
 	} else {
 		p.note = "saved"
@@ -221,7 +172,7 @@ func (p *avatarPreview) fullscreenEditor(width, height int) gogui.View {
 	text := func(k string) string { return avatar.Text(say.Chosen(), k) }
 	o := p.options
 	status := text("placement_pending")
-	saved := avatarlab.Options(config.AvatarSection.Read().Composition(p.fullscreen))
+	saved := avatarlab.Options(config.AvatarSection.Read().Composition(true))
 	if samePlacement(o, saved) {
 		status = text("placement_saved")
 	}
@@ -241,7 +192,7 @@ func (p *avatarPreview) fullscreenEditor(width, height int) gogui.View {
 		return avatarButton("avatar-preview-"+id, label, false, false, do)
 	}
 	bar := gogui.Column(gogui.ContainerCfg{ID: "avatar-preview-editor", Height: previewEditorHeight, Sizing: gogui.FillFixed, Padding: gogui.PadAll(8), Spacing: gogui.SpacingSmall, Content: []gogui.View{
-		avatarRow(buttons("save", text("placement_save"), p.save), buttons("reset", text("placement_reset"), p.reset), buttons("split", text("split_screen"), p.switchMode), buttons("exit", text("placement_back"), func() { featureshell.Get().Pop() })),
+		avatarRow(buttons("save", text("placement_save"), p.save), buttons("reset", text("placement_reset"), p.reset), buttons("exit", text("placement_back"), func() { featureshell.Get().Pop() })),
 		avatarRow(buttons("zoom-out", "−", change(func(o *avatar.Options) { o.Zoom = math.Max(avatar.MinZoom, avatar.EffectiveZoom(o.Zoom)/1.1) })), buttons("zoom-in", "+", change(func(o *avatar.Options) { o.Zoom = math.Min(avatar.MaxZoom, avatar.EffectiveZoom(o.Zoom)*1.1) })), buttons("left", "← 15°", change(func(o *avatar.Options) { o.Yaw -= 15 })), buttons("right", "15° →", change(func(o *avatar.Options) { o.Yaw += 15 })), buttons("hide", text("placement_hide"), func() { p.controls = false; p.editor.touchReset.Add(1) })),
 		talkAvatarHint(fmt.Sprintf("%s · X %+.0f%% Y %+.0f%% · %.0f%% · %.0f° / %.0f°", status, o.PanX*100, o.PanY*100, avatar.EffectiveZoom(o.Zoom)*100, o.Yaw, o.Pitch)),
 		previewEditorHint("avatar-preview-help", text("placement_help")),

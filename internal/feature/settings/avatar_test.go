@@ -3,6 +3,7 @@
 package settings
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
@@ -57,11 +58,11 @@ func TestAvatarNativeMotionTogglesAndReset(t *testing.T) {
 	}
 	page := avatarPresentationPageFor(c)
 	rows, acts := page.Build()
-	if len(rows) != 10 {
+	if len(rows) != 5 {
 		t.Fatal("missing presentation controls", len(rows))
 	}
 	for i, name := range []string{"idle", "blink", "animation"} {
-		index := 5 + i
+		index := i
 		if rows[index].Kind != menu.Toggle || !rows[index].On {
 			t.Fatal("native toggle", name)
 		}
@@ -72,7 +73,7 @@ func TestAvatarNativeMotionTogglesAndReset(t *testing.T) {
 		}
 	}
 	rows, acts = page.Build()
-	for i := 5; i < 8; i++ {
+	for i := 0; i < 3; i++ {
 		if rows[i].On {
 			t.Fatal("off state not restored")
 		}
@@ -80,7 +81,7 @@ func TestAvatarNativeMotionTogglesAndReset(t *testing.T) {
 	// A settings reset restores framing and motion defaults, not model selection.
 	acts[len(acts)-1](0)
 	o := avatarlab.Options(value)
-	if !o.Idle || !o.Blink || !o.Animation || o.Zoom != 1 || value.Path != "/model.vrm" {
+	if !o.Idle || !o.Blink || !o.Animation || o.Zoom != 1.5 || value.Path != "/model.vrm" {
 		t.Fatal("reset", value)
 	}
 }
@@ -92,21 +93,29 @@ func TestNativeCloseUpZoomSaveAndValidation(t *testing.T) {
 		Read:  func() config.Avatar { return value },
 		Save:  func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) },
 	}
-	page := avatarPresentationPageFor(c)
+	page := avatarFullscreenPageFor(c)
 	for _, zoom := range []string{"300", "500", "999"} {
 		rows, _ := page.Build()
-		rows[0].Save(zoom)
+		for _, r := range rows {
+			if r.Label == c.Table.MustRow("fullscreen_zoom").Title() {
+				r.Save(zoom)
+			}
+		}
 		rows, _ = page.Build()
-		if rows[0].Value != zoom || value.Yaw != 20 || value.Y != 75 {
+		if value.FullscreenZoom != mustZoom(t, zoom) || value.Yaw != 20 || value.Y != 75 {
 			t.Fatal("native framing", value)
 		}
 	}
 	before := value
 	for _, bad := range []string{"49", "1000", "NaN", "999.1"} {
 		rows, _ := page.Build()
-		rows[0].Save(bad)
+		for _, r := range rows {
+			if r.Label == c.Table.MustRow("fullscreen_zoom").Title() {
+				r.Save(bad)
+			}
+		}
 		rows, _ = page.Build()
-		if value != before || len(rows) != 11 || rows[10].Label == "" {
+		if value != before || rows[len(rows)-1].Label == "" {
 			t.Fatal("invalid native zoom", bad, value)
 		}
 	}
@@ -122,20 +131,20 @@ func TestNativeMouthIntensityEditAndReset(t *testing.T) {
 	page := avatarPresentationPageFor(c)
 	for _, v := range []string{"0", "15", "100"} {
 		rows, _ := page.Build()
-		rows[8].Save(v)
+		rows[3].Save(v)
 		rows, _ = page.Build()
-		if rows[8].Value != v {
-			t.Fatal(rows[8])
+		if rows[3].Value != v {
+			t.Fatal(rows[3])
 		}
 	}
 	rows, _ := page.Build()
-	rows[8].Save("101")
+	rows[3].Save("101")
 	rows, _ = page.Build()
-	if rows[8].Value != "100" || len(rows) != 11 {
+	if rows[3].Value != "100" || len(rows) != 6 {
 		t.Fatal("validation", rows)
 	}
 	_, acts := page.Build()
-	acts[9](0)
+	acts[4](0)
 	if value.MouthPercent() != 50 {
 		t.Fatal("reset", value)
 	}
@@ -219,4 +228,13 @@ func TestFullscreenBackgroundClearPreservesComposition(t *testing.T) {
 	if value != before {
 		t.Fatal("image clear reset another setting", value, before)
 	}
+}
+
+func mustZoom(t *testing.T, s string) int {
+	t.Helper()
+	n, e := strconv.Atoi(s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return n
 }

@@ -139,10 +139,7 @@ func AvatarForegroundPage(full bool) *sharedshell.Page {
 	return avatarForegroundPageFor(avatarlab.Controls(), full)
 }
 func avatarForegroundPageFor(c *setting.Controls[config.Avatar], full bool) *sharedshell.Page {
-	name := "foreground"
-	if full {
-		name = "fullscreen_foreground"
-	}
+	name := "fullscreen_foreground"
 	note := ""
 	return &sharedshell.Page{Title: avatar.Text(say.Chosen(), name), Build: func() ([]menu.Row, []func(int)) {
 		text := func(k string) string { return avatar.Text(say.Chosen(), k) }
@@ -176,7 +173,7 @@ func avatarBackgroundPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Pa
 			text := func(k string) string { return avatar.Text(say.Chosen(), k) }
 			save := func(v string) error {
 				note = ""
-				err := c.ChangeRaw("background", v)
+				err := c.ChangeRaw("fullscreen_background", v)
 				if err != nil {
 					note = err.Error()
 				}
@@ -185,7 +182,7 @@ func avatarBackgroundPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Pa
 			rows := []menu.Row{
 				avatarFileRow(
 					text("background"),
-					c.Read().Background,
+					c.Read().FullscreenBackground,
 					[]string{".png", ".jpg", ".jpeg", ".webp", ".mp4"},
 					save,
 				),
@@ -221,32 +218,6 @@ func avatarFullscreenPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Pa
 			for _, row := range c.Table.In("fullscreen") {
 				row := row
 				a := c.Read()
-				if row.Name == "talk_mode" {
-					for _, mode := range []string{"split_screen", "fullscreen"} {
-						mode := mode
-						key := mode
-						if mode == "fullscreen" {
-							key = "fullscreen_mode"
-						}
-						rows = append(
-							rows,
-							menu.Row{
-								Label: avatar.Text(
-									say.Chosen(),
-									"talk_mode",
-								) + ": " + avatar.Text(
-									say.Chosen(),
-									key,
-								),
-								Hint: row.OptionalText("help"),
-								Kind: menu.Toggle,
-								On:   a.Mode() == mode,
-							},
-						)
-						acts = append(acts, func(int) { _ = save("talk_mode", mode) })
-					}
-					continue
-				}
 				if row.Name == "fullscreen_background" || row.Name == "fullscreen_foreground" {
 					extensions := []string{".png", ".jpg", ".jpeg", ".webp"}
 					if row.Name == "fullscreen_background" {

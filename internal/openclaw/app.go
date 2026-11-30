@@ -95,3 +95,12 @@ func (r *rpcLink) appEvent(f frame) {
 		}
 	}
 }
+
+// BindApp observes the same operator socket as the live Talk. It cannot
+// silently attach the conversation view to a replacement connection.
+func (b *TalkBinding) BindApp() (*AppBinding, error) {
+	if !b.current() {
+		return nil, errors.New("talk_connection_changed")
+	}
+	return &AppBinding{client: b.client, link: b.link}, nil
+}

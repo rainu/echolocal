@@ -3,14 +3,13 @@
 Experimental Athena Avatar Lab only; poses do not automatically apply to Talk.
 
 Start a compatible VRM, open **Framing → Edit pose…** (**Ausschnitt → Pose
-bearbeiten…**). The heading and preview hint identify POSE versus CAMERA mode.
-Tap a visible yellow joint marker, then drag a red X, green Y or blue Z handle.
-These fixed screen-direction handles edit **local joint Euler rotation
-components**, relative to the authored rest rotation, in X/Y/Z multiplication
-order. They are not projected world axes or an inverse-kinematics solver.
-One degree requires two physical pixels of travel; each component is bounded
-to ±90°. Fine controls provide ±1° and ±5° adjustments. They are conservative
-limits, not a model-specific anatomical collision or joint-limit system.
+bearbeiten…**). The small right-hand avatar is now a read-only quick preview.
+Use the joint dropdown and X/Y/Z fine controls for local joint Euler rotation
+components, relative to the authored rest rotation in X/Y/Z multiplication
+order. Fine controls provide ±1° and ±5° adjustments, bounded to ±90° per
+component. These conservative limits are not anatomical collision limits or
+an inverse-kinematics solver. Touching or dragging the small preview does not
+edit either pose or framing; fullscreen Preview owns placement gestures.
 
 Only active, TRS humanoid nodes actually present in the loaded VRM are offered.
 Head, neck, torso, shoulders, arms, hands, hips, legs, feet, toes and finger
@@ -20,19 +19,17 @@ creation are outside this editor. An empty/incompatible rig explains the
 limitation while ordinary framing remains available. A valid default VRMA with
 no matching target bones becomes a no-op rather than preventing model display. Dense or overlapping
 markers can be disambiguated with the scrollable joint dropdown. It lists only
-rig joints in stable catalog order with German/English labels; selecting a joint
-on the model updates the dropdown and vice versa.
+rig joints in stable catalog order with German/English labels.
 
-Two fingers still pan/pinch the camera. **Camera navigation** temporarily
-restores one-finger orbit without changing the pose; switch it off to edit
-handles again. **Exit pose mode** restores normal framing controls. Camera
+Camera placement is edited only in fullscreen Preview. **Exit pose mode**
+restores the Lab's framing controls. Camera
 framing and skeleton rotations use separate state. While a manual pose is
 displayed, idle/VRMA and node constraints are suspended so they cannot overwrite
 joint edits; blink/mouth controls remain independent. The pose remains displayed
 after leaving manipulation until Stop/Start or an explicit rest/load action.
 
 **Undo / Redo** (**Rückgängig / Wiederholen**) step through this Lab session's
-pose edits; one handle drag is one step, each fine adjustment is one step.
+pose edits; each fine adjustment is one step.
 Rest/load/revert and selected-joint resets are also undoable. A new edit after
 Undo discards the redo branch; no-op edits, camera navigation and saving do not.
 History retains the latest 100 steps and is cleared when the renderer/model

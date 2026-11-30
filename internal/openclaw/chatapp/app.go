@@ -110,6 +110,7 @@ type State struct {
 	Models                                                                      []Model
 	Draft, Notice, Older                                                        string
 	Connected, Loading, Busy, Talk, Stopping, ModelsReady, Active, HistoryReady bool
+	FollowingTalk                                                               bool
 	Generation                                                                  uint64
 	TalkGeneration                                                              uint64
 }
@@ -143,6 +144,7 @@ type App struct {
 	stopTalk      func(uint64) bool
 	talkBusy      func() bool
 	talkID        uint64
+	followTalk    func() (Session, uint64)
 	rpc           RPC
 	ctx           context.Context
 	cancel        context.CancelFunc
@@ -155,6 +157,7 @@ func New(bind func() (RPC, error), redraw func(), start func(Session) (uint64, e
 	return &App{bind: bind, redraw: redraw, startTalk: start, stopTalk: stop, talkBusy: busy, drafts: map[string]string{}, refresh: make(chan struct{}, 1)}
 }
 func (a *App) Snapshot() State {
+	a.SyncTalk()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := a.state
@@ -195,7 +198,7 @@ func (a *App) Close() {
 	id := a.talkID
 	a.state.Stopping = a.state.Talk
 	a.mu.Unlock()
-	if id != 0 {
+	if id != 0 && a.followTalk == nil {
 		a.stopTalk(id)
 	}
 	if rpc != nil && key != "" {
@@ -293,8 +296,9 @@ func (a *App) loop(ctx context.Context, epoch uint64) {
 		case <-a.refresh:
 			dirty = true
 		case <-tick.C:
+			a.SyncTalk()
 			a.mu.Lock()
-			changed := a.state.Talk && !a.talkBusy()
+			changed := a.followTalk == nil && a.state.Talk && !a.talkBusy()
 			if changed {
 				a.state.Talk = false
 				a.state.Stopping = false
@@ -313,6 +317,7 @@ func (a *App) loop(ctx context.Context, epoch uint64) {
 	}
 }
 func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
+	a.SyncTalk()
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var list struct {
@@ -350,6 +355,25 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 	if err == nil {
 		err = rpc.Call(ctx, "sessions.groups.list", map[string]any{}, &groups)
 	}
+	// A bound Talk may target a session excluded from the sidebar (for example
+	// archived or beyond the sidebar page). Resolve only that exact incarnation.
+	a.SyncTalk()
+	a.mu.Lock()
+	bound, following := a.state.Selected, a.state.FollowingTalk
+	a.mu.Unlock()
+	listed := false
+	for _, row := range rows {
+		if row.Key == bound.Key && row.SessionID == bound.SessionID {
+			listed = true
+			break
+		}
+	}
+	if err == nil && following && bound.Key != "" && !listed {
+		var described struct{ Session Session }
+		if e := rpc.Call(ctx, "sessions.describe", map[string]any{"key": bound.Key, "includeDerivedTitles": true}, &described); e == nil && described.Session.Key == bound.Key && described.Session.SessionID == bound.SessionID {
+			rows = append(rows, described.Session)
+		}
+	}
 	a.mu.Lock()
 	if a.epoch != epoch {
 		a.mu.Unlock()
@@ -384,7 +408,7 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 			break
 		}
 	}
-	if selected.Key != "" && !found {
+	if selected.Key != "" && !found && !a.state.FollowingTalk {
 		a.state.Notice = "session_changed"
 		a.state.Connected = false
 		a.mu.Unlock()
@@ -438,6 +462,7 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 		InFlightRun json.RawMessage
 	}
 	err := rpc.Call(ctx, "chat.history", params, &h)
+	a.SyncTalk()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.epoch != epoch || a.state.Generation != gen {
@@ -475,7 +500,7 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 func (a *App) Select(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.state.Busy || a.state.Talk || a.talkBusy() {
+	if a.state.FollowingTalk || a.state.Busy || a.state.Talk || a.talkBusy() {
 		a.state.Notice = "stop_first"
 		go a.redraw()
 		return
@@ -513,7 +538,7 @@ func (a *App) operation(expected []uint64, fn func(context.Context, RPC, Session
 		a.mu.Unlock()
 		return
 	}
-	if a.ctx == nil || a.ctx.Err() != nil || !a.state.Connected || a.rpc == nil || a.state.Selected.Key == "" || a.state.Busy || a.state.Talk || a.talkBusy() {
+	if a.ctx == nil || a.ctx.Err() != nil || a.state.FollowingTalk || !a.state.Connected || a.rpc == nil || a.state.Selected.Key == "" || a.state.Busy || a.state.Talk || a.talkBusy() {
 		a.state.Notice = "unavailable"
 		a.mu.Unlock()
 		a.redraw()
@@ -641,6 +666,10 @@ func (a *App) Talk(generation ...uint64) {
 		a.mu.Unlock()
 		return
 	}
+	if a.state.FollowingTalk {
+		a.mu.Unlock()
+		return
+	}
 	if a.state.Talk {
 		id := a.talkID
 		a.state.Stopping = true
@@ -649,7 +678,7 @@ func (a *App) Talk(generation ...uint64) {
 		a.redraw()
 		return
 	}
-	if !a.state.Connected || a.state.Busy || a.state.Selected.Key == "" || a.talkBusy() {
+	if a.state.FollowingTalk || !a.state.Connected || a.state.Busy || a.state.Selected.Key == "" || a.talkBusy() {
 		a.state.Notice = "unavailable"
 		a.mu.Unlock()
 		a.redraw()

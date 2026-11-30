@@ -11,8 +11,9 @@ import (
 type AgentActivity struct{ Available, Working bool }
 type activitySample struct {
 	AgentActivity
-	at    time.Time
-	title string
+	at        time.Time
+	title     string
+	sessionID string
 }
 type activityReader interface {
 	ReadSessionActivity(context.Context, string) (connection.SessionActivity, error)
@@ -69,7 +70,7 @@ func (s *Session) pollActivity(ctx context.Context, reader activityReader, inter
 			if incarnation != row.SessionID {
 				return
 			}
-			s.agentActivity.Store(&activitySample{AgentActivity: AgentActivity{Available: true, Working: row.Working}, at: time.Now(), title: row.Title})
+			s.agentActivity.Store(&activitySample{AgentActivity: AgentActivity{Available: true, Working: row.Working}, at: time.Now(), title: row.Title, sessionID: row.SessionID})
 		} else {
 			s.agentActivity.Store(nil)
 		}
@@ -94,4 +95,17 @@ func (s *Session) SessionTitle() string {
 		return ""
 	}
 	return sample.title
+}
+
+// BoundIdentity is observed on the exact Talk socket, never inferred from a slot.
+// Missing, stale or replaced metadata must not expose an unrelated transcript.
+func (s *Session) BoundIdentity() (key, id string) {
+	if s.activityStopped.Load() {
+		return "", ""
+	}
+	sample := s.agentActivity.Load()
+	if sample == nil || time.Since(sample.at) > activityFreshness {
+		return "", ""
+	}
+	return s.Target, sample.sessionID
 }

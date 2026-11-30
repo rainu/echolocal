@@ -17,16 +17,16 @@ func TestBackgroundSettingPreservesPresentationAndPersists(t *testing.T) {
 	png.Encode(f, image.NewGray(image.Rect(0, 0, 4, 8)))
 	f.Close()
 	table := NewTable()
-	row := table.MustRow("background")
+	row := table.MustRow("fullscreen_background")
 	a := config.Avatar{Zoom: 999, Yaw: 30, Pitch: 20, X: 250, Y: 400, IdleDisabled: true, Path: "/avatar.vrm"}
 	before := a
 	if e := row.Write(&a, p); e != nil {
 		t.Fatal(e)
 	}
-	if a.Background != p {
+	if a.FullscreenBackground != p {
 		t.Fatal(a)
 	}
-	a.Background = ""
+	a.FullscreenBackground = ""
 	if a != before {
 		t.Fatal("selection changed framing")
 	}
@@ -46,7 +46,7 @@ func TestBackgroundSettingPreservesPresentationAndPersists(t *testing.T) {
 	if e := row.Write(&a, ""); e != nil {
 		t.Fatal(e)
 	}
-	a.Background = p
+	a.FullscreenBackground = p
 	if a != before {
 		t.Fatal("clear changed framing")
 	}

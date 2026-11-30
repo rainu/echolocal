@@ -420,6 +420,9 @@ func (m *Manager) SetMuted(on bool) {
 	defer m.mu.Unlock()
 	m.setMutedLocked(on)
 }
+
+// SetInputMutedOwned cannot mute an unrelated call after a queued UI event.
+func (m *Manager) SetInputMutedOwned(generation uint64, on bool) { m.setMutedOwned(generation, on) }
 func (m *Manager) setMutedOwned(generation uint64, on bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

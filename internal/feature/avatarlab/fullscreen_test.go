@@ -12,7 +12,7 @@ func TestFullscreenIndependentPersistedComposition(t *testing.T) {
 	config.Use(path)
 	table := NewTable()
 	a := config.Avatar{Zoom: 230, Yaw: 20, Pitch: 10, X: 30, Y: 40, Background: "split.png"}
-	if a.Mode() != "split_screen" || a.Composition(true).Zoom != 100 {
+	if a.Mode() != "fullscreen" || a.Composition(true).Zoom != 100 {
 		t.Fatal("migration default")
 	}
 	for _, row := range table.In("fullscreen") {
@@ -54,10 +54,6 @@ func TestFullscreenIndependentPersistedComposition(t *testing.T) {
 	if got.Mode() != "fullscreen" || got.FullscreenZoom != 175 || got.FullscreenYaw != -30 || got.FullscreenY != -50 {
 		t.Fatal("persistence", got)
 	}
-	before := got
-	if table.MustRow("talk_mode").Write(&got, "invalid") == nil || got != before {
-		t.Fatal("invalid mode")
-	}
 	o = Options(got)
 	o.Zoom = 2.5
 	if e := SaveComposition(o, false); e != nil {
@@ -66,5 +62,14 @@ func TestFullscreenIndependentPersistedComposition(t *testing.T) {
 	got = config.AvatarSection.Read()
 	if got.FullscreenZoom != 175 {
 		t.Fatal("split overwrote fullscreen")
+	}
+}
+
+func TestOnlyFullscreenAndSharedSettingsAreOffered(t *testing.T) {
+	for _, row := range NewTable().Rows() {
+		switch row.Name {
+		case "talk_mode", "background", "foreground", "zoom", "yaw", "pitch", "x", "y":
+			t.Fatal("obsolete split setting", row.Name)
+		}
 	}
 }

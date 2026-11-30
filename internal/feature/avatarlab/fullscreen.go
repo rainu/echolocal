@@ -12,13 +12,6 @@ import (
 
 func fullscreenSettings() []setting.Setting[config.Avatar] {
 	rows := []setting.Setting[config.Avatar]{
-		{Name: "talk_mode", Kind: setting.Choice, Options: []setting.Option{{Value: "split_screen", Key: "split_screen"}, {Value: "fullscreen", Key: "fullscreen"}}, Group: "fullscreen", Read: func(a *config.Avatar) string { return a.Mode() }, Write: func(a *config.Avatar, v string) error {
-			if v != "split_screen" && v != "fullscreen" {
-				return errors.New(avatar.Text(say.Chosen(), "talk_mode_help"))
-			}
-			a.TalkMode = v
-			return nil
-		}},
 		{Name: "fullscreen_background", Kind: setting.Text, Group: "fullscreen", Read: func(a *config.Avatar) string { return a.FullscreenBackground }, Write: func(a *config.Avatar, v string) error {
 			if e := avatar.ValidateBackground(v); e != nil {
 				return errors.New(avatar.Text(say.Chosen(), e.Error()))

@@ -24,7 +24,13 @@ func avatarGestureFixture(t *testing.T) (*gogui.Window, *avatarView, *avatarGest
 	v := &avatarView{app: c}
 	featureshell.Get().Push(v)
 	w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
-	w.SetView(v.build)
+	w.SetView(func(w *gogui.Window) gogui.View {
+		v.attachAvatarTouch(w)
+		return gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Content: []gogui.View{
+			gogui.Column(gogui.ContainerCfg{Width: 640, Sizing: gogui.FixedFill}),
+			gogui.Column(gogui.ContainerCfg{ID: "gesture-test-canvas", Width: 640, Height: 800, Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, OnMouseDown: func(e gogui.EventCtx) { v.beginAvatarDrag(e, avatar.Viewport{X: 640, Y: 80, Size: 640}) }}),
+		}})
+	})
 	w.FrameFn()
 	t.Cleanup(func() {
 		w.MouseCancel()

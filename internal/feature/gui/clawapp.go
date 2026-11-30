@@ -8,6 +8,7 @@ import (
 	"time"
 
 	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/feature/apps"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 	"github.com/ygelfand/echolocal/internal/feature/drawer"
@@ -37,19 +38,31 @@ type clawAppView struct {
 	historySize       int
 	historyHeight     float32
 	followTail        bool
+	returnAvatar      func()
+	talkPage          *clawtalk.AvatarPage
 }
 
 func (*clawAppView) Covers() bool           { return true }
 func (*clawAppView) Timeout() time.Duration { return 30 * time.Minute }
+func (v *clawAppView) Open()                { v.app.Open() }
 func (v *clawAppView) Close()               { v.app.Close() }
 
-func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) {
+func newClawAppView(look *widgets.UI, bindings ...func() (chatapp.RPC, error)) *clawAppView {
 	v := &clawAppView{look: look, folded: map[string]bool{}, sidebar: true}
 	m := clawtalk.Get()
-	v.app = chatapp.New(func() (chatapp.RPC, error) { return claw.Get().BindApp() }, featureshell.Get().Redraw,
+	bind := func() (chatapp.RPC, error) { return claw.Get().BindApp() }
+	if len(bindings) > 0 {
+		bind = bindings[0]
+	}
+	v.app = chatapp.New(bind, featureshell.Get().Redraw,
 		func(s chatapp.Session) (uint64, error) {
 			return m.StartSession(s.Key, voice.Get().Turn().Busy() || voice.Get().Turn().Pending())
 		}, m.StopOwned, m.Busy)
+	return v
+}
+func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) {
+	v := newClawAppView(look)
+
 	apps.Get().Add(sharedapps.App{ID: "openclaw", Name: func() string { return "OpenClaw" }, Icon: "mdi:chat", Open: func() { v.app.Open(); featureshell.Get().Push(v) }})
 	drawer.Get().Add(shareddrawer.Entry{Order: 32, Icon: "mdi:chat", Name: func() string { return "OpenClaw" }, Open: func() { v.app.Open(); featureshell.Get().Push(v) }})
 	o.Views = append(o.Views, func(view sharedshell.View) *screens.Screen {
@@ -63,7 +76,8 @@ func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) 
 func appText(key string) string {
 	words := map[string][2]string{
 		"read_failed": {"Read status could not be saved.", "Lesestatus konnte nicht gespeichert werden."},
-		"activity":    {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Finish sending / stop Talk before switching sessions.", "Vor dem Wechsel Senden abschließen bzw. Talk beenden."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk in the selected session — stop before switching.", "Talk in der gewählten Sitzung — vor dem Wechsel beenden."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
+		"mute":        {"Mute mic", "Mikrofon stumm"}, "unmute": {"Unmute mic", "Mikrofon freigeben"},
+		"activity": {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Finish sending / stop Talk before switching sessions.", "Vor dem Wechsel Senden abschließen bzw. Talk beenden."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk in the selected session — stop before switching.", "Talk in der gewählten Sitzung — vor dem Wechsel beenden."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
 	}
 	if w, ok := words[key]; ok {
 		if say.Chosen() == "de" {
@@ -102,9 +116,9 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	}
 	resized := v.historyHeight != height
 	v.historyHeight = height
-	locked := s.Busy || s.Talk
+	locked := s.Busy || s.Talk || s.FollowingTalk
 	controls := []gogui.View{
-		v.button("claw-home", appText("home"), false, func() { v.app.Close(); featureshell.Get().Close() }),
+		v.navigationButton(),
 		v.button("claw-sessions", appText("sessions"), false, func() { v.sidebar = !v.sidebar }),
 		v.button("claw-refresh", appText("refresh"), s.Busy, v.app.Refresh),
 	}
@@ -115,7 +129,21 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	if s.Stopping {
 		talkLabel = appText("stopping")
 	}
-	talkButton := v.button("claw-talk", talkLabel, s.Stopping || s.Busy || !s.Connected || s.Selected.Key == "", func() { v.app.Talk(s.Generation) })
+	talkButton := v.button("claw-talk", talkLabel, s.Stopping || s.Busy || (!s.Talk && (!s.Connected || s.Selected.Key == "")), func() {
+		if v.returnAvatar != nil {
+			clawtalk.Get().StopOwned(s.TalkGeneration)
+		} else {
+			v.app.Talk(s.Generation)
+		}
+	})
+	if v.talkPage != nil {
+		muted := v.talkPage.InputMuted != nil && v.talkPage.InputMuted()
+		label := appText("mute")
+		if muted {
+			label = appText("unmute")
+		}
+		controls = append(controls, v.button("claw-microphone", label, !s.Talk, func() { clawtalk.Get().SetInputMutedOwned(s.TalkGeneration, !muted) }))
+	}
 	controls = append(controls, v.button("claw-model", appText("model"), locked || !s.Connected || s.Selected.Key == "", func() {
 		v.models = !v.models
 		if v.models {
@@ -215,7 +243,15 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	placeholderStyle := composerStyle
 	placeholderStyle.Color = gogui.Hex(0xAAB4B6)
 	input := v.look.Input(gogui.InputCfg{TextStyle: composerStyle, PlaceholderStyle: placeholderStyle, ID: fmt.Sprintf("claw-compose-%d", s.Generation), Text: s.Draft, Placeholder: appText("compose"), Sizing: gogui.FillFit, Height: 72, MinHeight: 72, MaxHeight: 72, Padding: gogui.NewPadding(16, 20, 16, 20), Disabled: locked || !s.Connected || s.Selected.Key == "", OnTextChanged: func(text string, e gogui.EventCtx) { v.app.Draft(text, s.Generation); e.Window.InvalidateLayout() }}, func() {})
-	main = append(main, gogui.Row(gogui.ContainerCfg{ID: "claw-composer", Sizing: gogui.FillFit, VAlign: gogui.VAlignMiddle, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: []gogui.View{input, v.button("claw-send", appText("send"), locked || !s.Connected || s.Selected.Key == "" || s.Draft == "", func() { v.app.Send(s.Generation) }), talkButton}}))
+	sendButton := v.button("claw-send", appText("send"), locked || !s.Connected || s.Selected.Key == "" || s.Draft == "", func() { v.app.Send(s.Generation) })
+	composerContent := []gogui.View{input, sendButton, talkButton}
+	vw, _ := w.WindowSize()
+	if v.sidebar && vw < 900 {
+		main = append(main, input)
+		composerContent = []gogui.View{sendButton, talkButton}
+	}
+	main = append(main, gogui.Row(gogui.ContainerCfg{ID: "claw-composer", Sizing: gogui.FillFit, VAlign: gogui.VAlignMiddle, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: composerContent}))
+
 	body := []gogui.View{}
 	if v.sidebar {
 		groups := append([]string(nil), s.Groups...)
@@ -276,7 +312,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 		if v.look.Editor.Typing(e.Window) && v.look.Editor.Top > 0 && height > v.look.Editor.Top {
 			e.Window.QueueCommand(func(w *gogui.Window) { w.InvalidateLayout() })
 		}
-	}, Padding: gogui.PaddingSmall, Sizing: gogui.FillFixed, Spacing: gogui.SpacingSmall, Content: []gogui.View{gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: controls}), gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: body})}})
+	}, Padding: gogui.PaddingSmall, Sizing: gogui.FillFixed, Spacing: gogui.SpacingSmall, Content: []gogui.View{gogui.Wrap(gogui.ContainerCfg{ID: "claw-toolbar", Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: controls}), gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: body})}})
 }
 
 // The embedded device theme predates go-gui's document-role ladder. Do not
@@ -538,4 +574,11 @@ func appMessageColor(role string, live bool) gogui.Color {
 		return gogui.Hex(0x2B3033)
 	}
 	return gogui.Hex(0x232526)
+}
+
+func (v *clawAppView) navigationButton() gogui.View {
+	if v.returnAvatar != nil {
+		return v.button("claw-avatar", avatar.Text(say.Chosen(), "switch_fullscreen"), false, v.returnAvatar)
+	}
+	return v.button("claw-home", appText("home"), false, func() { v.app.Close(); featureshell.Get().Close() })
 }

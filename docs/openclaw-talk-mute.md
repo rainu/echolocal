@@ -14,11 +14,13 @@ local inactivity interval when listening. No session is created or reconnected
 by unmuting. Provider/network failures and provider-imposed session limits still
 end Talk normally; mute does not promise unlimited transport lifetime.
 
-Split-screen and caption views display a localized microphone-muted state
+Conversation and caption views display a localized microphone-muted state
 without claiming that the conversation ended. Fullscreen keeps its existing
 two controls and native cutout geometry: a red, crossed-microphone badge beside
-the split-view icon indicates muted input. That button still switches layout,
+the conversation-view icon indicates muted input. That button still switches layout,
 not the hardware microphone; the separate hang-up button still ends Talk.
+The conversation app also provides an input-only mute control; switching views
+never starts, stops or unmutes the call.
 
 Starting a new Talk while already hardware-muted remains rejected. Muting
 outside Talk and the board privacy driver, microphone persistence, other audio

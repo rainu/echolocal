@@ -59,13 +59,8 @@ func (a Avatar) MouthPercent() int {
 	return max(0, min(AvatarMouthIntensityMax, *a.MouthIntensity))
 }
 
-// Mode preserves split-screen for old and invalid hand-edited configurations.
-func (a Avatar) Mode() string {
-	if a.TalkMode == "fullscreen" {
-		return "fullscreen"
-	}
-	return "split_screen"
-}
+// Mode ignores legacy split-screen values without rewriting saved placement.
+func (a Avatar) Mode() string { return "fullscreen" }
 
 // Composition selects independent framing; expression and the model stay shared.
 func (a Avatar) Composition(full bool) Avatar {

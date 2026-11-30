@@ -22,9 +22,9 @@ func previewEditFixture(t *testing.T, wid, hei int) (*gogui.Window, *avatarPrevi
 	t.Helper()
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
 	lab := &avatarGestureController{state: avatar.State{Running: true, Ready: true}}
-	v := &avatarView{app: lab, fullscreen: true}
+	v := &avatarView{app: lab}
 	c := avatar.New(t.TempDir(), nil, func() bool { return false }, func() {})
-	p := &avatarPreview{lab: v, renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, fullscreen: true, controls: true, options: avatar.Options{Zoom: 1, PanX: .1, Mouth: avatar.MouthMicrophone}}
+	p := &avatarPreview{lab: v, renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, controls: true, options: avatar.Options{Zoom: 1, PanX: .1, Mouth: avatar.MouthMicrophone}}
 	p.initEditor()
 	featureshell.Get().Push(v)
 	featureshell.Get().Push(p)
@@ -56,7 +56,7 @@ func TestFullscreenEditorControlsLanguagesAndAperture(t *testing.T) {
 				if bar.Y != float32(size[1]-previewEditorHeight) || bar.Width != float32(size[0]) {
 					t.Fatal("aperture geometry", bar)
 				}
-				for _, id := range []string{"save", "reset", "split", "exit", "zoom-in", "zoom-out", "left", "right", "hide"} {
+				for _, id := range []string{"save", "reset", "exit", "zoom-in", "zoom-out", "left", "right", "hide"} {
 					s := avatarCaptionShape(t, root, "avatar-preview-"+id)
 					if s.Height < 48 || s.Y < bar.Y || s.Y+s.Height > float32(size[1]) || s.X < 0 || s.X+s.Width > float32(size[0]) {
 						t.Fatal("unreachable control", id, s)
@@ -103,13 +103,11 @@ func TestFullscreenEditorSharedDraftSaveResetAndExit(t *testing.T) {
 	o.PanY = -.15
 	o.Yaw = 30
 	p.Configure(o)
-	p.switchMode()
-	p.switchMode()
 	if p.options != o {
 		t.Fatal("mode switch lost draft", p.options)
 	}
 	p.Close()
-	if p.lab.app.Snapshot().Options != o || !p.lab.fullscreen {
+	if p.lab.app.Snapshot().Options != o {
 		t.Fatal("Lab did not receive unsaved edit")
 	}
 	if config.AvatarSection.Read() != initial {
@@ -138,8 +136,6 @@ func TestFullscreenEditorSharedDraftSaveResetAndExit(t *testing.T) {
 	if p.lab.app.Snapshot().Options != p.options {
 		t.Fatal("reset draft lost on exit")
 	}
-	p.lab.selectComposition(false)
-	p.lab.selectComposition(true)
 	if p.lab.app.Snapshot().Options != p.options {
 		t.Fatal("Lab mode switch lost draft")
 	}

@@ -3,6 +3,7 @@
 package clawtalk
 
 import (
+	"errors"
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
@@ -10,6 +11,8 @@ import (
 	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/layout"
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
+	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"sync"
@@ -27,22 +30,24 @@ type avatarRenderer interface {
 
 type AvatarPage struct {
 	*CaptionPage
-	Renderer         avatarRenderer
-	started          bool
-	epoch            uint64
-	mu               sync.Mutex
-	closed           bool
-	Fullscreen       bool
-	TurnIndicator    func() TurnIndicator
-	InputMuted       func() bool
-	AgentActivity    func() talk.AgentActivity
-	SessionTitle     func() string
-	MicrophoneStatus func() string
-	composition      config.Avatar
-	activityPaused   bool
-	activityStarted  time.Time
-	activityDots     int
-	activityRepaint  func()
+	Renderer            avatarRenderer
+	started             bool
+	epoch               uint64
+	mu                  sync.Mutex
+	closed              bool
+	Fullscreen          bool
+	Conversation        ConversationView
+	BoundConversation   func() (chatapp.Session, uint64)
+	ConversationBinding func() (chatapp.RPC, error)
+	TurnIndicator       func() TurnIndicator
+	InputMuted          func() bool
+	AgentActivity       func() talk.AgentActivity
+	SessionTitle        func() string
+	MicrophoneStatus    func() string
+	activityPaused      bool
+	activityStarted     time.Time
+	activityDots        int
+	activityRepaint     func()
 }
 
 func (p *AvatarPage) Keeps() bool { return true }
@@ -65,6 +70,9 @@ func (p *AvatarPage) Finish() {
 	p.activityRepaint = nil
 	p.epoch++
 	p.Renderer.Stop()
+	if p.Conversation != nil {
+		p.Conversation.Close()
+	}
 }
 func (p *AvatarPage) Start(v avatar.Viewport) {
 	p.mu.Lock()
@@ -109,7 +117,7 @@ func (m *Manager) standalonePage() sharedshell.View {
 	c.SetBackground(func() string { return saved.Background })
 	c.EnableTalkLayout(func() string { return saved.FullscreenBackground })
 	c.SetForeground(func() string { return saved.Foreground }, func() string { return saved.FullscreenForeground })
-	full := saved.Mode() == "fullscreen"
+	full := true
 	c.SetTalkMode(full)
 	c.Configure(avatarlab.Options(saved.Composition(full)))
 	c.SetOutput(speaker.Get().VoiceLevel, 24*time.Hour)
@@ -117,18 +125,59 @@ func (m *Manager) standalonePage() sharedshell.View {
 	m.mu.Lock()
 	m.avatarRenderer = c
 	m.mu.Unlock()
-	return &AvatarPage{CaptionPage: captions, Renderer: c, Fullscreen: full, composition: saved, AgentActivity: m.agentActivity, TurnIndicator: m.turnIndicator, SessionTitle: m.sessionTitle, MicrophoneStatus: m.microphoneStatus, InputMuted: func() bool { return m.state() == talk.Muted }}
+	return &AvatarPage{CaptionPage: captions, Renderer: c, Fullscreen: full, BoundConversation: m.BoundConversation, ConversationBinding: m.BindConversation, AgentActivity: m.agentActivity, TurnIndicator: m.turnIndicator, SessionTitle: m.sessionTitle, MicrophoneStatus: m.microphoneStatus, InputMuted: func() bool { return m.state() == talk.Muted }}
 }
 
-// SwitchMode is presentation-only: it never calls the Talk manager or restarts
-// its renderer. Saved framing is frozen for this conversation in both modes.
+// SwitchMode changes only presentation; closing the surface never closes Talk.
 func (p *AvatarPage) SwitchMode() {
 	p.Fullscreen = !p.Fullscreen
-	if c, ok := p.Renderer.(interface {
-		SetTalkMode(bool)
-		Configure(avatar.Options)
-	}); ok {
-		c.Configure(avatarlab.Options(p.composition.Composition(p.Fullscreen)))
-		c.SetTalkMode(p.Fullscreen)
+	if !p.Fullscreen {
+		p.Close()
 	}
+}
+
+// BoundConversation follows the current transport and generation after transfer
+// or recovery. It never falls back to configured or previously viewed sessions.
+func (m *Manager) BoundConversation() (chatapp.Session, uint64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.active {
+		return chatapp.Session{}, 0
+	}
+	if m.lastBackend == nil {
+		return chatapp.Session{}, m.generation
+	}
+	key, id := m.lastBackend.BoundIdentity()
+	return chatapp.Session{Key: key, SessionID: id}, m.generation
+}
+
+func (m *Manager) BindConversation() (chatapp.RPC, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.active && m.lastBackend != nil {
+		if b, ok := m.lastBackend.Client.(*connection.TalkBinding); ok {
+			return b.BindApp()
+		}
+	}
+	return nil, errors.New("talk_not_ready")
+}
+
+// ConversationView has visibility lifetime only, never Talk ownership.
+type ConversationView interface {
+	Open()
+	Close()
+}
+
+// OpenConversation fences late GUI frames against final activation teardown.
+func (p *AvatarPage) OpenConversation(create func() ConversationView) ConversationView {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil
+	}
+	if p.Conversation == nil {
+		p.Conversation = create()
+	}
+	p.Conversation.Open()
+	return p.Conversation
 }

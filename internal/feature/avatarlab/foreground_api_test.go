@@ -33,7 +33,7 @@ func TestOwnerForegroundWebContract(t *testing.T) {
 	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
 	request := func(method, value string, auth bool) *httptest.ResponseRecorder {
 		data, _ := json.Marshal(map[string]string{"value": value})
-		req := httptest.NewRequest(method, "/api/v1/settings/avatar/foreground", strings.NewReader(string(data)))
+		req := httptest.NewRequest(method, "/api/v1/settings/avatar/fullscreen_foreground", strings.NewReader(string(data)))
 		req.TLS = &tls.ConnectionState{}
 		if auth {
 			req.SetBasicAuth("admin", "synthetic-owner")
@@ -59,7 +59,7 @@ func TestOwnerForegroundWebContract(t *testing.T) {
 	if request(http.MethodPut, p, true).Code != 200 {
 		t.Fatal("write")
 	}
-	if request(http.MethodPut, "/missing.png", true).Code == 200 || config.AvatarSection.Read().Foreground != p {
+	if request(http.MethodPut, "/missing.png", true).Code == 200 || config.AvatarSection.Read().FullscreenForeground != p {
 		t.Fatal("invalid changed selection")
 	}
 }
