@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -58,7 +59,14 @@ func newClawAppView(look *widgets.UI, bindings ...func() (chatapp.RPC, error)) *
 		func(s chatapp.Session) (uint64, error) {
 			return m.StartSession(s.Key, voice.Get().Turn().Busy() || voice.Get().Turn().Pending())
 		}, m.StopOwned, m.Busy)
+	v.watchTalk(m.AppTalkState)
 	return v
+}
+func (v *clawAppView) watchTalk(observe func() chatapp.LiveTalk) {
+	m := clawtalk.Get()
+	v.app.SessionTalk(observe, func(ctx context.Context, s chatapp.Session, live chatapp.LiveTalk) (string, error) {
+		return m.ActivateAppTalk(ctx, s, live, voice.Get().Turn().Busy() || voice.Get().Turn().Pending())
+	})
 }
 func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) {
 	v := newClawAppView(look)
@@ -75,9 +83,19 @@ func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) 
 
 func appText(key string) string {
 	words := map[string][2]string{
-		"read_failed": {"Read status could not be saved.", "Lesestatus konnte nicht gespeichert werden."},
-		"mute":        {"Mute mic", "Mikrofon stumm"}, "unmute": {"Unmute mic", "Mikrofon freigeben"},
-		"activity": {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Finish sending / stop Talk before switching sessions.", "Vor dem Wechsel Senden abschließen bzw. Talk beenden."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk in the selected session — stop before switching.", "Talk in der gewählten Sitzung — vor dem Wechsel beenden."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
+		"talk_changed":           {"Talk changed while the action was pending. Check its current target and try again.", "Talk wurde während der Aktion geändert. Aktuelles Ziel prüfen und erneut versuchen."},
+		"talk_not_ready":         {"Talk is connecting or recovering. Wait before switching sessions.", "Talk verbindet sich oder wird wiederhergestellt. Vor dem Wechsel warten."},
+		"talk_transfer":          {"Talk here", "Hier sprechen"},
+		"talk_current":           {"Talk active", "Talk aktiv"},
+		"talk_pending":           {"Connecting…", "Verbinden…"},
+		"talk_transfer_accepted": {"Transfer accepted; waiting for confirmation and reconnect.", "Wechsel angenommen; Bestätigung und Verbindung werden abgewartet."},
+		"talk_transferred":       {"Talk moved to the selected session.", "Talk in die ausgewählte Sitzung gewechselt."},
+		"talk_recovered":         {"Transfer failed; Talk restored in the previous session.", "Wechsel fehlgeschlagen; Talk in der bisherigen Sitzung wiederhergestellt."},
+		"talk_transfer_failed":   {"Talk transfer did not complete. Check the current target before retrying.", "Talk-Wechsel nicht abgeschlossen. Vor erneutem Versuch aktuelles Ziel prüfen."},
+		"avatar":                 {"Avatar", "Avatar"},
+		"read_failed":            {"Read status could not be saved.", "Lesestatus konnte nicht gespeichert werden."},
+		"mute":                   {"Mute mic", "Mikrofon stumm"}, "unmute": {"Unmute mic", "Mikrofon freigeben"},
+		"activity": {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Wait for the current action before switching sessions.", "Vor dem Sitzungswechsel die laufende Aktion abwarten."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk is running in this session.", "Talk läuft in dieser Sitzung."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
 	}
 	if w, ok := words[key]; ok {
 		if say.Chosen() == "de" {
@@ -116,7 +134,8 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	}
 	resized := v.historyHeight != height
 	v.historyHeight = height
-	locked := s.Busy || s.Talk || s.FollowingTalk
+	locked := s.Busy || s.Live.Active || s.Live.Pending
+	selectionLocked := s.Busy || s.Live.Pending
 	controls := []gogui.View{
 		v.button("claw-sessions", appText("sessions"), false, func() { v.sidebar = !v.sidebar }),
 		v.button("claw-refresh", appText("refresh"), s.Busy, v.app.Refresh),
@@ -124,28 +143,23 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	if v.returnAvatar == nil {
 		controls = append([]gogui.View{v.navigationButton()}, controls...)
 	}
-	talkLabel := appText("talk")
-	if s.Talk {
-		talkLabel = appText("stop")
-	}
-	if s.Stopping {
-		talkLabel = appText("stopping")
-	}
-	talkButton := v.button("claw-talk", talkLabel, s.Stopping || s.Busy || (!s.Talk && (!s.Connected || s.Selected.Key == "")), func() {
-		if v.returnAvatar != nil {
-			clawtalk.Get().StopOwned(s.TalkGeneration)
-		} else {
-			v.app.Talk(s.Generation)
-		}
-	})
-	if v.talkPage != nil {
-		muted := v.talkPage.InputMuted != nil && v.talkPage.InputMuted()
+	talkLabel := appText(s.TalkAction)
+	talkButton := v.button("claw-talk", talkLabel, s.Live.Pending || s.Busy || !s.Connected || s.Selected.Key == "", func() { v.app.Talk(s.Generation) })
+	if s.Live.Active || s.Live.Pending {
+		muted := clawtalk.Get().Status().State == talk.Muted
 		label := appText("mute")
 		if muted {
 			label = appText("unmute")
 		}
-		controls = append(controls, v.button("claw-microphone", label, !s.Talk, func() { clawtalk.Get().SetInputMutedOwned(s.TalkGeneration, !muted) }))
+		controls = append(controls,
+			v.button("claw-microphone", label, false, func() { clawtalk.Get().SetInputMutedOwned(s.TalkGeneration, !muted) }),
+			v.button("claw-stop", appText("stop"), false, func() { clawtalk.Get().StopOwned(s.TalkGeneration) }),
+		)
+		if v.returnAvatar == nil {
+			controls = append(controls, v.button("claw-avatar", appText("avatar"), false, func() { clawtalk.Get().ShowAppAvatar(s.TalkGeneration) }))
+		}
 	}
+
 	controls = append(controls, v.button("claw-model", appText("model"), locked || !s.Connected || s.Selected.Key == "", func() {
 		v.models = !v.models
 		if v.models {
@@ -161,6 +175,9 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	}
 	main := []gogui.View{gogui.Text(gogui.TextCfg{ID: "claw-title", Sizing: gogui.FillFit, Clip: true, Text: title, TextStyle: appSmallStyle(v), Mode: gogui.TextModeSingleLine})}
 
+	if s.Live.Active && s.Live.Session.Key != "" {
+		main = append(main, v.text("Talk: "+s.Live.Session.Title()))
+	}
 	if s.Talk {
 		main = append(main, v.text(say.T("clawtalk.state."+string(clawtalk.Get().Status().State))))
 	}
@@ -301,7 +318,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 					if s.Selected.Key == key {
 						label = "● " + label
 					}
-					side = append(side, v.listButton(w, fmt.Sprintf("claw-session-%d-%d", gi, si), label, locked, func() { v.app.Select(key); v.models = false }, appSessionColor(session, s.Selected.Key == key && s.Active, widgets.Color(v.look.Palette().Text))))
+					side = append(side, v.listButton(w, fmt.Sprintf("claw-session-%d-%d", gi, si), label, selectionLocked, func() { v.app.Select(key); v.models = false }, appSessionColor(session, s.Selected.Key == key && s.Active, widgets.Color(v.look.Palette().Text))))
 				}
 			}
 		}
@@ -325,11 +342,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 			VAlign: gogui.VAlignMiddle, Content: []gogui.View{
 				gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding}),
 				v.navigationButton(),
-				gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, HAlign: gogui.HAlignEnd, Padding: gogui.NoPadding, Content: []gogui.View{talkModeButton("claw-talk", gogui.IconPhone, talkLabel, true, func() {
-					if !s.Stopping {
-						clawtalk.Get().StopOwned(s.TalkGeneration)
-					}
-				})}}),
+				gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, HAlign: gogui.HAlignEnd, Padding: gogui.NoPadding, Content: []gogui.View{talkButton}}),
 			},
 		}))
 	}
@@ -603,7 +616,7 @@ func appMessageColor(role string, live bool) gogui.Color {
 
 func (v *clawAppView) navigationButton() gogui.View {
 	if v.returnAvatar != nil {
-		return v.button("claw-avatar", avatar.Text(say.Chosen(), "switch_fullscreen"), false, v.returnAvatar)
+		return talkModeButton("claw-avatar", gogui.IconColumns, avatar.Text(say.Chosen(), "switch_fullscreen"), false, v.returnAvatar)
 	}
 	return v.button("claw-home", appText("home"), false, func() { v.app.Close(); featureshell.Get().Close() })
 }

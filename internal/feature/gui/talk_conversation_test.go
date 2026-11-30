@@ -5,6 +5,7 @@ package gui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	gogui "github.com/go-gui-org/go-gui/gui"
 	"github.com/ygelfand/echolocal/internal/avatar"
@@ -52,6 +53,10 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 			p.Fullscreen = true
 			p.BoundConversation = func() (chatapp.Session, uint64) {
 				return chatapp.Session{Key: "agent:test:bound", SessionID: "incarnation"}, 7
+			}
+			p.LiveConversation = func() chatapp.LiveTalk {
+				s, id := p.BoundConversation()
+				return chatapp.LiveTalk{Session: s, Generation: id, Active: id != 0}
 			}
 			p.ConversationBinding = func() (chatapp.RPC, error) { return conversationTestRPC{}, nil }
 			look := widgets.NewUI(config.ScreenSection)
@@ -121,6 +126,67 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 				}
 			}
 			p.Finish()
+		})
+	}
+}
+
+func TestUnifiedTalkButtonBrowsesWithoutMovingVoiceAndPassesSelectedTarget(t *testing.T) {
+	for _, size := range [][2]int{{1280, 800}, {640, 480}} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			live := chatapp.LiveTalk{Session: chatapp.Session{Key: "agent:test:bound", SessionID: "incarnation"}, Generation: 7, Active: true}
+			v := newClawAppView(widgets.NewUI(config.ScreenSection), func() (chatapp.RPC, error) { return conversationTestRPC{}, nil })
+			calls := make(chan chatapp.Session, 1)
+			v.app.SessionTalk(func() chatapp.LiveTalk { return live }, func(_ context.Context, s chatapp.Session, observed chatapp.LiveTalk) (string, error) {
+				if observed.Generation != 7 {
+					return "", errors.New("wrong_call")
+				}
+				calls <- s
+				return "", errors.New("rejected_without_teardown")
+			})
+			v.app.Open()
+			defer v.app.Close()
+			deadline := time.Now().Add(time.Second)
+			for !v.app.Snapshot().HistoryReady && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]})
+			w.TestRender(v.build)
+			// Find a semantic row, not a row-index assumption.
+			state := v.app.Snapshot()
+			id := ""
+			for i, s := range state.Sessions {
+				if s.Key == "agent:test:unrelated" {
+					id = fmt.Sprintf("claw-session-0-%d", i)
+				}
+			}
+			if id == "" {
+				t.Fatal("missing target row")
+			}
+			if err := w.TestClick(avatarCaptionID(t, w, id)); err != nil {
+				t.Fatal(err)
+			}
+			root := w.TestRender(nil)
+			state = v.app.Snapshot()
+			if state.Selected.Key != "agent:test:unrelated" || state.Live.Session.Key != "agent:test:bound" || state.Talk {
+				t.Fatal(state)
+			}
+			for _, id := range []string{"claw-talk", "claw-stop", "claw-avatar"} {
+				s := avatarCaptionShape(t, root, id)
+				if s.Y < 0 || s.Y+s.Height > float32(size[1])+.5 || s.X < 0 || s.X+s.Width > float32(size[0])+.5 {
+					t.Fatal("unreachable control", id, s)
+				}
+			}
+			if err := w.TestClick(avatarCaptionID(t, w, "claw-talk")); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case s := <-calls:
+				if s.Key != "agent:test:unrelated" || s.SessionID != "other" {
+					t.Fatal(s)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("button did not invoke selected target")
+			}
 		})
 	}
 }

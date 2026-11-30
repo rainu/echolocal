@@ -38,6 +38,7 @@ type AvatarPage struct {
 	Fullscreen          bool
 	Conversation        ConversationView
 	BoundConversation   func() (chatapp.Session, uint64)
+	LiveConversation    func() chatapp.LiveTalk
 	ConversationBinding func() (chatapp.RPC, error)
 	TurnIndicator       func() TurnIndicator
 	InputMuted          func() bool
@@ -124,7 +125,7 @@ func (m *Manager) standalonePage() sharedshell.View {
 	m.mu.Lock()
 	m.avatarRenderer = c
 	m.mu.Unlock()
-	return &AvatarPage{CaptionPage: captions, Renderer: c, Fullscreen: full, BoundConversation: m.BoundConversation, ConversationBinding: m.BindConversation, AgentActivity: m.agentActivity, TurnIndicator: m.turnIndicator, SessionTitle: m.sessionTitle, MicrophoneStatus: m.microphoneStatus, InputMuted: func() bool { return m.state() == talk.Muted }}
+	return &AvatarPage{CaptionPage: captions, Renderer: c, Fullscreen: full, BoundConversation: m.BoundConversation, LiveConversation: m.AppTalkState, ConversationBinding: m.BindConversation, AgentActivity: m.agentActivity, TurnIndicator: m.turnIndicator, SessionTitle: m.sessionTitle, MicrophoneStatus: m.microphoneStatus, InputMuted: func() bool { return m.state() == talk.Muted }}
 }
 
 // SwitchMode changes only presentation. A visibility-capable renderer keeps

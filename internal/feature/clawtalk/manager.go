@@ -45,6 +45,7 @@ type Manager struct {
 	recovery       *talk.Recovery
 	lastAudio      *deviceAudio
 	avatarRenderer *avatar.Controller
+	avatarPage     *AvatarPage
 }
 
 var Get = sync.OnceValue(func() *Manager {
@@ -143,6 +144,13 @@ func (m *Manager) StartOwned(slot int, haBusy bool) (uint64, error) {
 func (m *Manager) StopOwned(generation uint64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.transfer != nil && m.generation == generation {
+		m.transfer.cancel()
+		if m.cancel != nil {
+			m.cancel()
+		}
+		return true
+	}
 	if !m.active || m.generation != generation || m.cancel == nil {
 		return false
 	}
@@ -202,17 +210,24 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 	sh := shellfeature.Get()
 	idle.Get().Wake()
 	var activityPage *AvatarPage
-	if selected == nil || launch != nil {
-		page := m.standalonePage()
-		activityPage, _ = page.(*AvatarPage)
-		held := sh.Hold(page)
-		defer func() {
-			if p, ok := page.(*AvatarPage); ok {
-				p.Finish()
-			}
-			held.Release()
-		}()
+	page := m.standalonePage()
+	activityPage, _ = page.(*AvatarPage)
+	m.mu.Lock()
+	m.avatarPage = activityPage
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.avatarPage = nil
+		m.mu.Unlock()
+		if p, ok := page.(*AvatarPage); ok {
+			p.Finish()
+		}
+		sh.Remove(page)
+	}()
+	if selected == nil || (launch != nil && !launch.keepApp) {
+		sh.Hold(page)
 	}
+
 	var v Slot
 	if selected == nil {
 		v, e = m.Store.Target(slot)
