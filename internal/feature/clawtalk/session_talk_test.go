@@ -6,10 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/ygelfand/echolocal/internal/avatar"
+	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestAppTalkGenerationFenceRejectsRetiredCommands(t *testing.T) {
@@ -97,5 +101,46 @@ func TestAppStopCancelsReservedGapButNotNewerGeneration(t *testing.T) {
 	}
 	if !m.StopOwned(7) || ctx.Err() == nil {
 		t.Fatal("gap stop did not cancel transfer")
+	}
+}
+
+type appAvatarRenderer struct{}
+
+func (appAvatarRenderer) Snapshot() avatar.State      { return avatar.State{} }
+func (appAvatarRenderer) Start()                      {}
+func (appAvatarRenderer) Stop()                       {}
+func (appAvatarRenderer) SetViewport(avatar.Viewport) {}
+
+type appReentrantView struct{ close func() }
+
+func (appReentrantView) Covers() bool { return true }
+func (v *appReentrantView) Close()    { v.close() }
+func TestAppAvatarNavigationAllowsSynchronousObserverReentryAndPromotion(t *testing.T) {
+	p := &AvatarPage{CaptionPage: &CaptionPage{Page: &sharedshell.Page{}}, Renderer: appAvatarRenderer{}}
+	m := &Manager{active: true, generation: 7, avatarPage: p}
+	sh := shellfeature.Get()
+	cover := &appReentrantView{close: func() { m.AppTalkState() }}
+	sh.Push(cover)
+	defer func() { sh.Remove(cover); sh.Remove(p); p.Finish() }()
+	done := make(chan bool, 1)
+	go func() { done <- m.ShowAppAvatar(7) }()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("navigation rejected")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Talk lock held across observer teardown")
+	}
+	if sh.Top() != p {
+		t.Fatal("avatar not shown")
+	}
+	sh.Push(cover)
+	if !m.ShowAppAvatar(7) || sh.Top() != p {
+		t.Fatal("stacked avatar was not promoted")
+	}
+	p.Finish()
+	if m.ShowAppAvatar(7) {
+		t.Fatal("retired page reopened")
 	}
 }

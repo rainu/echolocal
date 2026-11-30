@@ -193,6 +193,10 @@ func TestUnifiedTalkButtonBrowsesWithoutMovingVoiceAndPassesSelectedTarget(t *te
 	}
 }
 
+type chatAppCover struct{}
+
+func (chatAppCover) Covers() bool { return true }
+
 func TestChatAppResumesObserverAfterTalkCoverButNotAfterRemoval(t *testing.T) {
 	var binds atomic.Int32
 	v := newClawAppView(widgets.NewUI(config.ScreenSection), func() (chatapp.RPC, error) {
@@ -211,7 +215,9 @@ func TestChatAppResumesObserverAfterTalkCoverButNotAfterRemoval(t *testing.T) {
 	if !v.app.Snapshot().Connected {
 		t.Fatal("initial observer did not bind")
 	}
-	v.Close() // visibility close while the app remains in the stack
+	cover := chatAppCover{}
+	sh.Push(cover)   // actual shell close of the covered app
+	sh.Remove(cover) // actual Opened notification on returning to it
 	w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
 	w.TestRender(v.build)
 	deadline = time.Now().Add(time.Second)

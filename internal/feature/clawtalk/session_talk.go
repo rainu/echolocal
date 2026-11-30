@@ -79,9 +79,10 @@ func (m *Manager) ActivateAppTalk(ctx context.Context, target chatapp.Session, o
 // ShowAppAvatar changes only presentation of the current logical activation.
 func (m *Manager) ShowAppAvatar(generation uint64) bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	p := m.avatarPage
-	if !m.active || m.generation != generation || p == nil {
+	current := m.active && m.generation == generation && p != nil
+	m.mu.Unlock()
+	if !current {
 		return false
 	}
 	p.mu.Lock()
@@ -94,6 +95,20 @@ func (m *Manager) ShowAppAvatar(generation uint64) bool {
 		renderer.SetVisible(true)
 	}
 	p.mu.Unlock()
-	shellfeature.Get().Push(p)
-	return true
+	// Shell notifications synchronously close the covered app. Never hold the
+	// Talk lock across them: observer teardown may re-enter the manager.
+	sh := shellfeature.Get()
+	if !sh.Visible(p) {
+		sh.Remove(p) // promote an already stacked page rather than pushing a duplicate
+		sh.Hold(p)
+	}
+	// Teardown can race the navigation after the initial generation check.
+	// Remove only this retired page, never a replacement call's page.
+	p.mu.Lock()
+	closed := p.closed
+	p.mu.Unlock()
+	if closed {
+		sh.Remove(p)
+	}
+	return !closed
 }

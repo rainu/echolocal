@@ -46,6 +46,7 @@ type clawAppView struct {
 func (*clawAppView) Covers() bool           { return true }
 func (*clawAppView) Timeout() time.Duration { return 30 * time.Minute }
 func (v *clawAppView) Open()                { v.app.Open() }
+func (v *clawAppView) Opened()              { v.app.Open() }
 func (v *clawAppView) Close()               { v.app.Close() }
 
 func newClawAppView(look *widgets.UI, bindings ...func() (chatapp.RPC, error)) *clawAppView {
@@ -126,11 +127,6 @@ func (v *clawAppView) text(text string) gogui.View {
 	return gogui.Text(gogui.TextCfg{Text: text, Mode: gogui.TextModeWrap})
 }
 func (v *clawAppView) build(w *gogui.Window) gogui.View {
-	// The screen host closes covered views. Rebind the observer when this app
-	// becomes visible again, but never resurrect it from a retired GUI frame.
-	if v.returnAvatar == nil && featureshell.Get().Visible(v) {
-		v.app.Open()
-	}
 	s := v.app.Snapshot()
 	_, vh := w.WindowSize()
 	height := float32(vh)
