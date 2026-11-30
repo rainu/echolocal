@@ -101,14 +101,13 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		var activity *ToolActivity
 		for i := range m.Activity {
 			a := &m.Activity[i]
-			if a.ToolCallID == id && id != "" {
+			if a.ToolCallID == id && id != "" && !a.HideFromChannelProgress && !a.SuppressChannelProgress {
 				activity = a
 				break
 			}
 		}
 		// An explicit projection (even an empty one) is authoritative for visibility.
 		if m.ActivityProvided && (activity == nil || activity.HideFromChannelProgress || activity.SuppressChannelProgress) {
-			hidden[scope+"\x00"+id] = true
 			return
 		}
 		if id == "" {
@@ -228,8 +227,28 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		}
 	}
 	if json.Unmarshal(inFlight, &live) == nil {
+		// Native runtimes may publish an internal/suppressed item and a public
+		// item for the same provider call. Suppression belongs to the item,
+		// not to its visible canonical sibling (or to unrelated analysis).
+		visibleItems := map[string]bool{}
 		for _, e := range live.Events {
 			d := e.Data
+			if e.Stream != "item" || d.Kind != "tool" || d.HideFromChannelProgress || d.SuppressChannelProgress || d.Display != nil && !*d.Display {
+				continue
+			}
+			id := d.ToolCallID
+			if id == "" {
+				id = d.ItemID
+			}
+			if id != "" {
+				visibleItems[id] = true
+			}
+		}
+		for _, e := range live.Events {
+			d := e.Data
+			if e.Stream != "tool" && !(e.Stream == "item" && d.Kind == "tool") {
+				continue
+			}
 			if e.Stream == "item" && d.Kind == "tool" && d.ToolCallID == "" {
 				d.ToolCallID = d.ItemID
 			}
@@ -237,7 +256,9 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 				continue
 			}
 			if d.Display != nil && !*d.Display || d.HideFromChannelProgress || d.SuppressChannelProgress {
-				hidden[scope+"\x00"+d.ToolCallID] = true
+				if !visibleItems[d.ToolCallID] {
+					hidden[scope+"\x00"+d.ToolCallID] = true
+				}
 				continue
 			}
 			key := scope + "\x00" + d.ToolCallID
@@ -289,6 +310,9 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		// preserves blocked/skipped and command failures (even isError=false).
 		for _, e := range live.Events {
 			d := e.Data
+			if d.HideFromChannelProgress || d.SuppressChannelProgress || d.Display != nil && !*d.Display {
+				continue
+			}
 			if e.Stream == "item" && d.Kind == "tool" && d.ToolCallID == "" {
 				d.ToolCallID = d.ItemID
 			}

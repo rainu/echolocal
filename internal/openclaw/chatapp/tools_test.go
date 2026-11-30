@@ -231,3 +231,20 @@ func TestItemOnlyLiveSnapshotSupportsNativeRuntimes(t *testing.T) {
 		t.Fatal("native history duplicated/downgraded", tools)
 	}
 }
+
+func TestSuppressedDuplicateDoesNotHideVisibleCanonicalTool(t *testing.T) {
+	messages := wireMessages(t, `[{"id":"u","role":"user","content":"Check"},{"id":"a","role":"assistant","content":[{"type":"toolCall","id":"c","name":"exec","arguments":{}}]}]`)
+	messages[1].ActivityProvided = true
+	messages[1].Activity = []ToolActivity{{ToolCallID: "c", SuppressChannelProgress: true}, {ToolCallID: "c", Title: "Run check", Status: "unknown", UnpairedCall: true}}
+	live := json.RawMessage(`{"events":[
+ {"stream":"item","data":{"kind":"tool","phase":"start","itemId":"internal-c","toolCallId":"c","status":"running","suppressChannelProgress":true}},
+ {"stream":"item","data":{"kind":"tool","phase":"start","itemId":"public-c","toolCallId":"c","title":"Run check","status":"running"}},
+ {"stream":"tool","data":{"phase":"start","name":"exec","toolCallId":"c"}},
+ {"stream":"item","data":{"kind":"analysis","phase":"end","toolCallId":"c","hideFromChannelProgress":true}},
+ {"stream":"item","data":{"kind":"tool","phase":"end","itemId":"internal-c","toolCallId":"c","status":"completed","suppressChannelProgress":true}}
+ ]}`)
+	tools := allTools(Conversation(messages, live))
+	if len(tools) != 1 || tools[0].Status != "running" || tools[0].Title != "Run check" {
+		t.Fatalf("suppressed duplicate hid visible call: %+v", tools)
+	}
+}
