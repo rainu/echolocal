@@ -133,7 +133,7 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 }
 
 func TestUnifiedTalkButtonBrowsesWithoutMovingVoiceAndPassesSelectedTarget(t *testing.T) {
-	for _, size := range [][2]int{{1280, 800}, {640, 480}} {
+	for _, size := range [][2]int{{1280, 800}, {800, 480}, {640, 480}} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			live := chatapp.LiveTalk{Session: chatapp.Session{Key: "agent:test:bound", SessionID: "incarnation"}, Generation: 7, Active: true}
 			v := newClawAppView(widgets.NewUI(config.ScreenSection), func() (chatapp.RPC, error) { return conversationTestRPC{}, nil })
@@ -176,6 +176,25 @@ func TestUnifiedTalkButtonBrowsesWithoutMovingVoiceAndPassesSelectedTarget(t *te
 				s := avatarCaptionShape(t, root, id)
 				if s.Y < 0 || s.Y+s.Height > float32(size[1])+.5 || s.X < 0 || s.X+s.Width > float32(size[0])+.5 {
 					t.Fatal("unreachable control", id, s)
+				}
+			}
+			// Active-call actions belong beside the composer, never in the toolbar.
+			// All four icon hit targets remain equal, disjoint and reachable with
+			// the sidebar both expanded and collapsed.
+			for _, sidebar := range []bool{true, false} {
+				v.sidebar = sidebar
+				root = w.TestRender(nil)
+				composer := avatarCaptionShape(t, root, "claw-composer")
+				toolbar := avatarCaptionShape(t, root, "claw-toolbar")
+				var previous float32 = -1
+				for _, id := range []string{"claw-send", "claw-talk", "claw-avatar", "claw-stop"} {
+					s := avatarCaptionShape(t, root, id)
+					if s.Width != 72 || s.Height != 72 || s.Y < composer.Y ||
+						s.Y < toolbar.Y+toolbar.Height || s.Y+s.Height > float32(size[1])+.5 ||
+						s.X < previous || s.X+s.Width > float32(size[0])+.5 {
+						t.Fatal("inconsistent or unreachable footer icon", id, s)
+					}
+					previous = s.X + s.Width
 				}
 			}
 			if err := w.TestClick(avatarCaptionID(t, w, "claw-talk")); err != nil {

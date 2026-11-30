@@ -111,17 +111,40 @@ func (v *clawAppView) button(id, label string, disabled bool, do func()) gogui.V
 	color := gogui.Hex(0x2D4546)
 	style := appSmallStyle(v)
 	style.Color = gogui.Hex(0xE0E3E6)
-	height := float32(44)
-	minWidth := float32(0)
-	padding := gogui.PaddingSmall
-	if id == "claw-send" || id == "claw-talk" || id == "claw-avatar" {
-		height = 72
-		minWidth = 112
-		padding = gogui.NewPadding(16, 20, 16, 20)
-		style.Size = 22
-		style = style.Bold()
+	icon := ""
+	switch id {
+	case "claw-send":
+		icon = gogui.IconPaperPlane
+	case "claw-talk":
+		icon = gogui.IconPhone
+		switch label {
+		case appText("talk_transfer"):
+			icon = gogui.IconArrowRight
+		case appText("talk_current"):
+			icon = gogui.IconCheck
+		case appText("talk_pending"):
+			icon = gogui.IconClock
+		}
+	case "claw-avatar":
+		icon = gogui.IconUser
+	case "claw-stop":
+		icon = gogui.IconPhone
+		color = gogui.Hex(0x74343D)
 	}
-	return gogui.Button(gogui.ButtonCfg{ID: id, Variant: gogui.ButtonGhost, Color: color, Content: []gogui.View{gogui.Text(gogui.TextCfg{Text: label, TextStyle: style})}, MinHeight: height, Height: height, MinWidth: minWidth, Padding: padding, Disabled: disabled, OnClick: func(e gogui.EventCtx) { do(); e.Window.InvalidateLayout() }})
+	cfg := gogui.ButtonCfg{ID: id, A11YCfg: gogui.A11YCfg{A11YLabel: label}, Variant: gogui.ButtonGhost, Color: color,
+		Content:   []gogui.View{gogui.Text(gogui.TextCfg{Text: label, TextStyle: style})},
+		MinHeight: 44, Height: 44, Padding: gogui.PaddingSmall, Disabled: disabled,
+		OnClick: func(e gogui.EventCtx) { do(); e.Window.InvalidateLayout() }}
+	if icon != "" {
+		style = gogui.CurrentTheme().TextStyleIconLarge
+		style.Size = 32
+		style.Color = gogui.Hex(0xEEF3F4)
+		cfg.Content = []gogui.View{gogui.Text(gogui.TextCfg{Text: icon, TextStyle: style})}
+		cfg.Width, cfg.Height, cfg.MinWidth, cfg.MinHeight = 72, 72, 72, 72
+		cfg.Sizing, cfg.Padding = gogui.FixedFixed, gogui.NoPadding
+		cfg.HAlign, cfg.VAlign = gogui.Some(gogui.HAlignCenter), gogui.Some(gogui.VAlignMiddle)
+	}
+	return gogui.Button(cfg)
 }
 func (v *clawAppView) text(text string) gogui.View {
 	return gogui.Text(gogui.TextCfg{Text: text, Mode: gogui.TextModeWrap})
@@ -146,19 +169,18 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	}
 	talkLabel := appText(s.TalkAction)
 	talkButton := v.button("claw-talk", talkLabel, s.Live.Pending || s.Busy || !s.Connected || s.Selected.Key == "", func() { v.app.Talk(s.Generation) })
+	footerActions := []gogui.View{}
 	if s.Live.Active || s.Live.Pending {
 		muted := clawtalk.Get().Status().State == talk.Muted
 		label := appText("mute")
 		if muted {
 			label = appText("unmute")
 		}
-		controls = append(controls,
-			v.button("claw-microphone", label, false, func() { clawtalk.Get().SetInputMutedOwned(s.TalkGeneration, !muted) }),
-			v.button("claw-stop", appText("stop"), false, func() { clawtalk.Get().StopOwned(s.TalkGeneration) }),
-		)
+		controls = append(controls, v.button("claw-microphone", label, false, func() { clawtalk.Get().SetInputMutedOwned(s.TalkGeneration, !muted) }))
 		if v.returnAvatar == nil {
-			controls = append(controls, v.button("claw-avatar", appText("avatar"), false, func() { clawtalk.Get().ShowAppAvatar(s.TalkGeneration) }))
+			footerActions = append(footerActions, v.button("claw-avatar", appText("avatar"), false, func() { clawtalk.Get().ShowAppAvatar(s.TalkGeneration) }))
 		}
+		footerActions = append(footerActions, v.button("claw-stop", appText("stop"), false, func() { clawtalk.Get().StopOwned(s.TalkGeneration) }))
 	}
 
 	controls = append(controls, v.button("claw-model", appText("model"), locked || !s.Connected || s.Selected.Key == "", func() {
@@ -271,6 +293,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 			main = append(main, input)
 			composerContent = []gogui.View{sendButton, talkButton}
 		}
+		composerContent = append(composerContent, footerActions...)
 		main = append(main, gogui.Row(gogui.ContainerCfg{ID: "claw-composer", Sizing: gogui.FillFit, VAlign: gogui.VAlignMiddle, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: composerContent}))
 
 	}
@@ -341,7 +364,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 		content = append(content, gogui.Row(gogui.ContainerCfg{
 			ID: "claw-talk-footer", Sizing: gogui.FillFit, Padding: gogui.NoPadding,
 			VAlign: gogui.VAlignMiddle, Content: []gogui.View{
-				gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding}),
+				gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding, Content: footerActions}),
 				v.navigationButton(),
 				gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, HAlign: gogui.HAlignEnd, Padding: gogui.NoPadding, Content: []gogui.View{talkButton}}),
 			},
@@ -617,7 +640,7 @@ func appMessageColor(role string, live bool) gogui.Color {
 
 func (v *clawAppView) navigationButton() gogui.View {
 	if v.returnAvatar != nil {
-		return talkModeButton("claw-avatar", gogui.IconColumns, avatar.Text(say.Chosen(), "switch_fullscreen"), false, v.returnAvatar)
+		return talkModeButton("claw-avatar", gogui.IconUser, avatar.Text(say.Chosen(), "switch_fullscreen"), false, v.returnAvatar)
 	}
 	return v.button("claw-home", appText("home"), false, func() { v.app.Close(); featureshell.Get().Close() })
 }
