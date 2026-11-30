@@ -128,10 +128,14 @@ func (m *Manager) standalonePage() sharedshell.View {
 	return &AvatarPage{CaptionPage: captions, Renderer: c, Fullscreen: full, BoundConversation: m.BoundConversation, ConversationBinding: m.BindConversation, AgentActivity: m.agentActivity, TurnIndicator: m.turnIndicator, SessionTitle: m.sessionTitle, MicrophoneStatus: m.microphoneStatus, InputMuted: func() bool { return m.state() == talk.Muted }}
 }
 
-// SwitchMode changes only presentation; closing the surface never closes Talk.
+// SwitchMode changes only presentation. A visibility-capable renderer keeps
+// its model and layers resident while the conversation app is shown; Close and
+// Finish still release it when covered or when the activation ends.
 func (p *AvatarPage) SwitchMode() {
 	p.Fullscreen = !p.Fullscreen
-	if !p.Fullscreen {
+	if renderer, ok := p.Renderer.(interface{ SetTalkVisible(bool) }); ok {
+		renderer.SetTalkVisible(p.Fullscreen)
+	} else if !p.Fullscreen {
 		p.Close()
 	}
 }

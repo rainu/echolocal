@@ -37,3 +37,13 @@ Repeated speaker headings are omitted from the graphical cards; the underlying
 rows retain localized labels for other consumers. Status rows and end/history/
 delete actions keep their standard rendering. This is display-only: ordering,
 provisional reconciliation and final-only history are unchanged.
+
+
+## Talk view-switch lifetime
+
+The fullscreen avatar renderer stays loaded while the bound conversation app is
+visible. The existing scalar K visibility command makes its surface transparent;
+hidden frames skip model drawing and layer decoding. Returning reveals the same
+renderer on the next control/render tick rather than decoding assets and starting
+a new process. Covering the Talk page or ending Talk still stops the renderer.
+This changes presentation only, not the Talk transport, audio or session binding.

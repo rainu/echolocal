@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -63,6 +64,7 @@ type Controller struct {
 	motionRevision       uint64
 	pose                 PoseState
 	labOccluded          bool
+	talkHidden           atomic.Bool
 	mu                   sync.Mutex
 	state                State
 	dir                  string
@@ -476,11 +478,11 @@ func (c *Controller) feed(ctx context.Context, gen uint64, stdin io.WriteCloser,
 			overlay := c.overlay
 			workingSource := c.agentWorking
 			c.mu.Unlock()
-			if !talk {
-				if _, err := fmt.Fprintf(stdin, "K %d\n", bit(occluded)); err != nil {
-					cancel()
-					return
-				}
+			// Visibility is independent of Lab/Talk layout. Keeping the loaded
+			// renderer avoids asset decoding and process startup on every return.
+			if _, err := fmt.Fprintf(stdin, "K %d\n", bit(occluded || (talk && c.talkHidden.Load()))); err != nil {
+				cancel()
+				return
 			}
 			if talk {
 				working := workingSource != nil && workingSource()
@@ -703,6 +705,12 @@ func (c *Controller) SetTalkMode(full bool) {
 	c.fullscreen = full
 	c.mu.Unlock()
 	c.redraw()
+}
+
+// SetTalkVisible changes only surface visibility. Atomic storage deliberately
+// avoids the asset-loading mutex so navigation never waits for preparation.
+func (c *Controller) SetTalkVisible(visible bool) {
+	c.talkHidden.Store(!visible)
 }
 
 // SetLabOccluded reveals the native keyboard without stopping the renderer or

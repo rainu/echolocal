@@ -1324,10 +1324,29 @@ int main(int argc, char **argv) {
       size_t frames = 0;
       bool captured = false;
       double nextStats = 0, nextJoints=0;
+      int presentedVisibility=-1;
       while (!stopped && now() - start < seconds) {
         controls.read();
         if (controls.ended)
           break;
+        // Keep the loaded scene and surface, but do no model drawing or layer
+        // decoding behind the conversation UI. K is shared with Lab occlusion.
+        // A transparent frame exposes the app; reveal takes the next feed tick,
+        // not another asset/model load or a process restart.
+        if (appMode && talkLayout && controls.hidden) {
+          const double hiddenAt=now();
+          backdrop.update(hiddenAt,false);front.update(hiddenAt,false);
+          fullBackdrop.update(hiddenAt,false);fullFront.update(hiddenAt,false);
+          glDisable(GL_SCISSOR_TEST);glClearColor(0,0,0,0);
+          glClear(GL_COLOR_BUFFER_BIT);
+          need(eglSwapBuffers(egl.display,egl.surface),"swap failed");
+          if(presentedVisibility!=0){puts("AVATAR_VISIBILITY=0");fflush(stdout);presentedVisibility=0;}
+          if(frames==0){puts("AVATAR_READY=5");fflush(stdout);}
+          frames++;previous=0;motionPrevious=hiddenAt;
+          deadline=now();
+          std::this_thread::sleep_for(std::chrono::duration<double>(1./30));
+          continue;
+        }
         if(appMode && !talkLayout && controls.motionRevision!=appliedMotion) {
           appliedMotion=controls.motionRevision;
           // Failed replacement leaves the model, surface, pose and old motion
@@ -1351,7 +1370,7 @@ int main(int argc, char **argv) {
         if(controls.motionPlay && !controls.poseActive) motionTime+=motionNow-motionPrevious;
         motionPrevious=motionNow;
         const bool full = talkLayout && controls.fullscreen;
-        const bool layersVisible=!(appMode && !talkLayout && controls.hidden);
+        const bool layersVisible=!(appMode && controls.hidden);
         const double layerTime=now();
         backdrop.update(layerTime,layersVisible && !full);
         front.update(layerTime,layersVisible && !full);
@@ -1498,8 +1517,7 @@ int main(int argc, char **argv) {
           glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT);
           glDisable(GL_SCISSOR_TEST);
         }
-        // The native layer must not cover the application's full-width keyboard.
-        // Keep all pose/model state alive; transparent pixels expose native UI.
+        // Preserve Avatar Lab's keyboard occlusion semantics.
         if(appMode && !talkLayout && controls.hidden){
           glDisable(GL_SCISSOR_TEST);glClearColor(0,0,0,0);
           glClear(GL_COLOR_BUFFER_BIT);
@@ -1538,6 +1556,7 @@ int main(int argc, char **argv) {
           captured = true;
         }
         need(eglSwapBuffers(egl.display, egl.surface), "swap failed");
+        if(appMode && talkLayout && presentedVisibility!=1){puts("AVATAR_VISIBILITY=1");fflush(stdout);presentedVisibility=1;}
         deadline += 1. / 30;
         double wait = deadline - now();
         if (wait > 0)

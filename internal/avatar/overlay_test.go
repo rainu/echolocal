@@ -105,3 +105,41 @@ func TestActivityApertureScalarFeedClearsWithoutRestart(t *testing.T) {
 		t.Fatal("feed pinned")
 	}
 }
+
+type visibilityPipe struct{ lines chan string }
+
+func (p visibilityPipe) Write(b []byte) (int, error) {
+	if strings.HasPrefix(string(b), "K ") {
+		p.lines <- string(b)
+	}
+	return len(b), nil
+}
+func (p visibilityPipe) Close() error { return nil }
+func TestTalkVisibilityUsesExistingRendererControlFeed(t *testing.T) {
+	c := New(t.TempDir(), nil, func() bool { return false }, func() {})
+	c.EnableTalkLayout(nil)
+	c.SetTalkMode(true)
+	c.SetTalkVisible(false)
+	p := visibilityPipe{make(chan string, 32)}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); c.feed(ctx, 0, p, cancel) }()
+	defer func() { cancel(); <-done }()
+	next := func(want string) {
+		t.Helper()
+		timeout := time.After(time.Second)
+		for {
+			select {
+			case got := <-p.lines:
+				if got == want {
+					return
+				}
+			case <-timeout:
+				t.Fatal("missing visibility command", want)
+			}
+		}
+	}
+	next("K 1\n")
+	c.SetTalkVisible(true)
+	next("K 0\n")
+}
