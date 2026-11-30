@@ -230,6 +230,9 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 	if json.Unmarshal(inFlight, &live) == nil {
 		for _, e := range live.Events {
 			d := e.Data
+			if e.Stream == "item" && d.Kind == "tool" && d.ToolCallID == "" {
+				d.ToolCallID = d.ItemID
+			}
 			if d.ToolCallID == "" {
 				continue
 			}
@@ -239,6 +242,18 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 			}
 			key := scope + "\x00" + d.ToolCallID
 			t := calls[key]
+			if e.Stream == "item" && d.Kind == "tool" && t == nil {
+				title, name := safeToolText(d.Title), safeToolText(d.Name)
+				if title == "" {
+					title = name
+				}
+				if title == "" {
+					title = "Tool"
+				}
+				t = &Tool{Key: key, CallID: d.ToolCallID, Name: name, Title: title, Status: "unknown"}
+				calls[key] = t
+				appendTool(t)
+			}
 			if e.Stream == "tool" {
 				if d.Phase != "start" && d.Phase != "update" && d.Phase != "result" && d.Phase != "input_delta" && d.Phase != "review" {
 					continue
@@ -274,12 +289,18 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		// preserves blocked/skipped and command failures (even isError=false).
 		for _, e := range live.Events {
 			d := e.Data
+			if e.Stream == "item" && d.Kind == "tool" && d.ToolCallID == "" {
+				d.ToolCallID = d.ItemID
+			}
 			t := calls[scope+"\x00"+d.ToolCallID]
 			if e.Stream == "item" && d.Kind == "tool" && t != nil {
 				if d.Title != "" {
 					t.Title = safeToolText(d.Title)
 				}
 				status := toolStatus(d.Status)
+				if status == "unknown" && (d.Phase == "start" || d.Phase == "update") {
+					status = "running"
+				}
 				if (t.Status != "failed" || status != "completed") && (status != "running" || (t.Status == "running" || t.Status == "unknown")) {
 					t.Status = status
 				}

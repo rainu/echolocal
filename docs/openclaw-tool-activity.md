@@ -14,7 +14,8 @@ subscribe to raw agent/tool payloads.
   that message's tools. Unpaired history calls have an unknown outcome.
 - `inFlightRun.events` supplies live tool snapshots through the same authorized
   read. Existing content-free notifications trigger a debounced refresh.
-  Starts/updates are running; result flags and canonical item outcomes preserve
+  Native item-only tool snapshots are supported, including item IDs when no
+  separate provider call ID is supplied. Starts/updates are running; result flags and canonical item outcomes preserve
   failures, blocked approvals and skipped calls. Missing snapshots never imply
   success. Saved history replaces transient entries without duplicate cards.
 - Supported aliases include `toolCall`, `tool_call`, `tool_use`,

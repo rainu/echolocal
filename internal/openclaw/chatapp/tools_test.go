@@ -214,3 +214,20 @@ func TestSerializedMediaPayloadsAreNotDisplayedAsToolText(t *testing.T) {
 		t.Fatal("binary call body not omitted", input)
 	}
 }
+
+func TestItemOnlyLiveSnapshotSupportsNativeRuntimes(t *testing.T) {
+	messages := wireMessages(t, `[{"id":"u","role":"user","content":"Check"}]`)
+	live := json.RawMessage(`{"events":[
+ {"stream":"item","data":{"kind":"tool","phase":"start","itemId":"native-c","name":"exec","title":"Run native check","args":{"private":"ITEM_ARGUMENT_SENTINEL"}}},
+ {"stream":"item","data":{"kind":"tool","phase":"end","itemId":"blocked","title":"Protected command","status":"blocked"}},
+ {"stream":"item","data":{"kind":"analysis","phase":"start","itemId":"hidden","title":"PRIVATE_REASONING"}}]}`)
+	tools := allTools(Conversation(messages, live))
+	if len(tools) != 2 || tools[0].Status != "running" || tools[0].Title != "Run native check" || tools[0].Input != "" || tools[1].Status != "blocked" {
+		t.Fatalf("native live items lost: %+v", tools)
+	}
+	messages = append(messages, wireMessages(t, `[{"id":"a","role":"assistant","content":[{"type":"toolCall","id":"native-c","name":"exec","arguments":{"command":"true"}}]},{"id":"r","role":"toolResult","toolCallId":"native-c","isError":false,"content":"done"}]`)...)
+	tools = allTools(Conversation(messages, live))
+	if len(tools) != 2 || tools[0].Status != "completed" || tools[0].Output != "done" {
+		t.Fatal("native history duplicated/downgraded", tools)
+	}
+}
