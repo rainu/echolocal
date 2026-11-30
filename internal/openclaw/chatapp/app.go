@@ -44,8 +44,21 @@ func (s Session) Title() string {
 }
 
 type Message struct {
-	ID   string `json:"id"`
-	Meta struct {
+	AlternateToolName string         `json:"tool_name"`
+	AlternateError    *bool          `json:"is_error"`
+	CustomType        string         `json:"customType"`
+	Activity          []ToolActivity `json:"-"`
+	ActivityProvided  bool           `json:"-"`
+	Display           *bool          `json:"display,omitempty"`
+	ToolCallID        string         `json:"toolCallId"`
+	AlternateCallID   string         `json:"tool_call_id"`
+	ToolUseID         string         `json:"toolUseId"`
+	AlternateUseID    string         `json:"tool_use_id"`
+	ToolName          string         `json:"toolName"`
+	Name              string         `json:"name"`
+	IsError           *bool          `json:"isError"`
+	ID                string         `json:"id"`
+	Meta              struct {
 		ID string `json:"id"`
 	} `json:"__openclaw"`
 	Timestamp json.RawMessage `json:"timestamp"`
@@ -103,6 +116,7 @@ func (m Model) Key() string {
 }
 
 type State struct {
+	InFlight                                                                    json.RawMessage
 	Live                                                                        LiveTalk
 	TalkAction                                                                  string
 	Sessions                                                                    []Session
@@ -458,6 +472,7 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 		params["cursor"] = cursor
 	}
 	var h struct {
+		Activity    []HistoryActivity
 		SessionID   string
 		Messages    []Message
 		OlderCursor string
@@ -490,10 +505,23 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 	if h.OlderCursor == "" && h.HasMore && h.NextOffset > 0 {
 		h.OlderCursor = "offset:" + strconv.Itoa(h.NextOffset)
 	}
+	activity := map[string][]ToolActivity{}
+	for _, group := range h.Activity {
+		activity[group.MessageID] = group.Items
+	}
+	for i := range h.Messages {
+		if items, ok := activity[h.Messages[i].Identity()]; ok {
+			h.Messages[i].Activity = items
+			h.Messages[i].ActivityProvided = true
+		}
+	}
+	if cursor == "" {
+		a.state.InFlight = h.InFlightRun
+	}
 	// Keep an explicitly paged-back view stable while live tail updates arrive.
 	if cursor != "" {
-		a.olderMessages = append(h.Messages, a.olderMessages...)
-		a.state.Messages = append(h.Messages, a.state.Messages...)
+		a.olderMessages = mergeMessages(h.Messages, a.olderMessages)
+		a.state.Messages = mergeMessages(h.Messages, a.state.Messages)
 		a.state.Older = h.OlderCursor
 	} else {
 		a.state.Messages = mergeMessages(a.olderMessages, h.Messages)
@@ -517,6 +545,7 @@ func (a *App) Select(key string) {
 			a.state.Active = s.HasActiveRun
 			a.state.Draft = a.drafts[key]
 			a.state.Messages = nil
+			a.state.InFlight = nil
 			a.state.HistoryReady = false
 			a.olderMessages = nil
 			a.state.Older = ""
@@ -711,18 +740,19 @@ func (a *App) Talk(generation ...uint64) {
 // message identities, never identical text (which may be a legitimate repeat).
 func mergeMessages(prefix, tail []Message) []Message {
 	out := make([]Message, 0, len(prefix)+len(tail))
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	for _, part := range [][]Message{prefix, tail} {
 		for _, m := range part {
 			id := m.Meta.ID
 			if id == "" {
 				id = m.ID
 			}
-			if id != "" && seen[id] {
+			if at, ok := seen[id]; id != "" && ok {
+				out[at] = m
 				continue
 			}
 			if id != "" {
-				seen[id] = true
+				seen[id] = len(out)
 			}
 			out = append(out, m)
 		}

@@ -4,6 +4,8 @@ package gui
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -32,6 +34,8 @@ type clawAppView struct {
 	app               *chatapp.App
 	look              *widgets.UI
 	folded            map[string]bool
+	toolOpen          map[string]bool
+	toolSession       string
 	sidebar           bool
 	models            bool
 	historyGeneration uint64
@@ -84,6 +88,13 @@ func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) 
 
 func appText(key string) string {
 	words := map[string][2]string{
+		"tools":      {"Tools", "Werkzeuge"},
+		"tool_input": {"Call", "Aufruf"}, "tool_output": {"Result / latest output", "Ergebnis / letzte Ausgabe"},
+		"tool_unavailable": {"Details unavailable or withheld.", "Details nicht verfügbar oder ausgeblendet."},
+		"tool_running":     {"Running", "Läuft"}, "tool_completed": {"Completed", "Abgeschlossen"},
+		"tool_failed": {"Failed", "Fehlgeschlagen"}, "tool_blocked": {"Blocked", "Blockiert"},
+		"tool_skipped": {"Skipped", "Übersprungen"}, "tool_unknown": {"Outcome unknown", "Ausgang unbekannt"},
+
 		"talk_changed":           {"Talk changed while the action was pending. Check its current target and try again.", "Talk wurde während der Aktion geändert. Aktuelles Ziel prüfen und erneut versuchen."},
 		"talk_not_ready":         {"Talk is connecting or recovering. Wait before switching sessions.", "Talk verbindet sich oder wird wiederhergestellt. Vor dem Wechsel warten."},
 		"talk_transfer":          {"Talk here", "Hier sprechen"},
@@ -151,6 +162,11 @@ func (v *clawAppView) text(text string) gogui.View {
 }
 func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	s := v.app.Snapshot()
+	toolSession := s.Selected.Key + "\x00" + s.Selected.SessionID
+	if v.toolSession != toolSession {
+		v.toolOpen = nil
+		v.toolSession = toolSession
+	}
 	_, vh := w.WindowSize()
 	height := float32(vh)
 	if v.look.Editor.Typing(w) && v.look.Editor.Top > 0 {
@@ -229,13 +245,20 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 		if s.Talk {
 			captions = clawtalk.Get().CaptionsFor(s.TalkGeneration)
 		}
-		entries := appMessageEntries(s.Messages, captions)
+		entries := appMessageEntries(s.Messages, captions, s.InFlight)
 		size := 0
 		loc, err := tz.Location(timesync.Get().Zone())
 		if err != nil || loc == nil {
 			loc = time.UTC
 		}
 		for i, m := range entries {
+			if len(m.tools) > 0 {
+				for _, tool := range m.tools {
+					size += len(tool.Input) + len(tool.Output) + len(tool.Status)
+				}
+				messages = append(messages, v.toolGroup(m.tools))
+				continue
+			}
 			size += len(m.text)
 			messages = append(messages, v.message(w, fmt.Sprintf("claw-message-%d", i), m.role, m.text, appMessageLabel(m.role, m.timestamp, loc), m.live))
 		}
@@ -587,14 +610,17 @@ type appMessageEntry struct {
 	role, text string
 	timestamp  time.Time
 	live       bool
+	tools      []*chatapp.Tool
 }
 
-func appMessageEntries(history []chatapp.Message, captions []talk.Caption) []appMessageEntry {
-	out := make([]appMessageEntry, 0, len(history)+len(captions))
-	for _, m := range history {
-		if (m.Role == "user" || m.Role == "assistant") && m.Text() != "" {
-			out = append(out, appMessageEntry{role: m.Role, text: m.Text(), timestamp: m.Time()})
-		}
+func appMessageEntries(history []chatapp.Message, captions []talk.Caption, inFlight ...json.RawMessage) []appMessageEntry {
+	var live json.RawMessage
+	if len(inFlight) > 0 {
+		live = inFlight[0]
+	}
+	out := []appMessageEntry{}
+	for _, row := range chatapp.Conversation(history, live) {
+		out = append(out, appMessageEntry{role: row.Role, text: row.Text, timestamp: row.Timestamp, tools: row.Tools})
 	}
 	for _, c := range captions {
 		if (c.Role == "user" || c.Role == "assistant") && c.Text != "" {
@@ -603,6 +629,7 @@ func appMessageEntries(history []chatapp.Message, captions []talk.Caption) []app
 	}
 	return out
 }
+
 func appMessageLabel(role string, t time.Time, loc *time.Location) string {
 	label := appText(role)
 	if t.IsZero() {
@@ -643,4 +670,78 @@ func (v *clawAppView) navigationButton() gogui.View {
 		return talkModeButton("claw-avatar", gogui.IconUser, avatar.Text(say.Chosen(), "switch_fullscreen"), false, v.returnAvatar)
 	}
 	return v.button("claw-home", appText("home"), false, func() { v.app.Close(); featureshell.Get().Close() })
+}
+
+// Group and item disclosure state are independent and stable across history
+// refreshes. Hash keys keep provider IDs out of native accessibility identifiers.
+func toolViewID(key string) string { return fmt.Sprintf("claw-tool-%x", sha256.Sum256([]byte(key))) }
+func (v *clawAppView) toolDisclosure(id, title string) gogui.View {
+	if v.toolOpen == nil {
+		v.toolOpen = map[string]bool{}
+	}
+	prefix := "▸ "
+	if v.toolOpen[id] {
+		prefix = "▾ "
+	}
+	style := appSmallStyle(v)
+	style.Size = 20
+	return gogui.Button(gogui.ButtonCfg{ID: id, A11YCfg: gogui.A11YCfg{A11YLabel: prefix + title},
+		Sizing: gogui.FillFit, MinHeight: 48, Padding: gogui.PaddingSmall, Variant: gogui.ButtonGhost,
+		Content: []gogui.View{gogui.Text(gogui.TextCfg{Text: prefix + title, TextStyle: style, Mode: gogui.TextModeWrap, Sizing: gogui.FillFit})},
+		OnClick: func(e gogui.EventCtx) {
+			v.toolOpen[id] = !v.toolOpen[id]
+			v.followTail = false
+			e.Window.InvalidateLayout()
+		},
+	})
+}
+func (v *clawAppView) toolGroup(tools []*chatapp.Tool) gogui.View {
+	groupID := toolViewID("group:" + tools[0].Key)
+	label := fmt.Sprintf("%s · %d", appText("tools"), len(tools))
+	counts := map[string]int{}
+	for _, tool := range tools {
+		counts[tool.Status]++
+	}
+	for _, status := range []string{"running", "failed", "blocked", "skipped", "unknown"} {
+		if counts[status] > 0 {
+			label += fmt.Sprintf(" · %d %s", counts[status], appText("tool_"+status))
+			break
+		}
+	}
+	children := []gogui.View{v.toolDisclosure(groupID, label)}
+	if v.toolOpen[groupID] {
+		for _, tool := range tools {
+			id := toolViewID("entry:" + tool.Key)
+			title := tool.Title + " · " + appText("tool_"+tool.Status)
+			children = append(children, v.toolDisclosure(id, title))
+			if !v.toolOpen[id] {
+				continue
+			}
+			details := []gogui.View{}
+			if tool.Summary != "" {
+				details = append(details, v.toolDetailText(tool.Summary))
+			}
+			input, output := tool.Input, tool.Output
+			if input == "" {
+				input = appText("tool_unavailable")
+			}
+			if output == "" {
+				output = appText("tool_unavailable")
+			}
+			details = append(details, v.toolDetailText(appText("tool_input")+"\n"+input), v.toolDetailText(appText("tool_output")+"\n"+output))
+			// Bounded inner viewport keeps a long result from displacing the composer,
+			// session navigation or sibling tools; native drag/wheel scroll stays local.
+			children = append(children, gogui.Column(gogui.ContainerCfg{ID: id + "-details", Sizing: gogui.FillFit,
+				MaxHeight: 200, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly,
+				Padding: gogui.NewPadding(8, 12, 8, 12), Spacing: gogui.SpacingSmall, Content: details}))
+		}
+	}
+	return gogui.Column(gogui.ContainerCfg{ID: groupID + "-row", Sizing: gogui.FillFit,
+		Padding: gogui.PaddingSmall, Spacing: gogui.SpacingSmall, Color: gogui.Hex(0x243033), Content: children})
+}
+func (v *clawAppView) toolDetailText(body string) gogui.View {
+	style := appSmallStyle(v)
+	style.Size = 20
+	// Plain text intentionally avoids executing embedded widgets, media or links.
+	return gogui.Text(gogui.TextCfg{Text: body, TextStyle: style, Mode: gogui.TextModeWrap, Sizing: gogui.FillFit})
 }
