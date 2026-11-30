@@ -115,11 +115,10 @@ func (m *Manager) standalonePage() sharedshell.View {
 	c.SetSource(func() string { return config.AvatarSection.Read().Path })
 	saved := config.AvatarSection.Read()
 	c.SetBackground(func() string { return saved.Background })
-	c.EnableTalkLayout(func() string { return saved.FullscreenBackground })
-	c.SetForeground(func() string { return saved.Foreground }, func() string { return saved.FullscreenForeground })
+	c.EnableTalkLayout()
+	c.SetForeground(func() string { return saved.Foreground })
 	full := true
-	c.SetTalkMode(full)
-	c.Configure(avatarlab.Options(saved.Composition(full)))
+	c.Configure(avatarlab.Options(saved.Presentation()))
 	c.SetOutput(speaker.Get().VoiceLevel, 24*time.Hour)
 	c.SetAgentWorking(func() bool { return m.agentActivity().Working })
 	m.mu.Lock()
@@ -133,8 +132,8 @@ func (m *Manager) standalonePage() sharedshell.View {
 // Finish still release it when covered or when the activation ends.
 func (p *AvatarPage) SwitchMode() {
 	p.Fullscreen = !p.Fullscreen
-	if renderer, ok := p.Renderer.(interface{ SetTalkVisible(bool) }); ok {
-		renderer.SetTalkVisible(p.Fullscreen)
+	if renderer, ok := p.Renderer.(interface{ SetVisible(bool) }); ok {
+		renderer.SetVisible(p.Fullscreen)
 	} else if !p.Fullscreen {
 		p.Close()
 	}

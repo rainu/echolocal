@@ -179,14 +179,11 @@ Session selection, sending and model changes remain locked while Talk is active.
 The app also retains input mute and a return-to-avatar control. Hardware mute and
 the fullscreen turn/activity indicators keep their existing behavior.
 
-Avatar Lab edits **only the fullscreen composition**. Its small right-hand avatar
-is a read-only quick preview; open Preview for one-/two-finger rotation,
-translation and zoom on the actual fullscreen canvas. Save and Front use the
-existing fullscreen placement fields. Background, foreground and shared
-expression settings remain persistent. The split view, split editing selector
-and default Talk-mode setting are no longer offered on device, web/API or Node
-discovery. Legacy split fields remain in storage for rollback compatibility but
-are neither migrated over the fullscreen placement nor exposed for editing.
+Avatar Lab edits one shared composition. The compact avatar is a read-only
+quick preview; open Preview for one-/two-finger rotation, translation and zoom.
+Both views use the same model, image layers and saved placement. Preview renderers
+are reused during the Lab visit and released on exit; the expanded editor is
+silent and the hidden compact preview does not retain microphone capture.
 
 The mouth uses a local amplitude envelope of **StreamVoice periods successfully
 submitted to ALSA**, after stream mute and output gain. Scalar levels are scheduled
@@ -231,7 +228,7 @@ remain reachable at 999% instead of merely enlarging its torso.
 
 ### Saved background and fullscreen composition
 
-The shared native/web/owner API field is avatar.fullscreen_background. Use Files or
+The shared native/web/owner API field is avatar.background. Use Files or
 WebDAV to upload a PNG or JPEG, then enter its full **device path**, not a path
 on the browser computer. Empty restores the existing default background.
 Changing or clearing the image never resets model selection, zoom, rotation,
@@ -319,26 +316,23 @@ preview still use the existing pages/lifecycle. No rendering, configuration or
 microphone behavior is changed by selecting a section.
 
 
-## Fullscreen settings contract
+## Presentation settings contract
 
-The existing `avatar` domain uses `fullscreen_background`,
-`fullscreen_foreground`, `fullscreen_zoom` (50–999%), `fullscreen_yaw`
-(−180…180°), `fullscreen_pitch` (−85…85°), and `fullscreen_x` /
-`fullscreen_y` (−500…500% of the smaller panel dimension). Missing/zero zoom
-still means 100%. Positive X moves right; positive Y moves down. Model selection,
-mouth intensity and idle/blink/animation flags remain shared.
+The single `avatar` domain uses `background`, `foreground`, `zoom` (50–999%),
+`yaw` (−180…180°), `pitch` (−85…85°), and `x` / `y`
+(−500…500% of the shorter panel dimension). Missing/zero zoom means 100%.
+Positive X moves right; positive Y moves down. These fields are shared by native
+settings, the authenticated owner web/API and permission-gated Node settings.
+API paths remain `/api/v1/settings/avatar/FIELD`.
 
-These canonical fields are used by native settings, the owner-authenticated
-web/API and permission-gated Node settings. API paths remain
-`/api/v1/settings/avatar/FIELD`. The old `talk_mode` and split composition
-fields are not offered. The fullscreen placement already on disk is preserved;
-old split mode values cannot reinstate the removed view. Reset fullscreen
-presentation affects its scene and framing, not model selection or shared
-expression settings.
+Versioned avatar storage writes only this presentation. A dedicated input migration
+preserves previously displayed framing/layers and shared expression settings.
+Compatibility reading is isolated from settings discovery, UI and rendering.
+Resetting composition does not reset model selection or expression settings.
 
 The fullscreen canvas retains the native control apertures: two 72-pixel
-controls, a 24-pixel gap and a 20-pixel bottom inset. On opening the conversation
-app the owned avatar surface is released; returning restarts only that renderer.
+controls, a 24-pixel gap and a 20-pixel bottom inset. Opening the conversation
+app hides the loaded avatar surface; returning reveals the same renderer.
 No Talk/controller/audio restart is involved.
 
 ## Direct pose editing
@@ -400,7 +394,7 @@ not the Lab clip. Live Talk and saved motion switches are unchanged.
 Avatar Lab's **Foreground image** picker selects an optional PNG (including
 partial alpha) or JPEG independently of the model and background. Clear removes
 only that layer. The owner settings API and granted Node settings expose
-`avatar.fullscreen_foreground`, alongside the fullscreen background and framing.
+`avatar.foreground`, alongside the background and framing.
 All selections survive an application restart and apply at the next renderer
 Start; a conversation freezes its composition until its renderer restarts.
 
@@ -434,7 +428,7 @@ Animated layers use the bounded frame path described below.
 Both background and foreground pickers also accept **WebP**, including lossy,
 lossless, full-canvas and subrectangle animations with disposal/blending and
 per-frame alpha. PNG/JPEG and empty selections retain their previous behavior.
-The fullscreen background/foreground fields keep the existing
+The background/foreground fields keep the existing
 settings/API/Node permissions and persistence. No new upload endpoint,
 audio path, network decoder or transcoding service is introduced.
 
@@ -496,7 +490,7 @@ claimed tested here.
 
 ### Silent background video (MP4)
 
-The existing `fullscreen_background` selection also accepts local
+The existing `background` selection also accepts local
 `.mp4` files. Both Avatar Lab and Talk use the same background renderer, centered
 cover/crop and fullscreen selection. PNG/JPEG/WebP and all
 foreground image behavior remain unchanged. **Foreground video is rejected.**

@@ -33,8 +33,8 @@ type warmAvatar struct {
 	hidden atomic.Bool
 }
 
-func (r *warmAvatar) Stop()                       { r.stops.Add(1); r.fakeAvatar.Stop() }
-func (r *warmAvatar) SetTalkVisible(visible bool) { r.hidden.Store(!visible) }
+func (r *warmAvatar) Stop()                   { r.stops.Add(1); r.fakeAvatar.Stop() }
+func (r *warmAvatar) SetVisible(visible bool) { r.hidden.Store(!visible) }
 func TestConversationRoundTripsKeepLoadedRenderer(t *testing.T) {
 	r := &warmAvatar{}
 	p := &AvatarPage{Renderer: r, Fullscreen: true}

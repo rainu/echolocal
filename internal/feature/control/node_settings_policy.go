@@ -12,7 +12,7 @@ import (
 type nodeSettingsPolicy struct{ Group, Names string }
 
 var nodeSettingsPolicies = map[string]nodeSettingsPolicy{
-	"avatar":     {"settings", "path fullscreen_foreground mouth_intensity idle blink animation fullscreen_background fullscreen_zoom fullscreen_yaw fullscreen_pitch fullscreen_x fullscreen_y"},
+	"avatar":     {"settings", "path foreground mouth_intensity idle blink animation background zoom yaw pitch x y"},
 	"access":     {"settings", "webdav"},
 	"youtube":    {"audio", "lounge"},
 	"alerts":     {"audio", "info success warning alert timer ring_for wake"},

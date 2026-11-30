@@ -59,36 +59,33 @@ type State struct {
 	ModelName, Credit                string
 }
 type Controller struct {
-	motions              MotionState
-	motionFile           *os.File
-	motionRevision       uint64
-	pose                 PoseState
-	labOccluded          bool
-	talkHidden           atomic.Bool
-	mu                   sync.Mutex
-	state                State
-	dir                  string
-	renderer             string
-	background           func() string
-	foreground           func() string
-	fullscreenForeground func() string
-	source               func() string
-	resolve              func(string) (AssetSet, string, string, error)
-	overlay              func() image.Rectangle
-	agentWorking         func() bool
-	talkLayout           bool
-	fullscreen           bool
-	fullscreenBackground func() string
-	viewport             Viewport
-	listen               func() (<-chan []int16, func())
-	muted                func() bool
-	output               func() float64
-	duration             time.Duration
-	redraw               func()
-	cancel               context.CancelFunc
-	input                io.WriteCloser
-	generation           uint64
-	command              func(context.Context, string, ...string) *exec.Cmd
+	motions        MotionState
+	motionFile     *os.File
+	motionRevision uint64
+	pose           PoseState
+	labOccluded    bool
+	surfaceHidden  atomic.Bool
+	mu             sync.Mutex
+	state          State
+	dir            string
+	renderer       string
+	background     func() string
+	foreground     func() string
+	source         func() string
+	resolve        func(string) (AssetSet, string, string, error)
+	overlay        func() image.Rectangle
+	agentWorking   func() bool
+	talkLayout     bool
+	viewport       Viewport
+	listen         func() (<-chan []int16, func())
+	muted          func() bool
+	output         func() float64
+	duration       time.Duration
+	redraw         func()
+	cancel         context.CancelFunc
+	input          io.WriteCloser
+	generation     uint64
+	command        func(context.Context, string, ...string) *exec.Cmd
 }
 
 func New(dir string, listen func() (<-chan []int16, func()), muted func() bool, redraw func()) *Controller {
@@ -108,11 +105,11 @@ func (c *Controller) SetBackground(source func() string) {
 	c.background = source
 }
 
-// SetForeground selects independent split/Lab and fullscreen image layers.
-func (c *Controller) SetForeground(source, fullscreen func() string) {
+// SetForeground selects the single shared image layer.
+func (c *Controller) SetForeground(source func() string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.foreground, c.fullscreenForeground = source, fullscreen
+	c.foreground = source
 }
 func (c *Controller) Snapshot() State { c.mu.Lock(); defer c.mu.Unlock(); return c.state }
 func (c *Controller) Configure(o Options) {
@@ -175,19 +172,6 @@ func (c *Controller) Start() {
 			backgroundPath = file
 		}
 	}
-	fullBackground := ""
-	if c.talkLayout && c.fullscreenBackground != nil {
-		if selected := c.fullscreenBackground(); selected != "" && err == nil {
-			file, release, e := ResolveBackground("/", c.dir, selected)
-			if e != nil {
-				backgroundNotice = e.Error()
-			} else {
-				fullBackground = file
-				original := cleanup
-				cleanup = func() { release(); original() }
-			}
-		}
-	}
 	foregroundNotice := ""
 	resolveForeground := func(source func() string) string {
 		if source == nil || err != nil {
@@ -207,10 +191,6 @@ func (c *Controller) Start() {
 		return file
 	}
 	foregroundPath := resolveForeground(c.foreground)
-	fullForeground := ""
-	if c.talkLayout {
-		fullForeground = resolveForeground(c.fullscreenForeground)
-	}
 
 	started := false
 	defer func() {
@@ -236,12 +216,6 @@ func (c *Controller) Start() {
 	args := []string{model, "--display", "--seconds", strconv.Itoa(int(c.runDuration() / time.Second)), "--control", "--protocol", strconv.Itoa(ProtocolVersion), "--viewport", vp.argument()}
 	if c.talkLayout {
 		args = append(args, "--talk-layout")
-		if c.fullscreen {
-			args = append(args, "--fullscreen")
-		}
-		if fullBackground != "" {
-			args = append(args, "--fullscreen-background", fullBackground)
-		}
 	}
 	if motion != "" {
 		args = append(args, "--animation", motion)
@@ -251,9 +225,6 @@ func (c *Controller) Start() {
 	}
 	if foregroundPath != "" {
 		args = append(args, "--foreground", foregroundPath)
-	}
-	if fullForeground != "" {
-		args = append(args, "--fullscreen-foreground", fullForeground)
 	}
 
 	cmd := c.command(ctx, c.renderer, args...)
@@ -474,13 +445,13 @@ func (c *Controller) feed(ctx context.Context, gen uint64, stdin io.WriteCloser,
 				_ = f.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
 			}
 			c.mu.Lock()
-			talk, full, occluded := c.talkLayout, c.fullscreen, c.labOccluded
+			talk, occluded := c.talkLayout, c.labOccluded
 			overlay := c.overlay
 			workingSource := c.agentWorking
 			c.mu.Unlock()
 			// Visibility is independent of Lab/Talk layout. Keeping the loaded
 			// renderer avoids asset decoding and process startup on every return.
-			if _, err := fmt.Fprintf(stdin, "K %d\n", bit(occluded || (talk && c.talkHidden.Load()))); err != nil {
+			if _, err := fmt.Fprintf(stdin, "K %d\n", bit(occluded || c.surfaceHidden.Load())); err != nil {
 				cancel()
 				return
 			}
@@ -495,10 +466,6 @@ func (c *Controller) feed(ctx context.Context, gen uint64, stdin io.WriteCloser,
 					r = overlay().Intersect(image.Rect(0, 0, 4096, 4096))
 				}
 				if _, err := fmt.Fprintf(stdin, "V %d %d %d %d\n", r.Min.X, r.Min.Y, r.Dx(), r.Dy()); err != nil {
-					cancel()
-					return
-				}
-				if _, err := fmt.Fprintf(stdin, "T %d\n", bit(full)); err != nil {
 					cancel()
 					return
 				}
@@ -692,25 +659,17 @@ func ConversationViewport(width, height int) Viewport {
 	return Viewport{X: width / 2, Y: 0, Width: width - width/2, Height: height}
 }
 
-// EnableTalkLayout allocates one full-panel surface for a conversation. Layout
-// switches change its scissor, not the process, animation clock or audio lane.
-func (c *Controller) EnableTalkLayout(background func() string) {
+// EnableTalkLayout allocates one panel-sized surface with application cutouts.
+func (c *Controller) EnableTalkLayout() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.talkLayout = true
-	c.fullscreenBackground = background
-}
-func (c *Controller) SetTalkMode(full bool) {
-	c.mu.Lock()
-	c.fullscreen = full
-	c.mu.Unlock()
-	c.redraw()
 }
 
-// SetTalkVisible changes only surface visibility. Atomic storage deliberately
+// SetVisible changes only surface visibility. Atomic storage deliberately
 // avoids the asset-loading mutex so navigation never waits for preparation.
-func (c *Controller) SetTalkVisible(visible bool) {
-	c.talkHidden.Store(!visible)
+func (c *Controller) SetVisible(visible bool) {
+	c.surfaceHidden.Store(!visible)
 }
 
 // SetLabOccluded reveals the native keyboard without stopping the renderer or

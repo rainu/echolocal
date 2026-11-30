@@ -92,7 +92,7 @@ func fullscreenActivityComposition(p *clawtalk.AvatarPage, width, height int, sw
 	if len(status) > 1 && status[1] {
 		rightContent = append(rightContent, talkActivityBadge(p))
 	}
-	switchButton := talkModeButton("talk-fullscreen-switch", gogui.IconColumns, text("switch_split"), false, switchMode, len(status) > 0 && status[0])
+	switchButton := talkModeButton("talk-fullscreen-switch", gogui.IconColumns, text("open_conversation"), false, switchMode, len(status) > 0 && status[0])
 	if p != nil && p.TurnIndicator != nil {
 		switchButton = talkTurnButton(p.TurnIndicator(), switchMode)
 	}

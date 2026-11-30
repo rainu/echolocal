@@ -53,8 +53,8 @@ func NewTable() *setting.Table[config.Avatar] {
 			a.MouthIntensity = &n
 			return nil
 		}})
-	rows = append(rows, fullscreenSettings()...)
-	return setting.NewTable("avatar", []setting.Group{"model", "presentation", "fullscreen"}, rows, setting.Messages{
+	rows = append(rows, compositionSettings()...)
+	return setting.NewTable("avatar", []setting.Group{"model", "presentation", "composition"}, rows, setting.Messages{
 		Text: func(k string) string {
 			if key, ok := presentationMessage(k); ok {
 				return avatar.Text(say.Chosen(), key)
@@ -119,9 +119,6 @@ func presentationMessage(k string) (string, bool) {
 			}
 		}
 	}
-	if key, ok := fullscreenMessage(k); ok {
-		return key, true
-	}
 	if k == "avatar.group.background" || k == "avatar.setting.background" || k == "avatar.entity.background" {
 		return "background", true
 	}
@@ -133,6 +130,9 @@ func presentationMessage(k string) (string, bool) {
 	}
 	if k == "avatar.example.background" {
 		return "background_example", true
+	}
+	if k == "avatar.group.composition" {
+		return "composition", true
 	}
 	if k == "avatar.group.presentation" {
 		return "presentation", true
@@ -172,25 +172,4 @@ func applyPresentation(a *config.Avatar, o avatar.Options) {
 	a.X = int(math.Round(o.PanX * 100))
 	a.Y = int(math.Round(o.PanY * 100))
 	*a = a.Presentation()
-}
-
-// SaveComposition writes only the selected framing and shared expression flags.
-func SaveComposition(o avatar.Options, full bool) error {
-	if !full {
-		return SavePresentation(o)
-	}
-	return config.AvatarSection.Update(func(a *config.Avatar) {
-		split := *a
-		applyPresentation(a, o)
-		a.FullscreenZoom = a.Zoom
-		a.FullscreenYaw = a.Yaw
-		a.FullscreenPitch = a.Pitch
-		a.FullscreenX = a.X
-		a.FullscreenY = a.Y
-		a.Zoom = split.Zoom
-		a.Yaw = split.Yaw
-		a.Pitch = split.Pitch
-		a.X = split.X
-		a.Y = split.Y
-	})
 }

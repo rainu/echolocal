@@ -93,16 +93,16 @@ func TestNativeCloseUpZoomSaveAndValidation(t *testing.T) {
 		Read:  func() config.Avatar { return value },
 		Save:  func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) },
 	}
-	page := avatarFullscreenPageFor(c)
+	page := avatarCompositionPageFor(c)
 	for _, zoom := range []string{"300", "500", "999"} {
 		rows, _ := page.Build()
 		for _, r := range rows {
-			if r.Label == c.Table.MustRow("fullscreen_zoom").Title() {
+			if r.Label == c.Table.MustRow("zoom").Title() {
 				r.Save(zoom)
 			}
 		}
 		rows, _ = page.Build()
-		if value.FullscreenZoom != mustZoom(t, zoom) || value.Yaw != 20 || value.Y != 75 {
+		if value.Zoom != mustZoom(t, zoom) || value.Yaw != 20 || value.Y != 75 {
 			t.Fatal("native framing", value)
 		}
 	}
@@ -110,7 +110,7 @@ func TestNativeCloseUpZoomSaveAndValidation(t *testing.T) {
 	for _, bad := range []string{"49", "1000", "NaN", "999.1"} {
 		rows, _ := page.Build()
 		for _, r := range rows {
-			if r.Label == c.Table.MustRow("fullscreen_zoom").Title() {
+			if r.Label == c.Table.MustRow("zoom").Title() {
 				r.Save(bad)
 			}
 		}
@@ -157,7 +157,7 @@ func TestAllAvatarAssetRowsUsePickerAndKeepValidation(t *testing.T) {
 		Read:  func() config.Avatar { return value },
 		Save:  func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) },
 	}
-	for _, page := range []*sharedshell.Page{avatarModelPageFor(c), avatarBackgroundPageFor(c), avatarForegroundPageFor(c, false), avatarForegroundPageFor(c, true), avatarFullscreenPageFor(c)} {
+	for _, page := range []*sharedshell.Page{avatarModelPageFor(c), avatarBackgroundPageFor(c), avatarForegroundPageFor(c), avatarForegroundPageFor(c), avatarCompositionPageFor(c)} {
 		rows, _ := page.Build()
 		count := 0
 		for _, row := range rows {
@@ -185,7 +185,7 @@ func TestAllAvatarAssetRowsUsePickerAndKeepValidation(t *testing.T) {
 			}
 		}
 		expected := 1
-		if page.Title == avatar.Text(say.Chosen(), "fullscreen_mode") {
+		if page.Title == avatar.Text(say.Chosen(), "composition") {
 			expected = 2
 		}
 		if count != expected {
@@ -194,17 +194,15 @@ func TestAllAvatarAssetRowsUsePickerAndKeepValidation(t *testing.T) {
 	}
 }
 
-func TestFullscreenBackgroundClearPreservesComposition(t *testing.T) {
+func TestBackgroundClearPreservesComposition(t *testing.T) {
 	value := config.Avatar{
-		Path:                 "/model.vrm",
-		Background:           "/normal.png",
-		FullscreenBackground: "/selected.png",
-		FullscreenZoom:       468,
-		FullscreenYaw:        -10,
-		FullscreenPitch:      1,
-		FullscreenX:          -5,
-		FullscreenY:          168,
-		TalkMode:             "fullscreen",
+		Path:       "/model.vrm",
+		Background: "/selected.png",
+		Zoom:       468,
+		Yaw:        -10,
+		Pitch:      1,
+		X:          -5,
+		Y:          168,
 	}
 	before := value
 	c := &setting.Controls[config.Avatar]{
@@ -212,7 +210,7 @@ func TestFullscreenBackgroundClearPreservesComposition(t *testing.T) {
 		Read:  func() config.Avatar { return value },
 		Save:  func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) },
 	}
-	p := avatarFullscreenPageFor(c)
+	p := avatarCompositionPageFor(c)
 	rows, actions := p.Build()
 	found := false
 	for i, r := range rows {
@@ -224,7 +222,7 @@ func TestFullscreenBackgroundClearPreservesComposition(t *testing.T) {
 	if !found {
 		t.Fatal("missing per-background clear action")
 	}
-	before.FullscreenBackground = ""
+	before.Background = ""
 	if value != before {
 		t.Fatal("image clear reset another setting", value, before)
 	}
@@ -237,4 +235,16 @@ func mustZoom(t *testing.T, s string) int {
 		t.Fatal(e)
 	}
 	return n
+}
+
+func TestCompositionPageTitleIsNeutralAndTranslated(t *testing.T) {
+	old := say.Chosen()
+	defer say.Use(old)
+	for _, lang := range []string{"en", "de", "it", "vi"} {
+		say.Use(lang)
+		p := avatarCompositionPageFor(&setting.Controls[config.Avatar]{Table: avatarlab.NewTable(), Read: func() config.Avatar { return config.Avatar{} }})
+		if p.Title == "" || p.Title != avatar.Text(lang, "composition") {
+			t.Fatal("composition title", lang, p.Title)
+		}
+	}
 }

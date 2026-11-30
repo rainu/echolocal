@@ -39,7 +39,7 @@ func TestFullscreenTurnStatesStaticLocalizedAndActionable(t *testing.T) {
 						if symbol.X < button.X || symbol.X+symbol.Width > button.X+72 || symbol.Y < button.Y || symbol.Y+symbol.Height > button.Y+72 {
 							t.Fatal("symbol clipped", symbol, button)
 						}
-						if !strings.Contains(talkTurnLabel(cue), avatar.Text(lang, phase)) || !strings.Contains(talkTurnLabel(cue), avatar.Text(lang, "switch_split")) {
+						if !strings.Contains(talkTurnLabel(cue), avatar.Text(lang, phase)) || !strings.Contains(talkTurnLabel(cue), avatar.Text(lang, "open_conversation")) {
 							t.Fatal("localized state/action missing")
 						}
 						if muted && !strings.Contains(talkTurnLabel(cue), avatar.Text(lang, "turn_muted")) {

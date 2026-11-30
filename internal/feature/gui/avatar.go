@@ -34,6 +34,8 @@ type avatarLabController interface {
 	SetViewport(avatar.Viewport)
 }
 type avatarView struct {
+	preview               *avatarPreview
+	previewHandoff        bool
 	look                  *widgets.UI
 	posePanel, poseCamera bool
 	poseDelete            string
@@ -60,6 +62,22 @@ type avatarView struct {
 func (*avatarView) Covers() bool           { return true }
 func (*avatarView) Timeout() time.Duration { return 6 * time.Minute }
 func (v *avatarView) Close() {
+	if v.previewHandoff {
+		v.previewHandoff = false
+		// Keep the compact renderer resident, but silence its local preview
+		// source while the enlarged editor owns presentation.
+		o := v.app.Snapshot().Options
+		o.Mouth = avatar.MouthClosed
+		v.app.Configure(o)
+		if c, ok := v.app.(interface{ SetVisible(bool) }); ok {
+			c.SetVisible(false)
+		}
+		return
+	}
+	if v.preview != nil {
+		v.preview.lifecycle.Finish()
+		v.preview = nil
+	}
 	if c, ok := v.app.(avatarPoseController); ok {
 		c.PoseMode(false)
 	}
@@ -79,11 +97,11 @@ func extendAvatar(look *widgets.UI, o *screens.Options, _ func() *screens.App) {
 
 	avatarlab.Controls()
 	v := &avatarView{app: c, look: look}
-	c.SetBackground(func() string { return config.AvatarSection.Read().Composition(true).Background })
-	c.SetForeground(func() string { return config.AvatarSection.Read().Composition(true).Foreground }, nil)
-	v.load = func() { c.Configure(avatarlab.Options(config.AvatarSection.Read().Composition(true))) }
+	c.SetBackground(func() string { return config.AvatarSection.Read().Presentation().Background })
+	c.SetForeground(func() string { return config.AvatarSection.Read().Presentation().Foreground })
+	v.load = func() { c.Configure(avatarlab.Options(config.AvatarSection.Read().Presentation())) }
 	open := func() {
-		o := avatarlab.Options(config.AvatarSection.Read().Composition(true))
+		o := avatarlab.Options(config.AvatarSection.Read().Presentation())
 		c.Configure(o)
 		featureshell.Get().Push(v)
 	}
@@ -127,6 +145,11 @@ func avatarRow(v ...gogui.View) gogui.View {
 	return gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: v})
 }
 func (v *avatarView) build(w *gogui.Window) gogui.View {
+	if featureshell.Get().Top() == v {
+		if c, ok := v.app.(interface{ SetVisible(bool) }); ok {
+			c.SetVisible(true)
+		}
+	}
 	if v.loaded.CompareAndSwap(false, true) {
 
 		if v.load != nil {
@@ -139,7 +162,7 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 	if c, ok := v.app.(interface{ SetLabOccluded(bool) }); ok {
 		c.SetLabOccluded(v.look != nil && v.look.Editor.Typing(w))
 	}
-	// The small preview is read-only; gestures belong to the fullscreen editor.
+	// The small preview is read-only; gestures belong to the expanded editor.
 	if epoch := v.touchReset.Load(); v.touchSeenReset != epoch {
 		v.touchSeenReset = epoch
 		v.touchMulti = false
@@ -190,7 +213,7 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 	}
 	// Only the active workflow section scrolls. Navigation and session actions
 	// stay outside it, so neither a long diagnostic block nor a small display
-	// can push Save, fullscreen preview, or Exit off-screen.
+	// can push Save, expanded preview, or Exit off-screen.
 	sections := [4][2]string{{"Avatar & background", "Avatar & Hintergrund"}, {"Framing & position", "Ausschnitt & Position"}, {"Expression & speech", "Ausdruck & Sprache"}, {"Tests & diagnostics", "Tests & Diagnose"}}
 	tabs := [4][2]string{{"Assets", "Dateien"}, {"Framing", "Ausschnitt"}, {"Expression", "Ausdruck"}, {"Advanced", "Erweitert"}}
 	tab := func(n int) gogui.View {
@@ -218,16 +241,16 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 			avatarRow(avatarButton("avatar-background", avatar.Text(say.Chosen(), "background"), false, false, func() {
 				v.app.Stop()
 				lock.Get().Gate().Open(func() {
-					featureshell.Get().Push(settings.AvatarFullscreenPage())
+					featureshell.Get().Push(settings.AvatarCompositionPage())
 				})
 			})),
 			avatarRow(avatarButton("avatar-foreground", avatar.Text(say.Chosen(), "foreground"), false, false, func() {
 				v.app.Stop()
-				lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarForegroundPage(true)) })
+				lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarForegroundPage()) })
 			})),
 			avatarRow(avatarButton("avatar-presentation", avatar.Text(say.Chosen(), "presentation"), false, false, func() {
 				v.app.Stop()
-				featureshell.Get().Push(settings.AvatarFullscreenPage())
+				featureshell.Get().Push(settings.AvatarCompositionPage())
 			})),
 		}...)
 	case 1:
@@ -253,13 +276,13 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 					v.dragEpoch.Add(1)
 					v.touchReset.Add(1)
 				})
-				if err := avatarlab.SaveComposition(v.app.Snapshot().Options, true); err != nil {
+				if err := avatarlab.SavePresentation(v.app.Snapshot().Options); err != nil {
 					v.note = "save_failed"
 				} else {
 					v.note = "saved"
 				}
 			}), avatarButton("avatar-rotate-right", "15° →", false, false, func() { option(func(o *avatar.Options) { o.Yaw += 15 }) })),
-			avatarText(avatarWords("Open Preview to rotate, move or zoom the fullscreen composition.", "Vorschau öffnen, um den Vollbild-Ausschnitt zu drehen, zu verschieben oder zu zoomen.")),
+			avatarText(avatarWords("Open Preview to rotate, move or zoom the avatar.", "Vorschau öffnen, um den Ausschnitt zu drehen, zu verschieben oder zu zoomen.")),
 		}...)
 	case 2:
 		body = append(body, []gogui.View{
@@ -302,13 +325,13 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 	}
 	controls := gogui.Column(gogui.ContainerCfg{ID: fmt.Sprintf("vrm-controls-%d", v.section), Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Content: body})
 	left := gogui.Column(gogui.ContainerCfg{ID: "avatar-workspace", Width: float32(width / 2), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.PadAll(14), Spacing: gogui.SpacingSmall, Content: []gogui.View{
-		avatarRow(avatarButton("vrm-back", avatarWords("Back", "Zurück"), false, false, func() { v.app.Stop(); featureshell.Get().Pop() }), avatarHeading(avatar.Text(say.Chosen(), "fullscreen_mode"))),
+		avatarRow(avatarButton("vrm-back", avatarWords("Back", "Zurück"), false, false, func() { v.app.Stop(); featureshell.Get().Pop() }), avatarHeading(avatar.Text(say.Chosen(), "title"))),
 		avatarRow(tab(0), tab(1)),
 		avatarRow(tab(2), tab(3)),
 		controls,
 		avatarRow(avatarButton("vrm-start", avatarWords("Start", "Starten"), false, s.Running || !supported, v.app.Start), avatarButton("vrm-stop", avatarWords("Stop", "Stoppen"), false, !s.Running, v.app.Stop)),
-		avatarRow(avatarButton("avatar-fullscreen", avatarWords("Preview", "Vorschau"), false, !supported, func() { v.openPreview() }), avatarButton("avatar-save", avatarWords("Save", "Speichern"), true, false, func() {
-			if err := avatarlab.SaveComposition(v.app.Snapshot().Options, true); err != nil {
+		avatarRow(avatarButton("avatar-editor", avatarWords("Preview", "Vorschau"), false, !supported, func() { v.openPreview() }), avatarButton("avatar-save", avatarWords("Save", "Speichern"), true, false, func() {
+			if err := avatarlab.SavePresentation(v.app.Snapshot().Options); err != nil {
 				v.note = "save_failed"
 			} else {
 				v.note = "saved"
@@ -318,7 +341,7 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 	right := gogui.Column(gogui.ContainerCfg{ID: "avatar-preview-touch", SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Width: float32(width - width/2), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, Content: []gogui.View{
 		gogui.Column(gogui.ContainerCfg{ID: "avatar-preview-info", Height: 80, Sizing: gogui.FillFixed, SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Padding: gogui.PadAll(8), Spacing: gogui.NoSpacing, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Content: []gogui.View{
 			avatarText(s.ModelName + " · " + s.Credit),
-			avatarText(avatarWords("Read-only preview. Open Preview to edit fullscreen placement.", "Schreibgeschützte Vorschau. Vorschau öffnen, um den Vollbild-Ausschnitt zu bearbeiten.")),
+			avatarText(avatarWords("Read-only preview. Open Preview to edit placement.", "Schreibgeschützte Vorschau. Vorschau öffnen, um den Ausschnitt zu bearbeiten.")),
 		}}),
 	}})
 	return gogui.Row(gogui.ContainerCfg{ID: "avatar-app", SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Spacing: gogui.NoSpacing, Width: float32(width), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, Content: []gogui.View{left, right}})

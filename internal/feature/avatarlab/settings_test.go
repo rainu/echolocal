@@ -13,11 +13,11 @@ import (
 func TestPresentationRangesAndSharedOptions(t *testing.T) {
 	table := NewTable()
 	a := config.Avatar{Path: "/model.vrm"}
-	if table.MustRow("fullscreen_zoom").Read(&a) != "100" {
+	if table.MustRow("zoom").Read(&a) != "100" {
 		t.Fatal("legacy default")
 	}
-	for _, s := range table.In("fullscreen") {
-		if s.Name == "fullscreen_background" || s.Name == "fullscreen_foreground" {
+	for _, s := range table.In("composition") {
+		if s.Name == "background" || s.Name == "foreground" {
 			continue
 		}
 		for _, n := range []int{s.Min, s.Max} {
@@ -35,12 +35,12 @@ func TestPresentationRangesAndSharedOptions(t *testing.T) {
 			}
 		}
 		for _, lang := range []string{"en", "de", "it", "vi"} {
-			if avatar.Text(lang, strings.TrimPrefix(s.Name, "fullscreen_")) == "" || avatar.Text(lang, strings.TrimPrefix(s.Name, "fullscreen_")+"_help") == "" {
+			if avatar.Text(lang, strings.TrimPrefix(s.Name, "")) == "" || avatar.Text(lang, strings.TrimPrefix(s.Name, "")+"_help") == "" {
 				t.Fatal("translation", lang, s.Name)
 			}
 		}
 	}
-	o := Options(a.Composition(true))
+	o := Options(a.Presentation())
 	if o.Zoom != 9.99 || o.Yaw != 180 || o.Pitch != 85 || o.PanX != 5 || o.PanY != 5 {
 		t.Fatal(o)
 	}
@@ -111,7 +111,7 @@ func TestCloseUpZoomSaveReloadAndSharedRenderer(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "avatar.json")
 	config.Use(path)
 	table := NewTable()
-	row := table.MustRow("fullscreen_zoom")
+	row := table.MustRow("zoom")
 	if row.Min != 50 || row.Max != 999 {
 		t.Fatal("API metadata range", row)
 	}
@@ -120,11 +120,11 @@ func TestCloseUpZoomSaveReloadAndSharedRenderer(t *testing.T) {
 		if err := row.Write(&a, strconv.Itoa(percent)); err != nil {
 			t.Fatal(err)
 		}
-		preview := Options(a.Composition(true))
+		preview := Options(a.Presentation())
 		if err := config.AvatarSection.Update(func(saved *config.Avatar) { *saved = a }); err != nil {
 			t.Fatal(err)
 		}
-		if err := SaveComposition(preview, true); err != nil {
+		if err := SavePresentation(preview); err != nil {
 			t.Fatal(err)
 		}
 		config.Use(path)
@@ -133,7 +133,7 @@ func TestCloseUpZoomSaveReloadAndSharedRenderer(t *testing.T) {
 			t.Fatal("save/reload", saved, a)
 		}
 		c := avatar.New(t.TempDir(), nil, func() bool { return false }, func() {})
-		c.Configure(Options(saved.Composition(true)))
+		c.Configure(Options(saved.Presentation()))
 		if got := c.Snapshot().Options; got != preview {
 			t.Fatal("runtime clamped framing", got, preview)
 		}

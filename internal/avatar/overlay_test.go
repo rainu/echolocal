@@ -21,7 +21,7 @@ func (p overlayPipe) Close() error { return nil }
 
 func TestTalkOverlayFeedUpdatesAndClearsWithoutRestart(t *testing.T) {
 	c := New(t.TempDir(), nil, func() bool { return false }, func() {})
-	c.EnableTalkLayout(nil)
+	c.EnableTalkLayout()
 	var shown atomic.Bool
 	shown.Store(true)
 	c.SetOverlay(func() image.Rectangle {
@@ -50,7 +50,6 @@ func TestTalkOverlayFeedUpdatesAndClearsWithoutRestart(t *testing.T) {
 		}
 	}
 	next("V 1100 12 168 776\n")
-	c.SetTalkMode(true)
 	shown.Store(false)
 	next("V 0 0 0 0\n")
 	cancel()
@@ -72,7 +71,7 @@ func (p activityPipe) Write(b []byte) (int, error) {
 func (p activityPipe) Close() error { return nil }
 func TestActivityApertureScalarFeedClearsWithoutRestart(t *testing.T) {
 	c := New(t.TempDir(), nil, func() bool { return false }, func() {})
-	c.EnableTalkLayout(nil)
+	c.EnableTalkLayout()
 	var working atomic.Bool
 	working.Store(true)
 	c.SetAgentWorking(working.Load)
@@ -117,9 +116,8 @@ func (p visibilityPipe) Write(b []byte) (int, error) {
 func (p visibilityPipe) Close() error { return nil }
 func TestTalkVisibilityUsesExistingRendererControlFeed(t *testing.T) {
 	c := New(t.TempDir(), nil, func() bool { return false }, func() {})
-	c.EnableTalkLayout(nil)
-	c.SetTalkMode(true)
-	c.SetTalkVisible(false)
+	c.EnableTalkLayout()
+	c.SetVisible(false)
 	p := visibilityPipe{make(chan string, 32)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -140,6 +138,6 @@ func TestTalkVisibilityUsesExistingRendererControlFeed(t *testing.T) {
 		}
 	}
 	next("K 1\n")
-	c.SetTalkVisible(true)
+	c.SetVisible(true)
 	next("K 0\n")
 }

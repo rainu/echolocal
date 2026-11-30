@@ -39,7 +39,7 @@ func TestAnimatedOwnerSettingsRoundTrip(t *testing.T) {
 		return setting.Store(config.AvatarSection, row, v)
 	}})
 	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
-	for _, name := range []string{"fullscreen_background", "fullscreen_foreground", "fullscreen_background", "fullscreen_foreground"} {
+	for _, name := range []string{"background", "foreground", "background", "foreground"} {
 		request := func(method, value string, auth bool) *httptest.ResponseRecorder {
 			data, _ := json.Marshal(map[string]string{"value": value})
 			req := httptest.NewRequest(method, "/api/v1/settings/avatar/"+name, bytes.NewReader(data))

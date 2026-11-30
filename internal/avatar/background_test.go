@@ -102,7 +102,7 @@ func TestBackgroundDecodeBudgetsAndSnapshotLifetime(t *testing.T) {
 }
 func TestBackgroundTranslations(t *testing.T) {
 	for _, lang := range []string{"en", "de", "it", "vi"} {
-		for _, key := range []string{"background", "background_help", "background_reset", "background_example", "fullscreen", "preview_only", "preview_exit", "background_invalid", "background_unavailable", "background_storage"} {
+		for _, key := range []string{"background", "background_help", "background_reset", "background_example", "preview", "preview_only", "preview_exit", "background_invalid", "background_unavailable", "background_storage"} {
 			if Text(lang, key) == "" {
 				t.Fatal(lang, key)
 			}

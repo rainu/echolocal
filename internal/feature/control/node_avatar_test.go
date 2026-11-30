@@ -46,9 +46,9 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 	if _, e = call("set", `{"domain":"avatar","name":"path","value":"../bad.vrm"}`); e == nil {
 		t.Fatal("invalid path accepted")
 	}
-	for _, name := range []string{"fullscreen_zoom", "fullscreen_yaw", "fullscreen_pitch", "fullscreen_x", "fullscreen_y"} {
+	for _, name := range []string{"zoom", "yaw", "pitch", "x", "y"} {
 		value := "25"
-		if name == "fullscreen_zoom" {
+		if name == "zoom" {
 			value = "150"
 		}
 		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": name, "value": value})
@@ -63,18 +63,18 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 	}
 
 	for _, z := range []string{"300", "500", "999"} {
-		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "fullscreen_zoom", "value": z})
+		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "zoom", "value": z})
 		if _, e = call("set", string(raw)); e != nil {
 			t.Fatal(z, e)
 		}
-		out, e = call("get", `{"domain":"avatar","name":"fullscreen_zoom"}`)
+		out, e = call("get", `{"domain":"avatar","name":"zoom"}`)
 		if e != nil || out.(map[string]any)["value"] != z {
 			t.Fatal(z, out, e)
 		}
 	}
 	before := value
 	for _, z := range []string{"49", "1000", "999.1", "NaN"} {
-		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "fullscreen_zoom", "value": z})
+		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "zoom", "value": z})
 		if _, e = call("set", string(raw)); e == nil || value != before {
 			t.Fatal("invalid Node zoom", z, e)
 		}
@@ -100,15 +100,15 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 			t.Fatal("invalid mouth intensity", bad)
 		}
 	}
-	rawBackground, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "fullscreen_background", "value": ""})
+	rawBackground, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "background", "value": ""})
 	if _, e = call("set", string(rawBackground)); e != nil {
 		t.Fatal(e)
 	}
-	rawBackground, _ = json.Marshal(map[string]string{"domain": "avatar", "name": "fullscreen_background", "value": "/missing.png"})
+	rawBackground, _ = json.Marshal(map[string]string{"domain": "avatar", "name": "background", "value": "/missing.png"})
 	if _, e = call("set", string(rawBackground)); e == nil {
 		t.Fatal("missing background accepted")
 	}
-	for _, name := range []string{"fullscreen_foreground"} {
+	for _, name := range []string{"foreground"} {
 		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": name, "value": ""})
 		if _, e = call("set", string(raw)); e != nil {
 			t.Fatal(name, e)

@@ -23,6 +23,9 @@ import (
 
 // Preview owns only a local renderer, never a Talk manager or audio provider.
 type avatarPreview struct {
+	assetKey               [3]string
+	cached                 bool
+	startRequested         atomic.Bool
 	renderer               *avatar.Controller
 	lifecycle              *clawtalk.AvatarPage
 	lab                    *avatarView
@@ -37,13 +40,25 @@ type avatarPreview struct {
 
 func (v *avatarView) openPreview() {
 	s := v.app.Snapshot()
+	saved := config.AvatarSection.Read()
+	key := [3]string{saved.Path, saved.Background, saved.Foreground}
+	if p := v.preview; p != nil && p.assetKey != key {
+		p.lifecycle.Finish()
+		v.preview = nil
+	}
+	if p := v.preview; p != nil {
+		p.controls = true
+		p.Configure(s.Options)
+		p.running = s.Running && s.Notice != "stopping"
+		v.previewHandoff = true
+		featureshell.Get().Push(p)
+		return
+	}
 	c := avatar.New(layout.AvatarDir, nil, func() bool { return false }, featureshell.Get().Redraw)
 	c.SetSource(func() string { return config.AvatarSection.Read().Path })
-	saved := config.AvatarSection.Read()
 	c.SetBackground(func() string { return saved.Background })
-	c.EnableTalkLayout(func() string { return saved.FullscreenBackground })
-	c.SetForeground(func() string { return saved.Foreground }, func() string { return saved.FullscreenForeground })
-	c.SetTalkMode(true)
+	c.EnableTalkLayout()
+	c.SetForeground(func() string { return saved.Foreground })
 
 	o := s.Options
 	o.Mouth = avatar.MouthClosed
@@ -51,6 +66,10 @@ func (v *avatarView) openPreview() {
 	c.SetOutput(func() float64 { return 0 }, 5*time.Minute)
 	p := &avatarPreview{renderer: c, lab: v, options: s.Options, running: s.Running && s.Notice != "stopping"}
 	p.controls = true
+	p.cached = true
+	p.assetKey = key
+	v.preview = p
+	v.previewHandoff = true
 	p.initEditor()
 	c.SetOverlay(func() image.Rectangle {
 		if r := p.bounds.Load(); r != nil {
@@ -64,7 +83,11 @@ func (v *avatarView) openPreview() {
 func (*avatarPreview) Covers() bool           { return true }
 func (*avatarPreview) Timeout() time.Duration { return 5 * time.Minute }
 func (p *avatarPreview) Close() {
-	p.lifecycle.Finish()
+	if p.cached {
+		p.renderer.SetVisible(false)
+	} else {
+		p.lifecycle.Finish()
+	}
 	if p.editor != nil {
 		p.editor.dragEpoch.Add(1)
 		p.editor.touchReset.Add(1)
@@ -75,12 +98,16 @@ func (p *avatarPreview) Close() {
 	p.lab.app.Configure(p.options)
 
 	p.lab.note = p.note
-	if p.lab.note == "" && !samePlacement(p.options, avatarlab.Options(config.AvatarSection.Read().Composition(true))) {
+	if p.lab.note == "" && !samePlacement(p.options, avatarlab.Options(config.AvatarSection.Read().Presentation())) {
 		p.lab.note = "placement_pending"
 	}
 	p.lab.loaded.Store(true)
-	p.lab.retiring.Store(p.renderer)
-	p.lab.resume.Store(p.running)
+	if p.cached {
+		p.lab.resume.Store(p.running && !p.lab.app.Snapshot().Running)
+	} else {
+		p.lab.retiring.Store(p.renderer)
+		p.lab.resume.Store(p.running)
+	}
 }
 func extendAvatarPreview(_ *widgets.UI, o *screens.Options, _ func() *screens.App) {
 	o.Views = append(o.Views, func(view sharedshell.View) *screens.Screen {
@@ -102,11 +129,16 @@ func (p *avatarPreview) build(w *gogui.Window) gogui.View {
 		r = image.Rect(0, height-previewEditorHeight, width, height)
 	}
 	p.bounds.Store(&r)
-	// Lab Stop is asynchronous. Never overlap native display surfaces.
-	if !p.lab.app.Snapshot().Running {
-		p.lifecycle.Start(avatar.Viewport{Width: width, Height: height})
+	// Fence late frames after a pop/cover: only the current view may reveal
+	// its retained native surface.
+	if featureshell.Get().Top() == p {
+		p.renderer.SetVisible(true)
+		if p.startRequested.CompareAndSwap(false, true) {
+			p.lifecycle.Start(avatar.Viewport{Width: width, Height: height})
+		}
 	}
-	return p.fullscreenEditor(width, height)
+
+	return p.canvasEditor(width, height)
 }
 
 // The editor adapts the existing Lab gesture path. Its renderer remains silent,
@@ -145,7 +177,7 @@ func (p *avatarPreview) Start()                      {}
 func (p *avatarPreview) Stop()                       {}
 func (p *avatarPreview) SetViewport(avatar.Viewport) {}
 func (p *avatarPreview) save() {
-	if err := avatarlab.SaveComposition(p.options, true); err != nil {
+	if err := avatarlab.SavePresentation(p.options); err != nil {
 		p.note = "save_failed"
 	} else {
 		p.note = "saved"
@@ -161,7 +193,7 @@ func (p *avatarPreview) reset() {
 
 const previewEditorHeight = 244
 
-func (p *avatarPreview) fullscreenEditor(width, height int) gogui.View {
+func (p *avatarPreview) canvasEditor(width, height int) gogui.View {
 	p.hiddenControlsContains = func(x, y float64) bool {
 		return y >= float64(height-98) && x >= float64(width/2-90) && x <= float64(width/2+90)
 	}
@@ -172,7 +204,7 @@ func (p *avatarPreview) fullscreenEditor(width, height int) gogui.View {
 	text := func(k string) string { return avatar.Text(say.Chosen(), k) }
 	o := p.options
 	status := text("placement_pending")
-	saved := avatarlab.Options(config.AvatarSection.Read().Composition(true))
+	saved := avatarlab.Options(config.AvatarSection.Read().Presentation())
 	if samePlacement(o, saved) {
 		status = text("placement_saved")
 	}

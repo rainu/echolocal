@@ -45,7 +45,7 @@ func TestOwnerWebZoomContractPersists(t *testing.T) {
 		api.Handler().ServeHTTP(w, req)
 		return w
 	}
-	if got := request(http.MethodPut, "fullscreen_zoom", `{"value":"999"}`, false).Code; got != 401 {
+	if got := request(http.MethodPut, "zoom", `{"value":"999"}`, false).Code; got != 401 {
 		t.Fatal("unauthenticated", got)
 	}
 	for _, lang := range []string{"en", "de", "it", "vi"} {
@@ -54,12 +54,12 @@ func TestOwnerWebZoomContractPersists(t *testing.T) {
 		}
 	}
 	for _, zoom := range []int{300, 500, 999} {
-		w := request(http.MethodPut, "fullscreen_zoom", `{"value":"`+strconv.Itoa(zoom)+`"}`, true)
+		w := request(http.MethodPut, "zoom", `{"value":"`+strconv.Itoa(zoom)+`"}`, true)
 		if w.Code != 200 {
 			t.Fatal("write", zoom, w.Code, w.Body.String())
 		}
 		config.Use(path)
-		w = request(http.MethodGet, "fullscreen_zoom", "", true)
+		w = request(http.MethodGet, "zoom", "", true)
 		var field setting.Field
 		if err := json.Unmarshal(w.Body.Bytes(), &field); err != nil || w.Code != 200 || field.Min != 50 || field.Max != 999 || field.Value != strconv.Itoa(zoom) {
 			t.Fatal("restored web metadata", field, w.Code, err)
@@ -67,11 +67,11 @@ func TestOwnerWebZoomContractPersists(t *testing.T) {
 	}
 	before := config.AvatarSection.Read()
 	for _, bad := range []string{"49", "1000", "999.1", "NaN"} {
-		if w := request(http.MethodPut, "fullscreen_zoom", `{"value":"`+bad+`"}`, true); w.Code != 422 || !reflect.DeepEqual(config.AvatarSection.Read(), before) {
+		if w := request(http.MethodPut, "zoom", `{"value":"`+bad+`"}`, true); w.Code != 422 || !reflect.DeepEqual(config.AvatarSection.Read(), before) {
 			t.Fatal("invalid web write", bad, w.Code)
 		}
 	}
-	for _, axis := range []string{"fullscreen_x", "fullscreen_y"} {
+	for _, axis := range []string{"x", "y"} {
 		for _, v := range []string{"-500", "500"} {
 			if w := request(http.MethodPut, axis, `{"value":"`+v+`"}`, true); w.Code != 200 {
 				t.Fatal(axis, v, w.Code)
@@ -99,7 +99,7 @@ func TestOwnerBackgroundWebContract(t *testing.T) {
 	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
 	request := func(method, value string, auth bool) *httptest.ResponseRecorder {
 		data, _ := json.Marshal(map[string]string{"value": value})
-		req := httptest.NewRequest(method, "/api/v1/settings/avatar/fullscreen_background", strings.NewReader(string(data)))
+		req := httptest.NewRequest(method, "/api/v1/settings/avatar/background", strings.NewReader(string(data)))
 		req.TLS = &tls.ConnectionState{}
 		if auth {
 			req.SetBasicAuth("admin", "synthetic-owner")
@@ -125,7 +125,7 @@ func TestOwnerBackgroundWebContract(t *testing.T) {
 	if request(http.MethodPut, p, true).Code != 200 {
 		t.Fatal("write")
 	}
-	if request(http.MethodPut, "/missing.png", true).Code == 200 || config.AvatarSection.Read().FullscreenBackground != p {
+	if request(http.MethodPut, "/missing.png", true).Code == 200 || config.AvatarSection.Read().Background != p {
 		t.Fatal("invalid changed selection")
 	}
 }
@@ -175,7 +175,7 @@ func TestOwnerWebMouthIntensityContractPersists(t *testing.T) {
 			t.Fatal("invalid web write", bad, w.Code)
 		}
 	}
-	for _, axis := range []string{"fullscreen_x", "fullscreen_y"} {
+	for _, axis := range []string{"x", "y"} {
 		for _, v := range []string{"-500", "500"} {
 			if w := request(http.MethodPut, axis, `{"value":"`+v+`"}`, true); w.Code != 200 {
 				t.Fatal(axis, v, w.Code)
@@ -187,7 +187,7 @@ func TestOwnerWebMouthIntensityContractPersists(t *testing.T) {
 	}
 }
 
-func TestFullscreenOwnerWebPersistenceAndValidation(t *testing.T) {
+func TestPresentationOwnerWebPersistenceAndValidation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	config.Use(path)
 	registry := &setting.Registry{}
@@ -207,20 +207,20 @@ func TestFullscreenOwnerWebPersistenceAndValidation(t *testing.T) {
 		api.Handler().ServeHTTP(w, req)
 		return w
 	}
-	if request("fullscreen_zoom", "225", false).Code != 401 {
+	if request("zoom", "225", false).Code != 401 {
 		t.Fatal("owner guard")
 	}
-	for name, value := range map[string]string{"fullscreen_zoom": "225", "fullscreen_yaw": "-30", "fullscreen_pitch": "20", "fullscreen_x": "-50", "fullscreen_y": "75"} {
+	for name, value := range map[string]string{"zoom": "225", "yaw": "-30", "pitch": "20", "x": "-50", "y": "75"} {
 		if w := request(name, value, true); w.Code != 200 {
 			t.Fatal(name, w.Code, w.Body.String())
 		}
 	}
 	config.Use(path)
 	a := config.AvatarSection.Read()
-	if a.Mode() != "fullscreen" || a.FullscreenZoom != 225 || a.Zoom != 0 || a.Background != "" || a.FullscreenX != -50 {
+	if a.Zoom != 225 || a.X != -50 {
 		t.Fatal("persisted independent settings", a)
 	}
-	for name, value := range map[string]string{"fullscreen_zoom": "1000", "fullscreen_pitch": "86", "fullscreen_yaw": "181", "fullscreen_x": "501", "fullscreen_y": "NaN", "fullscreen_background": "/not-present.png"} {
+	for name, value := range map[string]string{"zoom": "1000", "pitch": "86", "yaw": "181", "x": "501", "y": "NaN", "background": "/not-present.png"} {
 		if request(name, value, true).Code != 422 || config.AvatarSection.Read() != a {
 			t.Fatal("invalid mutated settings", name)
 		}
