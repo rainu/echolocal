@@ -16,6 +16,7 @@ import (
 
 	claw "github.com/ygelfand/echolocal/internal/feature/openclaw"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
+	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
@@ -117,9 +118,10 @@ func automationTarget(v Slot, invalid bool, sessionID, prompt string) (Slot, err
 }
 
 type automationLaunch struct {
-	bound  *connection.TalkBinding
-	result chan error
-	once   sync.Once
+	keepApp bool
+	bound   *connection.TalkBinding
+	result  chan error
+	once    sync.Once
 }
 
 func (l *automationLaunch) notify(err error) {
@@ -132,7 +134,14 @@ func (l *automationLaunch) notify(err error) {
 // validates before opening audio, and returns success only after transport and
 // audio are ready. Defaults are copied from assistant 1, never persisted.
 func (m *Manager) StartAutomation(ctx context.Context, sessionID, prompt string, haBusy bool) error {
+	return m.startAutomation(ctx, sessionID, prompt, haBusy, nil, 0)
+}
+func (m *Manager) startAutomation(ctx context.Context, sessionID, prompt string, haBusy bool, expected *chatapp.Session, generationFence uint64) error {
 	m.mu.Lock()
+	if expected != nil && m.generation != generationFence {
+		m.mu.Unlock()
+		return errors.New("talk_changed")
+	}
 	if mictest.Active() || m.active || m.transfer != nil {
 		m.mu.Unlock()
 		return errors.New("talk_already_active")
@@ -192,6 +201,11 @@ func (m *Manager) StartAutomation(ctx context.Context, sessionID, prompt string,
 			return fail(errors.New("talk_invalid_session"))
 		}
 	}
+	if expected != nil {
+		if err := validateAppSession(callCtx, bound, *expected); err != nil {
+			return fail(err)
+		}
+	}
 	if ctx.Err() != nil || callCtx.Err() != nil {
 		return fail(errors.New("talk_start_cancelled"))
 	}
@@ -201,7 +215,7 @@ func (m *Manager) StartAutomation(ctx context.Context, sessionID, prompt string,
 	m.recovery = nil
 	m.error, m.forcedMuted = false, false
 	m.mu.Unlock()
-	launch := &automationLaunch{bound: bound, result: make(chan error, 1)}
+	launch := &automationLaunch{bound: bound, result: make(chan error, 1), keepApp: expected != nil}
 	go func() { defer close(done); m.activate(callCtx, cancel, 0, generation, &v, launch) }()
 	select {
 	case err := <-launch.result:

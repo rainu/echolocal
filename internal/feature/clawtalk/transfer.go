@@ -9,6 +9,7 @@ import (
 	"time"
 
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
+	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	"github.com/ygelfand/libcountertop/pkg/say"
 )
@@ -25,6 +26,7 @@ type transferRequest struct {
 	announce   func(context.Context, string) error
 	open       func(*transferRequest, Slot) error
 	stopSetup  func() bool
+	validate   func(context.Context) error
 }
 
 // TransferResult is an acceptance receipt, not a claim that the target opened.
@@ -48,11 +50,18 @@ func (r *TransferResult) ActionResultDelivered(ok bool) {
 // PrepareTransfer acts on the device's current Talk, irrespective of invocation
 // origin. The local generation only fences this operation after it is accepted.
 func (m *Manager) PrepareTransfer(ctx context.Context, target string) (*TransferResult, error) {
+	return m.prepareTransfer(ctx, target, nil, 0)
+}
+func (m *Manager) prepareTransfer(ctx context.Context, target string, expected *chatapp.Session, generation uint64) (*TransferResult, error) {
 	agent, valid := sessionAgent(target)
 	if !valid {
 		return nil, errors.New("talk_invalid_session")
 	}
 	m.mu.Lock()
+	if expected != nil && m.generation != generation {
+		m.mu.Unlock()
+		return nil, errors.New("talk_changed")
+	}
 	if m.transfer != nil {
 		m.mu.Unlock()
 		return nil, errors.New("talk_transfer_busy")
@@ -79,6 +88,10 @@ func (m *Manager) PrepareTransfer(ctx context.Context, target string) (*Transfer
 	r := &transferRequest{ctx: work, cancel: cancel, generation: m.generation, backend: b, bound: bound,
 		previous: m.currentSlot, target: m.currentSlot, delivered: make(chan bool, 1)}
 	r.announce, r.open = b.AnnounceHandoff, m.openTransferred
+	if expected != nil {
+		target := *expected
+		r.validate = func(ctx context.Context) error { return validateAppSession(ctx, bound, target) }
+	}
 	r.target.Context, r.target.Agent, r.target.Resume, r.target.OpenClaw = target, agent, true, true
 	m.transfer, m.transferState, m.transferReason = r, "validating", ""
 	m.mu.Unlock()
@@ -87,6 +100,9 @@ func (m *Manager) PrepareTransfer(ctx context.Context, target string) (*Transfer
 	lookup, done := context.WithTimeout(ctx, 15*time.Second)
 	stop := context.AfterFunc(work, done)
 	sessions, err := AutomationSessions(lookup, bound)
+	if err == nil && r.validate != nil {
+		err = r.validate(lookup)
+	}
 	stop()
 	done()
 	found := false
@@ -193,6 +209,12 @@ func (m *Manager) runTransfer(r *transferRequest) {
 		state, reason = "failed", err.Error()
 		return
 	}
+	if r.validate != nil {
+		if err := r.validate(r.ctx); err != nil {
+			state, reason = "failed", "talk_session_changed"
+			return
+		}
+	}
 	m.mu.Lock()
 	if m.transfer != r || !m.active || m.generation != r.generation || r.ctx.Err() != nil {
 		m.mu.Unlock()
@@ -255,6 +277,12 @@ func (m *Manager) waitTransferRelease(ctx context.Context) error {
 	}
 }
 func (m *Manager) openTransferred(r *transferRequest, v Slot) error {
+	// Validate only the requested target, never block recovery to the old target.
+	if r.validate != nil && v.Context == r.target.Context {
+		if err := r.validate(r.ctx); err != nil {
+			return err
+		}
+	}
 	m.mu.Lock()
 	if m.transfer != r || m.active || r.ctx.Err() != nil {
 		m.mu.Unlock()

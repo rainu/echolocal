@@ -103,6 +103,8 @@ func (m Model) Key() string {
 }
 
 type State struct {
+	Live                                                                        LiveTalk
+	TalkAction                                                                  string
 	Sessions                                                                    []Session
 	Groups                                                                      []string
 	Selected                                                                    Session
@@ -132,6 +134,9 @@ func unreadAttempt(epoch, gen uint64, s Session) readAttempt {
 }
 
 type App struct {
+	liveTalk      func() LiveTalk
+	activateTalk  func(context.Context, Session, LiveTalk) (string, error)
+	observedTalk  LiveTalk
 	mu            sync.Mutex
 	state         State
 	drafts        map[string]string
@@ -198,7 +203,7 @@ func (a *App) Close() {
 	id := a.talkID
 	a.state.Stopping = a.state.Talk
 	a.mu.Unlock()
-	if id != 0 && a.followTalk == nil {
+	if id != 0 && a.followTalk == nil && a.liveTalk == nil {
 		a.stopTalk(id)
 	}
 	if rpc != nil && key != "" {
@@ -298,7 +303,7 @@ func (a *App) loop(ctx context.Context, epoch uint64) {
 		case <-tick.C:
 			a.SyncTalk()
 			a.mu.Lock()
-			changed := a.followTalk == nil && a.state.Talk && !a.talkBusy()
+			changed := a.followTalk == nil && a.liveTalk == nil && a.state.Talk && !a.talkBusy()
 			if changed {
 				a.state.Talk = false
 				a.state.Stopping = false
@@ -359,7 +364,7 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 	// archived or beyond the sidebar page). Resolve only that exact incarnation.
 	a.SyncTalk()
 	a.mu.Lock()
-	bound, following := a.state.Selected, a.state.FollowingTalk
+	bound, following := a.state.Selected, a.state.FollowingTalk || (a.state.Live.Active && sameSession(a.state.Selected, a.state.Live.Session))
 	a.mu.Unlock()
 	listed := false
 	for _, row := range rows {
@@ -500,7 +505,7 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 func (a *App) Select(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.state.FollowingTalk || a.state.Busy || a.state.Talk || a.talkBusy() {
+	if a.state.Busy || (a.liveTalk == nil && (a.state.FollowingTalk || a.state.Talk || a.talkBusy())) || a.state.Live.Pending {
 		a.state.Notice = "stop_first"
 		go a.redraw()
 		return
@@ -661,6 +666,10 @@ func (a *App) SetModel(key string, generation ...uint64) {
 	})
 }
 func (a *App) Talk(generation ...uint64) {
+	if a.liveTalk != nil {
+		a.sessionTalk(generation...)
+		return
+	}
 	a.mu.Lock()
 	if len(generation) > 0 && generation[0] != a.state.Generation {
 		a.mu.Unlock()

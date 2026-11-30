@@ -9,6 +9,10 @@ func (a *App) FollowTalk(bound func() (Session, uint64)) {
 	a.SyncTalk()
 }
 func (a *App) SyncTalk() {
+	if a.liveTalk != nil {
+		a.syncLiveTalk()
+		return
+	}
 	if a.followTalk == nil {
 		return
 	}

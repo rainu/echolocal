@@ -25,7 +25,9 @@ func extendTalkAvatar(look *widgets.UI, o *screens.Options, _ func() *screens.Ap
 					v := newClawAppView(look, p.ConversationBinding)
 					v.returnAvatar = p.SwitchMode
 					v.talkPage = p
-					v.app.FollowTalk(p.BoundConversation)
+					if p.LiveConversation != nil {
+						v.watchTalk(p.LiveConversation)
+					}
 					return v
 				})
 				if view == nil {

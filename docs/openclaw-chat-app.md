@@ -4,8 +4,7 @@ Refs #32. The home action rail and app launcher open a dedicated native app,
 not a settings page. The left sidebar lists existing non-archived sessions,
 using the Gateway's custom group catalog/category and order. Groups collapse
 locally; session selection and drafts survive reconnects while the app is open.
-The sidebar can be hidden explicitly. Home/back exits the app and stops only
-Talk owned by this app. Existing connection/pairing settings are unchanged.
+The sidebar can be hidden explicitly. Home/back exits only the app; the current Talk continues. Existing connection/pairing settings are unchanged.
 
 ## Protocol and authority
 
@@ -38,22 +37,40 @@ Verified against the installed Gateway protocol and Control UI implementation:
 
 Unavailable scopes/actions, lost connections, history errors and uncertain sends
 are visible. Session identity replacement/removal disables actions until the user
-selects a current row again. Sending, model mutation, and active/draining Talk
-block session switching. Late callbacks are fenced by view and selection epochs.
+selects a current row again. Sending, model mutation, and an in-flight Talk action block session switching.
+An established Talk does not lock browsing; selection never retargets speech. Late callbacks are fenced by view and selection epochs.
 
 ## Talk
 
-The existing local Talk manager now accepts an explicit existing session key.
-It reuses assistant slot 1's voice/provider/model/ending/timeout preferences,
-but does not rewrite that slot or generate a new session. The app stays visible
-with the selected session identity and a Stop Talk control. Existing microphone,
-privacy mute, audio ownership, captions, transcript persistence and connection
-fences remain in use. Stop retains the selection fence until audio teardown has
-finished. Leaving the app cancels its owned generation, not a later wake-word call.
+Refs #115. One touch action resolves the selected existing session and current
+Talk generation when activated. With no Talk it uses the established call/start
+path, copying assistant 1 preferences without creating a text session or changing
+stored defaults. With Talk elsewhere it submits the existing device-local
+handoff: audible confirmation, close/create and recovery on failed target setup.
+The acceptance receipt is not completion. Pending, completed, recovered and failed
+outcomes are observed separately. No public stop/start actions are chained.
 
-The Talk protocol accepts `sessionKey`, not an expected session ID. External
-session resets racing a live voice call are governed by the Gateway's Talk
-lifecycle; the app never silently switches speech to another selected key.
+The selected transcript and live voice target are distinct. Browsing another
+session does not move speech; the live target remains visible, and only its
+matching transcript receives transient captions. Actual target/generation changes
+(including external transfer) select the new target and clear stale history.
+Temporary metadata gaps never fall back to another transcript. Selecting the
+already active target shows “Talk active”; pressing it cannot hang up, duplicate
+or redundantly transfer the call. Explicit Stop and microphone controls remain
+separate. Avatar navigation keeps the same activation running.
+
+Start/transfer validate the selected session incarnation on the exact operator
+socket. Generation fences reject a call replaced during lookup, and the manager's
+existing reservation prevents parallel starts/transfers. Target identity is
+rechecked before transfer teardown and target opening; recovery remains available
+when it changes. Failed setup does not report an active call. View/selection epochs
+reject stale callbacks; hiding/closing the app never stops an established Talk.
+A covered app resumes its operator observer when shown again after avatar
+navigation or call teardown; a retired frame cannot reopen a removed app.
+
+The Talk protocol accepts `sessionKey`, not an expected session ID. External resets
+racing the final create request remain governed by the Gateway's Talk lifecycle;
+preflight checks cannot make this protocol interval atomic.
 
 ## Verification
 
