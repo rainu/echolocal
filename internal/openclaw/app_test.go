@@ -73,3 +73,16 @@ func TestTalkConversationBindingCannotAdoptNewSocketOrWriteWithReadGrant(t *test
 		t.Fatal("old observer crossed reconnect", err)
 	}
 }
+
+func TestCreationUsesOnlyOperatorWriteGrant(t *testing.T) {
+	if appScope("sessions.create") != "write" || appScope("agents.list") != "read" {
+		t.Fatal("incorrect scope")
+	}
+	c := New(t.TempDir()+"/ui.json", "test")
+	c.rpc = newRPCLink(nil)
+	c.granted = []string{"operator.sessions.read"}
+	b, _ := c.BindApp()
+	if err := b.Call(context.Background(), "sessions.create", nil, nil); err == nil || err.Error() != "app_scope_required" {
+		t.Fatal("creation borrowed write authority", err)
+	}
+}

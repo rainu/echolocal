@@ -145,3 +145,45 @@ inferred from role, message text or provisional/final status. Role alignment,
 timestamps, typography and message padding remain unchanged.
 
 The top toolbar starts with Home at the far left, then Sessions, Refresh and Model.
+
+## Creating independent sessions
+
+Refs #120. The touch toolbar exposes **New session** even when no session is
+selected. The creation form uses the connected operator's default agent from
+`agents.list`; if agent selection is required or no default is accessible, it
+does not guess. `models.list({agentId,includeDetails:true})` provides current
+models, availability/manual-selection flags, per-model `thinkingLevels` and
+defaults. Agent defaults are shown explicitly. Missing effort metadata exposes
+only the default, never a hard-coded list. Changing models preserves an explicit
+effort selection; unsupported combinations are rejected rather than substituted.
+
+An optional message distinguishes **Create empty session** from **Create and
+send**. The app submits `sessions.create` with a random explicit dashboard key,
+an idempotency key, the agent, and only the selected model/thinking overrides.
+The optional initial message is part of the same request; no separate send or
+voice call is started. Creation requires the existing operator write grant;
+catalog reads use the existing read grant. Older/unsupported APIs fail visibly.
+
+Before dispatch, an owner-only, atomically replaced and synced local journal
+stores the pending request, including its optional draft. Fields freeze after
+submission. Double taps are serialized. Explicit retries, including after app
+close or process restart, reuse the exact key, idempotency key and payload.
+Reconnect never automatically replays a mutation. Invalid/corrupt or unwritable
+journal state blocks creation. The journal is removed only after a confirmed
+receipt. Unconfirmed/rejected requests remain frozen and retryable; navigating
+back does not discard them or manufacture a new request.
+
+Only a matching receipt with a non-empty session incarnation is adopted. The
+session is inserted, selected and loaded through the existing history observer.
+Run acceptance and initial-run failure/unconfirmed state are distinct. A
+returned model/effort mismatch is visible, not presented as the chosen settings
+being applied. Stale list reads cannot overwrite a newly selected session.
+A late receipt after leaving the view cannot retarget that retired view.
+Creating a text session never starts, stops or transfers Live Talk.
+
+Controller tests cover empty creation, dynamic choices, invalid/unavailable
+selections, oversized messages, double taps, immutable uncertain retries,
+wrong receipts, initial-run failure, late replies, unchanged Talk, and journal
+restart/recovery boundaries. Native layout tests cover English/German forms and
+model/effort pickers at normal and keyboard-contracted sizes. Hardware evidence
+and platform-specific test limitations belong to the PR for the tested commit.
