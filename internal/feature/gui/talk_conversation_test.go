@@ -85,10 +85,10 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 				if state.Selected.Key != "agent:test:bound" || len(state.Messages) != 30 || state.TalkGeneration != 7 {
 					t.Fatal("not exact current transcript", state.Selected, len(state.Messages))
 				}
-				for _, id := range []string{"claw-app", "claw-sidebar", "claw-title", "claw-avatar", "claw-microphone", "claw-talk"} {
+				for _, id := range []string{"claw-app", "claw-sidebar", "claw-title", "claw-avatar", "claw-talk", "claw-talk-state"} {
 					avatarCaptionShape(t, root, id)
 				}
-				for _, id := range []string{"claw-new-session", "claw-send", fmt.Sprintf("claw-compose-%d", state.Generation)} {
+				for _, id := range []string{"claw-microphone", "claw-model", "claw-new-session", "claw-send", fmt.Sprintf("claw-compose-%d", state.Generation)} {
 					if avatarCaptionFind(root, id) != nil {
 						t.Fatal("Talk still shows text composer", id)
 					}
@@ -100,7 +100,7 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 				if avatarCaptionFind(root, "talk-avatar-canvas") != nil {
 					t.Fatal("split avatar retained")
 				}
-				for _, id := range []string{"claw-avatar", "claw-talk", "claw-microphone"} {
+				for _, id := range []string{"claw-avatar", "claw-talk"} {
 					s := avatarCaptionShape(t, root, id)
 					if s.Y < 0 || s.Y+s.Height > float32(size[1])+.5 || s.X < 0 || s.X+s.Width > float32(size[0])+.5 {
 						t.Fatal("control unreachable", id, s)

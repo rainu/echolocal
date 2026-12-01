@@ -41,7 +41,6 @@ type clawAppView struct {
 	toolOpen                       map[string]bool
 	toolSession                    string
 	sidebar                        bool
-	models                         bool
 	historyGeneration              uint64
 	historyCount                   int
 	historySize                    int
@@ -129,8 +128,7 @@ var appWords = map[string][2]string{
 	"talk_transfer_failed":   {"Talk transfer did not complete. Check the current target before retrying.", "Talk-Wechsel nicht abgeschlossen. Vor erneutem Versuch aktuelles Ziel prüfen."},
 	"avatar":                 {"Avatar", "Avatar"},
 	"read_failed":            {"Read status could not be saved.", "Lesestatus konnte nicht gespeichert werden."},
-	"mute":                   {"Mute mic", "Mikrofon stumm"}, "unmute": {"Unmute mic", "Mikrofon freigeben"},
-	"activity": {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Wait for the current action before switching sessions.", "Vor dem Sitzungswechsel die laufende Aktion abwarten."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk is running in this session.", "Talk läuft in dieser Sitzung."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
+	"activity":               {"Assistant is working…", "Assistent arbeitet…"}, "sessions": {"Sessions", "Sitzungen"}, "home": {"Home", "Startseite"}, "send": {"Send", "Senden"}, "talk": {"Talk", "Sprechen"}, "stop": {"Stop Talk", "Talk beenden"}, "stopping": {"Stopping…", "Wird beendet…"}, "model": {"Model", "Modell"}, "refresh": {"Refresh", "Aktualisieren"}, "older": {"Older messages", "Ältere Nachrichten"}, "tail": {"Latest messages", "Neueste Nachrichten"}, "empty": {"No sessions", "Keine Sitzungen"}, "choose": {"Choose a session on the left", "Links eine Sitzung auswählen"}, "compose": {"Message to selected session", "Nachricht an ausgewählte Sitzung"}, "ungrouped": {"Ungrouped", "Ohne Gruppe"}, "loading": {"Loading…", "Wird geladen…"}, "disconnected": {"Disconnected. Check the existing connection settings.", "Getrennt. Bestehende Verbindungseinstellungen prüfen."}, "unavailable": {"Unavailable or missing operator permissions. Refresh to retry.", "Nicht verfügbar oder Operator-Berechtigung fehlt. Zum Wiederholen aktualisieren."}, "session_changed": {"Session changed or removed. Select it again before continuing.", "Sitzung geändert oder entfernt. Vor dem Fortsetzen erneut auswählen."}, "stop_first": {"Wait for the current action before switching sessions.", "Vor dem Sitzungswechsel die laufende Aktion abwarten."}, "history_failed": {"History unavailable. Refresh to retry.", "Verlauf nicht verfügbar. Zum Wiederholen aktualisieren."}, "action_failed": {"Action unavailable or rejected; no automatic retry.", "Aktion nicht verfügbar oder abgelehnt; keine automatische Wiederholung."}, "sending": {"Sending…", "Wird gesendet…"}, "sent": {"Message accepted", "Nachricht angenommen"}, "delivery_uncertain": {"Delivery not confirmed. Check history. Send again retries the same message ID.", "Zustellung unbestätigt. Verlauf prüfen. Erneutes Senden verwendet dieselbe Nachrichten-ID."}, "model_changed": {"Model changed", "Modell geändert"}, "talk_ended": {"Talk ended. Check Talk settings/diagnostics if unexpected.", "Talk beendet. Bei unerwartetem Ende Talk-Einstellungen/Diagnose prüfen."}, "talk_active": {"Talk is running in this session.", "Talk läuft in dieser Sitzung."}, "talk_failed": {"Talk unavailable. Check Talk permissions/settings.", "Talk nicht verfügbar. Talk-Berechtigung/Einstellungen prüfen."}, "default": {"Agent default", "Agent-Standard"}, "user": {"You", "Du"}, "assistant": {"Assistant", "Assistent"},
 }
 
 func appText(key string) string {
@@ -215,26 +213,14 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	talkButton := v.button("claw-talk", talkLabel, s.Live.Pending || s.Busy || !s.Connected || s.Selected.Key == "", func() { v.app.Talk(s.Generation) })
 	footerActions := []gogui.View{}
 	if s.Live.Active || s.Live.Pending {
-		muted := clawtalk.Get().Status().State == talk.Muted
-		label := appText("mute")
-		if muted {
-			label = appText("unmute")
-		}
-		controls = append(controls, v.button("claw-microphone", label, false, func() { clawtalk.Get().SetInputMutedOwned(s.TalkGeneration, !muted) }))
 		if v.returnAvatar == nil {
 			footerActions = append(footerActions, v.button("claw-avatar", appText("avatar"), false, func() { clawtalk.Get().ShowAppAvatar(s.TalkGeneration) }))
 		}
 		footerActions = append(footerActions, v.button("claw-stop", appText("stop"), false, func() { clawtalk.Get().StopOwned(s.TalkGeneration) }))
 	}
 
-	controls = append(controls, v.button("claw-model", appText("model"), locked || !s.Connected || s.Selected.Key == "", func() {
-		v.models = !v.models
-		if v.models {
-			v.app.LoadModels()
-		}
-	}))
 	if v.returnAvatar == nil {
-		controls = append(controls, v.button("claw-new-session", appText("new_session"), s.Busy || s.Live.Pending, func() { v.models = false; v.app.NewSession() }))
+		controls = append(controls, v.button("claw-new-session", appText("new_session"), s.Busy || s.Live.Pending, v.app.NewSession))
 	}
 	if s.Creation.Open {
 		return v.creationView(w, s, height, controls)
@@ -251,8 +237,10 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	if s.Live.Active && s.Live.Session.Key != "" {
 		main = append(main, v.text("Talk: "+s.Live.Session.Title()))
 	}
-	if s.Talk {
-		main = append(main, v.text(say.T("clawtalk.state."+string(clawtalk.Get().Status().State))))
+	if s.Live.Active || s.Talk {
+		// Read-only, including while browsing a different session. Do not use
+		// the legacy muted-state translation which claims the call has ended.
+		main = append(main, gogui.Text(gogui.TextCfg{ID: "claw-talk-state", Text: appTalkStateLabel(clawtalk.Get().Status().State), Mode: gogui.TextModeWrap}))
 	}
 	if s.Active {
 		main = append(main, v.text(appText("activity")))
@@ -263,82 +251,70 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	if s.Notice != "" {
 		main = append(main, v.text(appText(s.Notice)))
 	}
-	if v.models {
-		modelViews := []gogui.View{v.button("claw-model-default", appText("default"), locked, func() { v.app.SetModel("", s.Generation); v.models = false })}
-		if !s.ModelsReady {
-			modelViews = append(modelViews, v.text(appText("loading")))
-		}
-		for i, m := range s.Models {
-			key := m.Key()
-			modelViews = append(modelViews, v.button(fmt.Sprintf("claw-model-%d", i), key, locked, func() { v.app.SetModel(key, s.Generation); v.models = false }))
-		}
-		main = append(main, gogui.Column(gogui.ContainerCfg{ID: "claw-model-list", Sizing: gogui.FillFill, Scrollable: true, Content: modelViews}))
-	} else {
-		messages := []gogui.View{}
-		var captions []talk.Caption
-		if s.Talk {
-			captions = clawtalk.Get().CaptionsFor(s.TalkGeneration)
-		}
-		entries := v.messageEntries(s, captions)
-		size := 0
-		inspectTools := false
-		loc, err := tz.Location(timesync.Get().Zone())
-		if err != nil || loc == nil {
-			loc = time.UTC
-		}
-		for i, m := range entries {
-			if len(m.tools) > 0 {
-				inspectTools = inspectTools || v.toolOpen[toolViewID("group:"+m.tools[0].Key)]
-				for _, tool := range m.tools {
-					size += len(tool.Input) + len(tool.Output) + len(tool.Status)
-				}
-				messages = append(messages, v.toolGroup(m.tools))
-				continue
-			}
-			size += len(m.text)
-			messages = append(messages, v.message(w, fmt.Sprintf("claw-message-%d", i), m.role, m.text, appMessageLabel(m.role, m.timestamp, loc), m.live))
-		}
-
-		historyID := fmt.Sprintf("claw-history-%d", s.Generation)
-		changed := v.historyGeneration != s.Generation
-		tail := changed || (v.followTail && !inspectTools && (resized || v.historyCount != len(entries) || v.historySize != size))
-		v.historyGeneration = s.Generation
-		v.historyCount = len(entries)
-		v.historySize = size
-		main = append(main, gogui.Column(gogui.ContainerCfg{ID: historyID, Sizing: gogui.FillFill, Padding: gogui.PaddingSmall, Spacing: gogui.SpacingSmall, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Content: messages,
-			AmendLayout: func(e gogui.EventCtx) {
-				if !tail && v.followTail && s.HistoryReady {
-					e.Window.QueueCommand(func(*gogui.Window) { v.app.ReadVisible(s.Generation, s.Selected) })
-				}
-				if tail {
-					e.Window.QueueCommand(func(w *gogui.Window) {
-						for _, id := range w.ResolveID(historyID) {
-							w.ScrollVerticalTo(id, -1e9)
-						}
-						v.followTail = true
-						if s.HistoryReady {
-							v.app.ReadVisible(s.Generation, s.Selected)
-						}
-					})
-				}
-			},
-			OnScroll: func(e gogui.EventCtx) {
-				ids := e.Window.ResolveID(historyID)
-				if len(ids) != 1 {
-					return
-				}
-				id := ids[0]
-				offset := e.Window.ScrollVerticalOffset(id)
-				v.followTail = !inspectTools && e.Window.ScrollVerticalPct(id) >= 0.98
-				if v.followTail && s.HistoryReady {
-					v.app.ReadVisible(s.Generation, s.Selected)
-				}
-				if offset >= 0 && s.Older != "" && !locked && !s.Loading {
-					v.app.Older()
-				}
-			},
-		}))
+	messages := []gogui.View{}
+	var captions []talk.Caption
+	if s.Talk {
+		captions = clawtalk.Get().CaptionsFor(s.TalkGeneration)
 	}
+	entries := v.messageEntries(s, captions)
+	size := 0
+	inspectTools := false
+	loc, err := tz.Location(timesync.Get().Zone())
+	if err != nil || loc == nil {
+		loc = time.UTC
+	}
+	for i, m := range entries {
+		if len(m.tools) > 0 {
+			inspectTools = inspectTools || v.toolOpen[toolViewID("group:"+m.tools[0].Key)]
+			for _, tool := range m.tools {
+				size += len(tool.Input) + len(tool.Output) + len(tool.Status)
+			}
+			messages = append(messages, v.toolGroup(m.tools))
+			continue
+		}
+		size += len(m.text)
+		messages = append(messages, v.message(w, fmt.Sprintf("claw-message-%d", i), m.role, m.text, appMessageLabel(m.role, m.timestamp, loc), m.live))
+	}
+
+	historyID := fmt.Sprintf("claw-history-%d", s.Generation)
+	changed := v.historyGeneration != s.Generation
+	tail := changed || (v.followTail && !inspectTools && (resized || v.historyCount != len(entries) || v.historySize != size))
+	v.historyGeneration = s.Generation
+	v.historyCount = len(entries)
+	v.historySize = size
+	main = append(main, gogui.Column(gogui.ContainerCfg{ID: historyID, Sizing: gogui.FillFill, Padding: gogui.PaddingSmall, Spacing: gogui.SpacingSmall, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Content: messages,
+		AmendLayout: func(e gogui.EventCtx) {
+			if !tail && v.followTail && s.HistoryReady {
+				e.Window.QueueCommand(func(*gogui.Window) { v.app.ReadVisible(s.Generation, s.Selected) })
+			}
+			if tail {
+				e.Window.QueueCommand(func(w *gogui.Window) {
+					for _, id := range w.ResolveID(historyID) {
+						w.ScrollVerticalTo(id, -1e9)
+					}
+					v.followTail = true
+					if s.HistoryReady {
+						v.app.ReadVisible(s.Generation, s.Selected)
+					}
+				})
+			}
+		},
+		OnScroll: func(e gogui.EventCtx) {
+			ids := e.Window.ResolveID(historyID)
+			if len(ids) != 1 {
+				return
+			}
+			id := ids[0]
+			offset := e.Window.ScrollVerticalOffset(id)
+			v.followTail = !inspectTools && e.Window.ScrollVerticalPct(id) >= 0.98
+			if v.followTail && s.HistoryReady {
+				v.app.ReadVisible(s.Generation, s.Selected)
+			}
+			if offset >= 0 && s.Older != "" && !locked && !s.Loading {
+				v.app.Older()
+			}
+		},
+	}))
 	if v.returnAvatar == nil {
 		composerStyle := appSmallStyle(v)
 		composerStyle.Size = 22
@@ -401,7 +377,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 					if s.Selected.Key == key {
 						label = "● " + label
 					}
-					side = append(side, v.listButton(w, fmt.Sprintf("claw-session-%d-%d", gi, si), label, selectionLocked, func() { v.app.Select(key); v.models = false }, appSessionColor(session, s.Selected.Key == key && s.Active, widgets.Color(v.look.Palette().Text))))
+					side = append(side, v.listButton(w, fmt.Sprintf("claw-session-%d-%d", gi, si), label, selectionLocked, func() { v.app.Select(key) }, appSessionColor(session, s.Selected.Key == key && s.Active, widgets.Color(v.look.Palette().Text))))
 				}
 			}
 		}
@@ -804,4 +780,12 @@ func (v *clawAppView) toolDetailText(body string) gogui.View {
 	style.Size = 20
 	// Plain text intentionally avoids executing embedded widgets, media or links.
 	return gogui.Text(gogui.TextCfg{Text: body, TextStyle: style, Mode: gogui.TextModeWrap, Sizing: gogui.FillFit})
+}
+
+// Muting cuts input, not the live conversation or its output.
+func appTalkStateLabel(state talk.State) string {
+	if state == talk.Muted {
+		return say.T("camera.muted")
+	}
+	return say.T("clawtalk.state." + string(state))
 }
