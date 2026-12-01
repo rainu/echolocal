@@ -53,7 +53,7 @@ func (a *App) NewSession() {
 		a.NewSession()
 		return
 	}
-	if a.state.Busy || a.state.Live.Pending || !a.state.Connected || a.rpc == nil || a.ctx == nil {
+	if a.state.CreationGuard || a.state.Busy || a.state.Live.Pending || !a.state.Connected || a.rpc == nil || a.ctx == nil {
 		a.mu.Unlock()
 		return
 	}
@@ -182,7 +182,7 @@ func (a *App) CreateSession() {
 		a.redraw()
 		return
 	}
-	if c.Busy || a.state.Busy || a.state.Live.Pending || !a.state.Connected || a.rpc == nil || a.ctx == nil {
+	if a.state.CreationGuard || c.Busy || a.state.Busy || a.state.Live.Pending || !a.state.Connected || a.rpc == nil || a.ctx == nil {
 		a.mu.Unlock()
 		return
 	}
@@ -266,6 +266,8 @@ func (a *App) CreateSession() {
 			a.drafts[a.state.Selected.Key] = a.state.Draft
 			a.state.Selected = session
 			a.state.Generation++
+			a.state.CreationGuard = true
+			go a.releaseCreationGuard(epoch)
 			a.state.Draft, a.state.Older = "", ""
 			a.state.Messages, a.state.Conversation, a.olderMessages = nil, nil, nil
 			a.state.InFlight = nil
@@ -306,4 +308,21 @@ func appendSession(rows []Session, s Session) []Session {
 		}
 	}
 	return append(rows, s)
+}
+
+// Absorb the second half of a submit double tap across the form/transcript
+// transition. History can load underneath, but stale controls cannot act.
+func (a *App) releaseCreationGuard(epoch uint64) {
+	timer := time.NewTimer(1500 * time.Millisecond)
+	defer timer.Stop()
+	<-timer.C
+	a.mu.Lock()
+	current := a.epoch == epoch
+	if current {
+		a.state.CreationGuard = false
+	}
+	a.mu.Unlock()
+	if current {
+		a.redraw()
+	}
 }

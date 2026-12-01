@@ -187,3 +187,11 @@ wrong receipts, initial-run failure, late replies, unchanged Talk, and journal
 restart/recovery boundaries. Native layout tests cover English/German forms and
 model/effort pickers at normal and keyboard-contracted sizes. Hardware evidence
 and platform-specific test limitations belong to the PR for the tested commit.
+
+
+A short, non-interactive creation receipt absorbs the second tap across the
+form-to-conversation transition. Selection/send/Talk callbacks are fenced during
+this interval; history still loads and ordinary browsing resumes automatically.
+The pending journal budget accounts for JSON escaping of the full allowed draft.
+The avatar-bound Talk transcript does not expose a second creation form or own
+the main app's pending journal; session creation remains in the independent app.

@@ -3,6 +3,7 @@ package chatapp
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,22 @@ func TestCreationJournalFailsClosed(t *testing.T) {
 		if n != 0 {
 			t.Fatal("unsafe mutation after storage failure")
 		}
+	}
+}
+
+func TestCreationJournalEscapedMessageFitsRestartBudget(t *testing.T) {
+	f := &createRPC{fail: true}
+	a := createFixture(f)
+	path := filepath.Join(t.TempDir(), "pending.json")
+	a.CreationJournal(path)
+	readyCreate(t, a)
+	message := strings.Repeat("\x00", 16000)
+	a.CreationDraft(message)
+	a.CreateSession()
+	wait(t, func() bool { return !a.Snapshot().Creation.Busy })
+	b := createFixture(f)
+	b.CreationJournal(path)
+	if !b.Snapshot().Creation.Submitted || b.Snapshot().Creation.Message != message {
+		t.Fatal("valid escaped draft rejected on restart")
 	}
 }

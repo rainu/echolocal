@@ -69,7 +69,9 @@ func newClawAppView(look *widgets.UI, bindings ...func() (chatapp.RPC, error)) *
 		func(s chatapp.Session) (uint64, error) {
 			return m.StartSession(s.Key, voice.Get().Turn().Busy() || voice.Get().Turn().Pending())
 		}, m.StopOwned, m.Busy)
-	v.app.CreationJournal(layout.StateDir + "/openclaw-pending-creation.json")
+	if len(bindings) == 0 {
+		v.app.CreationJournal(layout.StateDir + "/openclaw-pending-creation.json")
+	}
 	v.watchTalk(m.AppTalkState)
 	return v
 }
@@ -197,6 +199,9 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	if v.look.Editor.Typing(w) && v.look.Editor.Top > 0 {
 		height = v.look.Editor.Top
 	}
+	if s.CreationGuard {
+		return gogui.Column(gogui.ContainerCfg{ID: "claw-create-receipt", Sizing: gogui.FillFixed, Height: height, Padding: gogui.PaddingSmall, Content: []gogui.View{v.text(appText("created"))}})
+	}
 	resized := v.historyHeight != height
 	v.historyHeight = height
 	locked := s.Busy || s.Live.Active || s.Live.Pending
@@ -230,7 +235,9 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 			v.app.LoadModels()
 		}
 	}))
-	controls = append(controls, v.button("claw-new-session", appText("new_session"), s.Busy || s.Live.Pending || !s.Connected, func() { v.models = false; v.createPicker = ""; v.app.NewSession() }))
+	if v.returnAvatar == nil {
+		controls = append(controls, v.button("claw-new-session", appText("new_session"), s.Busy || s.Live.Pending || !s.Connected, func() { v.models = false; v.createPicker = ""; v.app.NewSession() }))
+	}
 	if s.Creation.Open {
 		return v.creationView(w, s, height, controls)
 	}

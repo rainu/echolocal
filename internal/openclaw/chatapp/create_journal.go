@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 )
 
+const maxCreationJournalBytes = 128 * 1024
+
 // CreationJournal restores only our own pending request, never connection
 // credentials. A corrupt/unwritable journal blocks new mutations fail-closed.
 func (a *App) CreationJournal(path string) {
@@ -22,8 +24,8 @@ func (a *App) CreationJournal(path string) {
 	var request createRequest
 	if err == nil {
 		defer f.Close()
-		data, e := io.ReadAll(io.LimitReader(f, 32769))
-		if e != nil || len(data) > 32768 {
+		data, e := io.ReadAll(io.LimitReader(f, maxCreationJournalBytes+1))
+		if e != nil || len(data) > maxCreationJournalBytes {
 			err = errors.New("invalid_journal")
 		} else {
 			err = json.Unmarshal(data, &request)
@@ -47,6 +49,9 @@ func (a *App) saveCreation() error {
 	data, err := json.Marshal(a.creation)
 	if err != nil {
 		return err
+	}
+	if len(data) > maxCreationJournalBytes {
+		return errors.New("invalid_journal")
 	}
 	path := a.creationPath
 	f, err := os.OpenFile(path+".tmp", os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)

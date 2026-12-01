@@ -124,7 +124,8 @@ func (m Model) Key() string {
 }
 
 type State struct {
-	Creation Creation
+	Creation      Creation
+	CreationGuard bool
 	// Conversation is an immutable sanitized projection prepared by the history worker.
 	Conversation []ConversationEntry
 	// HistoryRevision changes whenever a new conversation projection is published.
@@ -219,6 +220,7 @@ func (a *App) Open() {
 	a.state.Loading = true
 	a.state.Busy = a.state.Creation.Busy
 	a.state.Creation.Loading = false
+	a.state.CreationGuard = false
 	a.state.HistoryReady = false
 	a.mu.Unlock()
 	go a.loop(ctx, epoch)
@@ -579,6 +581,9 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 func (a *App) Select(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.state.CreationGuard {
+		return
+	}
 	if a.state.Busy || (a.liveTalk == nil && (a.state.FollowingTalk || a.state.Talk || a.talkBusy())) || a.state.Live.Pending {
 		a.state.Notice = "stop_first"
 		go a.redraw()
@@ -615,6 +620,10 @@ func (a *App) Draft(text string, generation ...uint64) {
 }
 func (a *App) operation(expected []uint64, fn func(context.Context, RPC, Session, uint64, uint64) error) {
 	a.mu.Lock()
+	if a.state.CreationGuard {
+		a.mu.Unlock()
+		return
+	}
 	if len(expected) > 0 && expected[0] != a.state.Generation {
 		a.mu.Unlock()
 		return
@@ -742,6 +751,12 @@ func (a *App) SetModel(key string, generation ...uint64) {
 	})
 }
 func (a *App) Talk(generation ...uint64) {
+	a.mu.Lock()
+	guarded := a.state.CreationGuard
+	a.mu.Unlock()
+	if guarded {
+		return
+	}
 	if a.liveTalk != nil {
 		a.sessionTalk(generation...)
 		return

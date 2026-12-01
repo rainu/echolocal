@@ -246,3 +246,39 @@ func TestOldSidebarReadCannotUndoCreationSelection(t *testing.T) {
 		t.Fatal("stale list overwrote creation", s.Selected, s.Notice)
 	}
 }
+
+func TestCreationReceiptAbsorbsSubmitClickThrough(t *testing.T) {
+	f := &createRPC{}
+	a := createFixture(f)
+	readyCreate(t, a)
+	a.CreateSession()
+	wait(t, func() bool { return !a.Snapshot().Creation.Busy })
+	if !a.Snapshot().CreationGuard {
+		t.Fatal("missing transition guard")
+	}
+	a.Select("old")
+	a.NewSession()
+	a.Draft("must not be sent")
+	a.Send()
+	a.Talk()
+	if a.Snapshot().Selected.SessionID != "new-id" || a.Snapshot().Creation.Open {
+		t.Fatal("submit click-through retargeted the view")
+	}
+	wait(t, func() bool { return !a.Snapshot().CreationGuard })
+	a.Select("old")
+	if a.Snapshot().Selected.Key != "old" {
+		t.Fatal("transition guard locked browsing")
+	}
+}
+
+func TestCreationGuardExpiresAfterExternalTargetChange(t *testing.T) {
+	f := &createRPC{}
+	a := createFixture(f)
+	readyCreate(t, a)
+	a.CreateSession()
+	wait(t, func() bool { return !a.Snapshot().Creation.Busy })
+	a.mu.Lock()
+	a.state.Generation++
+	a.mu.Unlock()
+	wait(t, func() bool { return !a.Snapshot().CreationGuard })
+}
