@@ -21,6 +21,7 @@ type RPC interface {
 	Updates() (<-chan struct{}, func(), error)
 }
 type Session struct {
+	ThinkingLevel  string `json:"thinkingLevel"`
 	Key            string `json:"key"`
 	SessionID      string `json:"sessionId"`
 	AgentID        string `json:"agentId"`
@@ -105,9 +106,14 @@ func (m Message) Text() string {
 }
 
 type Model struct {
-	ID       string `json:"id"`
-	Provider string `json:"provider"`
-	Name     string `json:"name"`
+	ThinkingDefault        string          `json:"thinkingDefault"`
+	ThinkingLevels         []ThinkingLevel `json:"thinkingLevels"`
+	Available              *bool           `json:"available"`
+	ManualSelectionAllowed *bool           `json:"manualSelectionAllowed"`
+	UnavailableReason      string          `json:"unavailableReason"`
+	ID                     string          `json:"id"`
+	Provider               string          `json:"provider"`
+	Name                   string          `json:"name"`
 }
 
 func (m Model) Key() string {
@@ -118,6 +124,8 @@ func (m Model) Key() string {
 }
 
 type State struct {
+	Creation      Creation
+	CreationGuard bool
 	// Conversation is an immutable sanitized projection prepared by the history worker.
 	Conversation []ConversationEntry
 	// HistoryRevision changes whenever a new conversation projection is published.
@@ -155,29 +163,32 @@ func unreadAttempt(epoch, gen uint64, s Session) readAttempt {
 }
 
 type App struct {
-	historyVersion uint64
-	liveTalk       func() LiveTalk
-	activateTalk   func(context.Context, Session, LiveTalk) (string, error)
-	observedTalk   LiveTalk
-	mu             sync.Mutex
-	state          State
-	drafts         map[string]string
-	pending        map[string]*pending
-	subscribed     string
-	olderMessages  []Message
-	bind           func() (RPC, error)
-	redraw         func()
-	startTalk      func(Session) (uint64, error)
-	stopTalk       func(uint64) bool
-	talkBusy       func() bool
-	talkID         uint64
-	followTalk     func() (Session, uint64)
-	rpc            RPC
-	ctx            context.Context
-	cancel         context.CancelFunc
-	refresh        chan struct{}
-	epoch          uint64
-	readAttempt    readAttempt
+	creationPath          string
+	creationJournalFailed bool
+	creation              *createRequest
+	historyVersion        uint64
+	liveTalk              func() LiveTalk
+	activateTalk          func(context.Context, Session, LiveTalk) (string, error)
+	observedTalk          LiveTalk
+	mu                    sync.Mutex
+	state                 State
+	drafts                map[string]string
+	pending               map[string]*pending
+	subscribed            string
+	olderMessages         []Message
+	bind                  func() (RPC, error)
+	redraw                func()
+	startTalk             func(Session) (uint64, error)
+	stopTalk              func(uint64) bool
+	talkBusy              func() bool
+	talkID                uint64
+	followTalk            func() (Session, uint64)
+	rpc                   RPC
+	ctx                   context.Context
+	cancel                context.CancelFunc
+	refresh               chan struct{}
+	epoch                 uint64
+	readAttempt           readAttempt
 }
 
 func New(bind func() (RPC, error), redraw func(), start func(Session) (uint64, error), stop func(uint64) bool, busy func() bool) *App {
@@ -188,6 +199,8 @@ func (a *App) Snapshot() State {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := a.state
+	s.Creation.Models = append([]Model(nil), s.Creation.Models...)
+	s.Creation.DefaultLevels = append([]ThinkingLevel(nil), s.Creation.DefaultLevels...)
 	s.Sessions = append([]Session(nil), s.Sessions...)
 	s.Groups = append([]string(nil), s.Groups...)
 	s.Messages = append([]Message(nil), s.Messages...)
@@ -205,7 +218,9 @@ func (a *App) Open() {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.ctx, a.cancel = ctx, cancel
 	a.state.Loading = true
-	a.state.Busy = false
+	a.state.Busy = a.state.Creation.Busy
+	a.state.Creation.Loading = false
+	a.state.CreationGuard = false
 	a.state.HistoryReady = false
 	a.mu.Unlock()
 	go a.loop(ctx, epoch)
@@ -345,6 +360,9 @@ func (a *App) loop(ctx context.Context, epoch uint64) {
 }
 func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 	a.SyncTalk()
+	a.mu.Lock()
+	initialGeneration := a.state.Generation
+	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var list struct {
@@ -406,6 +424,12 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 		a.mu.Unlock()
 		return
 	}
+	if a.state.Busy || a.state.Generation != initialGeneration {
+		a.mu.Unlock()
+		a.Refresh()
+		return
+	}
+
 	if err != nil {
 		a.state.Connected = false
 		a.state.Loading = false
@@ -557,6 +581,9 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 func (a *App) Select(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.state.CreationGuard {
+		return
+	}
 	if a.state.Busy || (a.liveTalk == nil && (a.state.FollowingTalk || a.state.Talk || a.talkBusy())) || a.state.Live.Pending {
 		a.state.Notice = "stop_first"
 		go a.redraw()
@@ -593,6 +620,10 @@ func (a *App) Draft(text string, generation ...uint64) {
 }
 func (a *App) operation(expected []uint64, fn func(context.Context, RPC, Session, uint64, uint64) error) {
 	a.mu.Lock()
+	if a.state.CreationGuard {
+		a.mu.Unlock()
+		return
+	}
 	if len(expected) > 0 && expected[0] != a.state.Generation {
 		a.mu.Unlock()
 		return
@@ -720,6 +751,12 @@ func (a *App) SetModel(key string, generation ...uint64) {
 	})
 }
 func (a *App) Talk(generation ...uint64) {
+	a.mu.Lock()
+	guarded := a.state.CreationGuard
+	a.mu.Unlock()
+	if guarded {
+		return
+	}
 	if a.liveTalk != nil {
 		a.sessionTalk(generation...)
 		return

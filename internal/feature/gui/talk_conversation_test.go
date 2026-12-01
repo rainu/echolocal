@@ -88,7 +88,7 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 				for _, id := range []string{"claw-app", "claw-sidebar", "claw-title", "claw-avatar", "claw-microphone", "claw-talk"} {
 					avatarCaptionShape(t, root, id)
 				}
-				for _, id := range []string{"claw-send", fmt.Sprintf("claw-compose-%d", state.Generation)} {
+				for _, id := range []string{"claw-new-session", "claw-send", fmt.Sprintf("claw-compose-%d", state.Generation)} {
 					if avatarCaptionFind(root, id) != nil {
 						t.Fatal("Talk still shows text composer", id)
 					}

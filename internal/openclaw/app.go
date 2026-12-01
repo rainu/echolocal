@@ -23,9 +23,9 @@ func (c *Client) BindApp() (*AppBinding, error) {
 
 func appScope(method string) string {
 	switch method {
-	case "sessions.describe", "sessions.list", "sessions.subscribe", "sessions.groups.list", "sessions.messages.subscribe", "sessions.messages.unsubscribe", "chat.history", "models.list":
+	case "sessions.describe", "sessions.list", "sessions.subscribe", "sessions.groups.list", "sessions.messages.subscribe", "sessions.messages.unsubscribe", "chat.history", "models.list", "agents.list":
 		return "read"
-	case "chat.send", "sessions.patch":
+	case "chat.send", "sessions.patch", "sessions.create":
 		return "write"
 	}
 	return ""

@@ -19,6 +19,7 @@ import (
 	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/feature/timesync"
 	"github.com/ygelfand/echolocal/internal/feature/voice"
+	"github.com/ygelfand/echolocal/internal/layout"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	sharedapps "github.com/ygelfand/libcountertop/pkg/display/apps"
@@ -67,6 +68,9 @@ func newClawAppView(look *widgets.UI, bindings ...func() (chatapp.RPC, error)) *
 		func(s chatapp.Session) (uint64, error) {
 			return m.StartSession(s.Key, voice.Get().Turn().Busy() || voice.Get().Turn().Pending())
 		}, m.StopOwned, m.Busy)
+	if len(bindings) == 0 {
+		v.app.CreationJournal(layout.StateDir + "/openclaw-pending-creation.json")
+	}
 	v.watchTalk(m.AppTalkState)
 	return v
 }
@@ -90,8 +94,25 @@ func extendClawApp(look *widgets.UI, o *screens.Options, _ func() *screens.App) 
 }
 
 var appWords = map[string][2]string{
-	"tools":      {"Tools", "Werkzeuge"},
-	"tool_input": {"Call", "Aufruf"}, "tool_output": {"Result / latest output", "Ergebnis / letzte Ausgabe"},
+	"created_options_unverified": {"Session created, but the selected model/effort was not confirmed. Check its current settings before sending more.", "Sitzung erstellt, gewähltes Modell/Stufe aber nicht bestätigt. Vor weiteren Nachrichten aktuelle Einstellungen prüfen."},
+	"create_state_failed":        {"Pending creation could not be stored/read. Creation is blocked; check device storage before retrying.", "Offene Erstellung konnte nicht gespeichert/gelesen werden. Erstellung gesperrt; Gerätespeicher prüfen."},
+	"new_session":                {"New session", "Neue Sitzung"},
+	"initial_message":            {"Initial message (optional)", "Erste Nachricht (optional)"},
+	"effort":                     {"Thinking effort", "Thinking-Stufe"},
+	"effort_unavailable":         {"No explicit effort choices advertised; using the agent/model default.", "Keine expliziten Stufen gemeldet; Agent-/Modell-Standard wird verwendet."},
+	"model_unavailable":          {"Unavailable", "Nicht verfügbar"},
+	"create_empty":               {"Create empty session", "Leere Sitzung erstellen"},
+	"create_start":               {"Create and send", "Erstellen und senden"},
+	"create_retry":               {"Retry same request", "Dieselbe Anfrage erneut prüfen"},
+	"create_options_failed":      {"Creation options unavailable. Check permissions/agent availability and Refresh.", "Erstellungsoptionen fehlen. Berechtigung/Agent prüfen und aktualisieren."},
+	"create_invalid":             {"Invalid or unavailable model/effort, or message too long. Review the form.", "Modell/Stufe ungültig oder nicht verfügbar, oder Nachricht zu lang. Formular prüfen."},
+	"creating":                   {"Creating…", "Wird erstellt…"},
+	"create_uncertain":           {"Creation not confirmed. Retry uses the same request, never a new session. Check connection and permissions. Fields stay locked until confirmed.", "Erstellung nicht bestätigt. Wiederholung nutzt dieselbe Anfrage, nie eine neue Sitzung. Verbindung/Berechtigungen prüfen. Felder bleiben bis zur Bestätigung gesperrt."},
+	"created":                    {"Session created", "Sitzung erstellt"},
+	"created_check_message":      {"Session confirmed. Initial run not confirmed; check its history before sending again.", "Sitzung bestätigt. Erster Lauf unbestätigt; vor erneutem Senden Verlauf prüfen."},
+	"back":                       {"Back", "Zurück"},
+	"tools":                      {"Tools", "Werkzeuge"},
+	"tool_input":                 {"Call", "Aufruf"}, "tool_output": {"Result / latest output", "Ergebnis / letzte Ausgabe"},
 	"tool_unavailable": {"Details unavailable or withheld.", "Details nicht verfügbar oder ausgeblendet."},
 	"tool_running":     {"Running", "Läuft"}, "tool_completed": {"Completed", "Abgeschlossen"},
 	"tool_failed": {"Failed", "Fehlgeschlagen"}, "tool_blocked": {"Blocked", "Blockiert"},
@@ -176,6 +197,9 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 	if v.look.Editor.Typing(w) && v.look.Editor.Top > 0 {
 		height = v.look.Editor.Top
 	}
+	if s.CreationGuard {
+		return gogui.Column(gogui.ContainerCfg{ID: "claw-create-receipt", Sizing: gogui.FillFixed, Height: height, Padding: gogui.PaddingSmall, Content: []gogui.View{v.text(appText("created"))}})
+	}
 	resized := v.historyHeight != height
 	v.historyHeight = height
 	locked := s.Busy || s.Live.Active || s.Live.Pending
@@ -209,6 +233,12 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 			v.app.LoadModels()
 		}
 	}))
+	if v.returnAvatar == nil {
+		controls = append(controls, v.button("claw-new-session", appText("new_session"), s.Busy || s.Live.Pending, func() { v.models = false; v.app.NewSession() }))
+	}
+	if s.Creation.Open {
+		return v.creationView(w, s, height, controls)
+	}
 	title := s.Selected.Title()
 	if title == "" {
 		title = appText("choose")
