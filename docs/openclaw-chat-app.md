@@ -29,8 +29,9 @@ Verified against the installed Gateway protocol and Control UI implementation:
   idempotency key. No mutation is automatically replayed on reconnect. An
   unconfirmed send keeps its draft; explicit retry of identical text to the same
   session reuses the idempotency key. Changed text is a new message.
-- `models.list` is scoped to the selected session. `sessions.patch` changes only
-  its model with `expectedSessionId`, including reset to agent default.
+- The controller retains its session-model RPC contracts, but the chat view
+  does not expose a model-change action for an existing session. Model selection
+  is available only in the independent new-session form below.
 - The operator adapter checks current authenticated read/write grants and fences
   each operation to its original socket. It does not request new grants,
   enable Talk, alter connection settings, or borrow Node capabilities.
@@ -144,7 +145,14 @@ Provenance is carried explicitly by the history/caption adapter rather than
 inferred from role, message text or provisional/final status. Role alignment,
 timestamps, typography and message padding remain unchanged.
 
-The top toolbar starts with Home at the far left, then Sessions, Refresh and Model.
+The top toolbar starts with Home at the far left, then Sessions, Refresh and
+New session. Refs #121: neither the idle nor the live-Talk chat view exposes an
+on-screen microphone-mute action or an existing-session model picker. Removed
+actions leave no placeholder targets or extra footer controls. Hardware microphone
+muting, input gating, Talk start/transfer/hang-up and session browsing are unchanged.
+A read-only Talk state remains visible even while browsing a different session;
+the muted label describes the microphone, not an ended conversation. The
+new-session form retains its separate model/effort choices.
 
 ## Creating independent sessions
 
