@@ -53,7 +53,8 @@ func (v *clawAppView) creationView(w *gogui.Window, s chatapp.State, height floa
 		effortOptions = append(effortOptions, gogui.NewSelectOption(c.Effort+" · "+appText("model_unavailable"), c.Effort))
 	}
 	style := appSmallStyle(v)
-	style.Size = 24
+	// Select derives option hit height from its text size; keep rows finger-sized.
+	style.Size = 36
 	style.Color = gogui.Hex(0xEEF3F4)
 	selectCfg := func(id, label, value string, options []gogui.SelectOption, disabled bool, onSelect func(string)) gogui.View {
 		return gogui.Select(gogui.SelectCfg{
