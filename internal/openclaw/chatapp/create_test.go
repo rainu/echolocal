@@ -282,3 +282,17 @@ func TestCreationGuardExpiresAfterExternalTargetChange(t *testing.T) {
 	a.mu.Unlock()
 	wait(t, func() bool { return !a.Snapshot().CreationGuard })
 }
+
+func TestCreationIndependentOfChangedTranscriptConnectionFence(t *testing.T) {
+	f := &createRPC{}
+	a := createFixture(f)
+	a.state.Selected = Session{}
+	a.state.Connected = false
+	a.state.Notice = "session_changed"
+	readyCreate(t, a)
+	a.CreateSession()
+	wait(t, func() bool { return !a.Snapshot().Creation.Busy })
+	if a.Snapshot().Selected.SessionID != "new-id" {
+		t.Fatal(a.Snapshot())
+	}
+}

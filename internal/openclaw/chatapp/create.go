@@ -53,12 +53,20 @@ func (a *App) NewSession() {
 		a.NewSession()
 		return
 	}
-	if a.state.CreationGuard || a.state.Busy || a.state.Live.Pending || !a.state.Connected || a.rpc == nil || a.ctx == nil {
+	if a.state.CreationGuard || a.state.Busy || a.state.Live.Pending {
 		a.mu.Unlock()
 		return
 	}
 	c := &a.state.Creation
 	c.Open = true
+	// Opening this independent form must not depend on a selected transcript.
+	// Connected also fences a changed/removed transcript, not just the transport.
+	if a.rpc == nil || a.ctx == nil || a.ctx.Err() != nil {
+		c.Ready, c.Notice = false, "create_options_failed"
+		a.mu.Unlock()
+		a.redraw()
+		return
+	}
 	if a.creationJournalFailed || c.Submitted || c.Loading {
 		a.mu.Unlock()
 		a.redraw()
@@ -182,8 +190,14 @@ func (a *App) CreateSession() {
 		a.redraw()
 		return
 	}
-	if a.state.CreationGuard || c.Busy || a.state.Busy || a.state.Live.Pending || !a.state.Connected || a.rpc == nil || a.ctx == nil {
+	if a.state.CreationGuard || c.Busy || a.state.Busy || a.state.Live.Pending {
 		a.mu.Unlock()
+		return
+	}
+	if a.rpc == nil || a.ctx == nil || a.ctx.Err() != nil {
+		c.Notice = "create_options_failed"
+		a.mu.Unlock()
+		a.redraw()
 		return
 	}
 	if !c.Submitted {

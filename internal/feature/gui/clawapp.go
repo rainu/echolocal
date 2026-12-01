@@ -42,7 +42,6 @@ type clawAppView struct {
 	toolSession                    string
 	sidebar                        bool
 	models                         bool
-	createPicker                   string
 	historyGeneration              uint64
 	historyCount                   int
 	historySize                    int
@@ -98,8 +97,7 @@ var appWords = map[string][2]string{
 	"created_options_unverified": {"Session created, but the selected model/effort was not confirmed. Check its current settings before sending more.", "Sitzung erstellt, gewähltes Modell/Stufe aber nicht bestätigt. Vor weiteren Nachrichten aktuelle Einstellungen prüfen."},
 	"create_state_failed":        {"Pending creation could not be stored/read. Creation is blocked; check device storage before retrying.", "Offene Erstellung konnte nicht gespeichert/gelesen werden. Erstellung gesperrt; Gerätespeicher prüfen."},
 	"new_session":                {"New session", "Neue Sitzung"},
-	"create_hint":                {"Leave the message empty to create only. With a message, create and start a conversation. Talk stays unchanged.", "Ohne Nachricht wird nur eine Sitzung erstellt. Mit Nachricht beginnt eine Unterhaltung. Talk bleibt unverändert."},
-	"initial_message":            {"Initial message (optional, max. 16000 bytes)", "Erste Nachricht (optional, max. 16000 Bytes)"},
+	"initial_message":            {"Initial message (optional)", "Erste Nachricht (optional)"},
 	"effort":                     {"Thinking effort", "Thinking-Stufe"},
 	"effort_unavailable":         {"No explicit effort choices advertised; using the agent/model default.", "Keine expliziten Stufen gemeldet; Agent-/Modell-Standard wird verwendet."},
 	"model_unavailable":          {"Unavailable", "Nicht verfügbar"},
@@ -236,7 +234,7 @@ func (v *clawAppView) build(w *gogui.Window) gogui.View {
 		}
 	}))
 	if v.returnAvatar == nil {
-		controls = append(controls, v.button("claw-new-session", appText("new_session"), s.Busy || s.Live.Pending || !s.Connected, func() { v.models = false; v.createPicker = ""; v.app.NewSession() }))
+		controls = append(controls, v.button("claw-new-session", appText("new_session"), s.Busy || s.Live.Pending, func() { v.models = false; v.app.NewSession() }))
 	}
 	if s.Creation.Open {
 		return v.creationView(w, s, height, controls)
