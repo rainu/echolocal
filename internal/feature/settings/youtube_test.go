@@ -13,13 +13,30 @@ func TestYouTubeConnectionLabelsAndServiceEntryAreLocalized(t *testing.T) {
 	t.Cleanup(func() { say.Use(before) })
 	for _, lang := range []string{"en", "de", "it", "vi"} {
 		say.Use(lang)
-		for _, key := range []string{"checking", "disconnected", "linking", "connected", "expired", "error", "status", "premium", "code", "connect", "refresh", "cancel", "disconnect", "confirm", "remove", "back"} {
+		for _, key := range []string{"no_code", "load_failed", "browser_failed", "checking", "disconnected", "linking", "connected", "expired", "error", "status", "premium", "code", "connect", "refresh", "cancel", "disconnect", "confirm", "remove", "back"} {
 			if youtubeText(key) == "" {
 				t.Errorf("missing %s/%s", lang, key)
 			}
 		}
 		if say.T("features.youtube") != "YouTube" {
 			t.Errorf("service entry missing for %s", lang)
+		}
+	}
+}
+
+func TestYouTubeNativeFailureCategories(t *testing.T) {
+	before := say.Chosen()
+	t.Cleanup(func() { say.Use(before) })
+	for _, lang := range []string{"en", "de", "it", "vi"} {
+		say.Use(lang)
+		noCode := youtubeFailureText("No activation code received. Try again.")
+		load := youtubeFailureText("YouTube did not respond. Try again.")
+		browser := youtubeFailureText("Could not open YouTube. Try again.")
+		if noCode == load || load == browser || browser == noCode {
+			t.Fatal("failure categories indistinguishable", lang)
+		}
+		if youtubeFailureText("unknown private detail") != youtubeText("connect") {
+			t.Fatal("raw detail disclosed")
 		}
 	}
 }

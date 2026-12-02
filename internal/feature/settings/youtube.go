@@ -20,6 +20,10 @@ import (
 func youtubeText(key string) string {
 	all := map[string]map[string]string{
 		"en": {
+			"no_code":        "YouTube did not provide an activation code. Try signing in again.",
+			"load_failed":    "YouTube did not finish loading. Check the network and try again.",
+			"browser_failed": "The YouTube browser connection failed. Try again.",
+
 			"checking":     "Checking connection…",
 			"disconnected": "Not connected",
 			"linking":      "Waiting for Google confirmation",
@@ -38,6 +42,10 @@ func youtubeText(key string) string {
 			"back":         "Cancel",
 		},
 		"de": {
+			"no_code":        "YouTube hat keinen Aktivierungscode geliefert. Anmeldung erneut versuchen.",
+			"load_failed":    "YouTube wurde nicht geladen. Netzwerk prüfen und erneut versuchen.",
+			"browser_failed": "Die YouTube-Browserverbindung ist fehlgeschlagen. Erneut versuchen.",
+
 			"checking":     "Verbindung wird geprüft…",
 			"disconnected": "Nicht verbunden",
 			"linking":      "Warte auf Google-Bestätigung",
@@ -56,6 +64,10 @@ func youtubeText(key string) string {
 			"back":         "Abbrechen",
 		},
 		"it": {
+			"no_code":        "YouTube non ha fornito un codice. Riprova ad accedere.",
+			"load_failed":    "YouTube non si è caricato. Controlla la rete e riprova.",
+			"browser_failed": "Connessione al browser YouTube non riuscita. Riprova.",
+
 			"checking":     "Verifica connessione…",
 			"disconnected": "Non connesso",
 			"linking":      "In attesa di conferma Google",
@@ -74,6 +86,10 @@ func youtubeText(key string) string {
 			"back":         "Annulla",
 		},
 		"vi": {
+			"no_code":        "YouTube không cung cấp mã kích hoạt. Hãy thử đăng nhập lại.",
+			"load_failed":    "YouTube chưa tải xong. Kiểm tra mạng và thử lại.",
+			"browser_failed": "Kết nối trình duyệt YouTube thất bại. Hãy thử lại.",
+
 			"checking":     "Đang kiểm tra…",
 			"disconnected": "Chưa kết nối",
 			"linking":      "Đang chờ Google xác nhận",
@@ -97,6 +113,20 @@ func youtubeText(key string) string {
 		lang = "en"
 	}
 	return all[lang][key]
+}
+
+// Render only bounded, localized failure categories, never browser details.
+func youtubeFailureText(message string) string {
+	switch message {
+	case "No activation code received. Try again.":
+		return youtubeText("no_code")
+	case "YouTube did not respond. Try again.", "YouTube did not finish loading. Try again.":
+		return youtubeText("load_failed")
+	case "Could not open the YouTube connection. Try again.", "Could not open YouTube. Try again.", "YouTube connection interrupted. Try again.":
+		return youtubeText("browser_failed")
+	default:
+		return youtubeText("connect")
+	}
 }
 
 var youtubeListen sync.Once
@@ -133,7 +163,7 @@ func youtubePage() *sharedshell.Page {
 					rows,
 					menu.Row{
 						Label: youtubeText("error"),
-						Hint:  youtubeText("connect"),
+						Hint:  youtubeFailureText(s.Error),
 						Kind:  menu.Plain,
 					},
 				)
