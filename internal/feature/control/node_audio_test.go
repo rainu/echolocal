@@ -21,6 +21,9 @@ func TestMediaURLReceiptIsNotPlaybackSuccess(t *testing.T) {
 			if r["accepted"] != true || r["done"] != nil {
 				t.Fatal(r)
 			}
+			if tc.id != "" && !strings.Contains(r["message"].(string), "echolocal.audio.status") {
+				t.Fatal("missing exact status wire command")
+			}
 			if tc.id != "" && r["requestId"] != tc.id {
 				t.Fatal(r)
 			}

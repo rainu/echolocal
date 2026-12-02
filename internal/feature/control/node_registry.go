@@ -102,7 +102,7 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 				continue
 			}
 			_ = nodeRegister(a, connection.NodeOperation{Command: "audio.control." + e.ObjectID, Group: "audio",
-				Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Speaker mute is not microphone mute. URL responses acknowledge acceptance only; regular speaker URLs return a requestId to match in audio.status.audio.recent for actual playback/failure.",
+				Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Speaker mute is not microphone mute. URL responses acknowledge acceptance only; regular speaker URLs return a requestId to match in audio.recent from echolocal.audio.status for actual playback/failure.",
 				Parameters:  nodeObject(nodeSchema{"command": nodeEnum("", "play", "pause", "stop", "mute", "unmute", "volume_up", "volume_down", "toggle"), "volume": nodeNumber("number", 0, 1), "url": nodeString(2048, "HTTP(S) URL without credentials or smb://media/folder/video.mp4; empty means no media change."), "announcement": nodeBool()}),
 				Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 					var p struct {
@@ -195,13 +195,13 @@ func nodeActionGroup(name string) string {
 // nodeMediaReceipt never treats queue acceptance as playback success.
 func nodeMediaReceipt(cmd esphome.MediaCommand, requestID string) map[string]any {
 	if requestID != "" {
-		return map[string]any{"accepted": true, "status": "accepted", "requestId": requestID, "message": "Poll audio.status.audio.recent for the matching requestId; acceptance is not playback success"}
+		return map[string]any{"accepted": true, "status": "accepted", "requestId": requestID, "message": "Call echolocal.audio.status and match requestId in audio.recent; acceptance is not playback success"}
 	}
 	if cmd.HasMediaURL {
 		if cmd.Announcement {
 			return map[string]any{"accepted": true, "status": "accepted", "message": "Announcement queued asynchronously; regular-audio receipts do not cover announcements"}
 		}
-		return map[string]any{"accepted": true, "status": "loading", "message": "Playback is asynchronous; inspect audio.status.video for source and decoder errors"}
+		return map[string]any{"accepted": true, "status": "loading", "message": "Playback is asynchronous; inspect the video field from echolocal.audio.status for source and decoder errors"}
 	}
 	return map[string]any{"done": true}
 }

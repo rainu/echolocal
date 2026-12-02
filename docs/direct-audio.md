@@ -140,10 +140,10 @@ Refs #124.
 
 ## Observe actual playback (Node API)
 
-For regular speaker URLs, `audio.control.speaker` returns
+For regular speaker URLs, `echolocal.audio.control.speaker` returns
 `{"accepted":true,"status":"accepted","requestId":"<opaque-id>"}`.
 This means queued, **not** started or successfully played. Retain the returned
-ID and call `audio.status` (also published with the `echolocal.` prefix). Read
+ID and call the wire command `echolocal.audio.status` with `{}`. Read
 `audio.current` for the active regular request, and match the ID in
 `audio.recent` for its eventual result, even after another request replaces it.
 Do not infer success from the latest request or the media entity's legacy state.
@@ -173,7 +173,7 @@ after eviction or a daemon restart an absent ID means **unknown**, never success
 Short-lived intermediate states may be missed between polls; `frames` and the
 terminal result remain available within that retention window.
 
-YouTube/video retains the existing separate `audio.status.video` contract and
+YouTube/video retains the existing separate `video` field in that status response and
 routing. Announcements retain their separate WAV/voice path; their response
 now explicitly says asynchronous acceptance, but they do not have regular
 speaker request receipts. Noise layers are not URL requests.
