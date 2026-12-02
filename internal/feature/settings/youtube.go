@@ -20,11 +20,14 @@ import (
 func youtubeText(key string) string {
 	all := map[string]map[string]string{
 		"en": {
+			"checking_hint":  "Please wait briefly; a result follows within 25 seconds. Your sign-in remains saved.",
+			"status_unknown": "YouTube could not confirm the sign-in status. Check the connection again; your saved sign-in is unchanged.",
+
 			"no_code":        "YouTube did not provide an activation code. Try signing in again.",
 			"load_failed":    "YouTube did not finish loading. Check the network and try again.",
 			"browser_failed": "The YouTube browser connection failed. Try again.",
 
-			"checking":     "Checking connection…",
+			"checking":     "Checking sign-in status…",
 			"disconnected": "Not connected",
 			"linking":      "Waiting for Google confirmation",
 			"connected":    "Connected",
@@ -42,11 +45,14 @@ func youtubeText(key string) string {
 			"back":         "Cancel",
 		},
 		"de": {
+			"checking_hint":  "Bitte kurz warten – innerhalb von 25 Sekunden folgt ein Ergebnis. Deine Anmeldung bleibt gespeichert.",
+			"status_unknown": "YouTube konnte den Anmeldestatus nicht bestätigen. Verbindung erneut prüfen; deine Anmeldung bleibt gespeichert.",
+
 			"no_code":        "YouTube hat keinen Aktivierungscode geliefert. Anmeldung erneut versuchen.",
 			"load_failed":    "YouTube wurde nicht geladen. Netzwerk prüfen und erneut versuchen.",
 			"browser_failed": "Die YouTube-Browserverbindung ist fehlgeschlagen. Erneut versuchen.",
 
-			"checking":     "Verbindung wird geprüft…",
+			"checking":     "Anmeldestatus wird geprüft…",
 			"disconnected": "Nicht verbunden",
 			"linking":      "Warte auf Google-Bestätigung",
 			"connected":    "Verbunden",
@@ -64,6 +70,9 @@ func youtubeText(key string) string {
 			"back":         "Abbrechen",
 		},
 		"it": {
+			"checking_hint":  "Attendi: il risultato arriva entro 25 secondi. Il tuo accesso resta salvato.",
+			"status_unknown": "YouTube non ha confermato lo stato di accesso. Controlla di nuovo; il tuo accesso resta salvato.",
+
 			"no_code":        "YouTube non ha fornito un codice. Riprova ad accedere.",
 			"load_failed":    "YouTube non si è caricato. Controlla la rete e riprova.",
 			"browser_failed": "Connessione al browser YouTube non riuscita. Riprova.",
@@ -86,6 +95,9 @@ func youtubeText(key string) string {
 			"back":         "Annulla",
 		},
 		"vi": {
+			"checking_hint":  "Vui lòng đợi; kết quả sẽ có trong 25 giây. Phiên đăng nhập vẫn được lưu.",
+			"status_unknown": "YouTube chưa xác nhận được trạng thái đăng nhập. Hãy kiểm tra lại; phiên đăng nhập vẫn được lưu.",
+
 			"no_code":        "YouTube không cung cấp mã kích hoạt. Hãy thử đăng nhập lại.",
 			"load_failed":    "YouTube chưa tải xong. Kiểm tra mạng và thử lại.",
 			"browser_failed": "Kết nối trình duyệt YouTube thất bại. Hãy thử lại.",
@@ -118,6 +130,8 @@ func youtubeText(key string) string {
 // Render only bounded, localized failure categories, never browser details.
 func youtubeFailureText(message string) string {
 	switch message {
+	case "YouTube sign-in status could not be confirmed. Check again; your saved sign-in is unchanged.":
+		return youtubeText("status_unknown")
 	case "No activation code received. Try again.":
 		return youtubeText("no_code")
 	case "YouTube could not load. Check the network and try again.", "YouTube did not respond. Try again.", "YouTube did not finish loading. Try again.":
@@ -141,8 +155,12 @@ func youtubePage() *sharedshell.Page {
 		Title: "YouTube",
 		Build: func() ([]menu.Row, []func(int)) {
 			s := a.Snapshot()
+			hint := ""
+			if s.State == "checking" {
+				hint = youtubeText("checking_hint")
+			}
 			rows := []menu.Row{
-				{Label: youtubeText("status"), Value: youtubeText(s.State), Kind: menu.Plain},
+				{Label: youtubeText("status"), Value: youtubeText(s.State), Hint: hint, Kind: menu.Plain},
 			}
 			if s.Premium {
 				rows = append(rows, menu.Row{Label: youtubeText("premium"), Kind: menu.Plain})
