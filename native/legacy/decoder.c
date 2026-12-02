@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Isolated FFmpeg demux/decoder. No URLs, credentials, files or network
 // protocols. fd 3 requests source ranges; fd 4 supplies them. stdout is bounded
-// ELV1 records.
+// ELV1 records, or raw 48 kHz stereo s16le for --audio (stdin bytes).
 #include <errno.h>
 #include <libavcodec/avcodec.h>
 #include <libavcodec/bsf.h>
@@ -23,10 +23,12 @@
 #define HEVC 0x43564548U
 #define VP9 0x30395056U
 static int64_t pos, size, start_us, origin;
-static int seekable, vw, vh;
+static int seekable, vw, vh, audio_only;
 static struct SwsContext *scale;
 static uint8_t *repeat_pixels;
 static SwrContext *resample;
+static int audio_rate, audio_format;
+static AVChannelLayout audio_layout;
 static AVBSFContext *bsf;
 static AVCodecContext *vc, *ac;
 static AVFormatContext *fmt;
@@ -46,6 +48,13 @@ static int transfer(int fd, void *p, size_t n, int writing) {
     return 0;
 }
 static void record(uint32_t kind, int64_t pts, const void *data, uint32_t n) {
+    if (audio_only) {
+	if (kind == 4)
+	    exit(1);
+	if (kind == 2 && n && transfer(1, (void *)data, n, 1))
+	    exit(0);
+	return;
+    }
     uint8_t h[24] = {0};
     AV_WL32(h, 0x31564c45);
     AV_WL32(h + 4, kind);
@@ -88,6 +97,13 @@ static void fail(const char *code) {
 }
 static int input(void *opaque, uint8_t *buf, int n) {
     (void)opaque;
+    if (audio_only) {
+	ssize_t got;
+	do {
+	    got = read(0, buf, n);
+	} while (got < 0 && errno == EINTR);
+	return got > 0 ? (int)got : got == 0 ? AVERROR_EOF : AVERROR(EIO);
+    }
     uint8_t req[16] = {0}, ans[4];
     if (n > 65536)
 	n = 65536;
@@ -172,7 +188,9 @@ static void frames(AVCodecContext *c, int video, AVPacket *p) {
     while ((err = avcodec_receive_frame(c, f)) >= 0) {
 	int64_t stamp = video ? f->best_effort_timestamp : f->pts;
 	int64_t pts;
-	if (!video && stamp == AV_NOPTS_VALUE && next_audio_pts != AV_NOPTS_VALUE)
+	if (!video && audio_only)
+	    pts = next_audio_pts == AV_NOPTS_VALUE ? 0 : next_audio_pts;
+	else if (!video && stamp == AV_NOPTS_VALUE && next_audio_pts != AV_NOPTS_VALUE)
 	    pts = next_audio_pts;
 	else
 	    pts = timestamp(stamp, video ? vi : ai);
@@ -204,7 +222,14 @@ static void frames(AVCodecContext *c, int video, AVPacket *p) {
 	    } else
 		av_free(pixels);
 	} else {
+	    if (resample && (f->sample_rate != audio_rate || f->format != audio_format ||
+			     av_channel_layout_compare(&f->ch_layout, &audio_layout)))
+		fail("AUDIO_CONVERSION_FAILED");
 	    if (!resample) {
+		audio_rate = f->sample_rate;
+		audio_format = f->format;
+		if (av_channel_layout_copy(&audio_layout, &f->ch_layout) < 0)
+		    fail("DECODER_MEMORY");
 		AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
 		if (f->sample_rate < 8000 || f->sample_rate > 192000 ||
 		    f->ch_layout.nb_channels < 1 || f->ch_layout.nb_channels > 8)
@@ -275,7 +300,7 @@ static pending *head[2], *tail[2];
 static int input_ended, held_packets;
 static int64_t held_bytes;
 static void lookahead(void) {
-    while (!input_ended && (!head[0] || (ai >= 0 && !head[1]))) {
+    while (!input_ended && ((!audio_only && !head[0]) || (ai >= 0 && !head[1]))) {
 	AVPacket *p = av_packet_alloc();
 	if (!p)
 	    fail("DECODER_MEMORY");
@@ -334,13 +359,16 @@ static AVPacket *ordered_packet(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 4)
+    audio_only = argc == 2 && !strcmp(argv[1], "--audio");
+    if (!audio_only && argc != 4)
 	return 2;
-    size = strtoll(argv[1], NULL, 10);
-    seekable = atoi(argv[2]);
-    start_us = strtoll(argv[3], NULL, 10);
-    if (size < -1 || start_us < 0)
-	return 2;
+    if (!audio_only) {
+	size = strtoll(argv[1], NULL, 10);
+	seekable = atoi(argv[2]);
+	start_us = strtoll(argv[3], NULL, 10);
+	if (size < -1 || start_us < 0)
+	    return 2;
+    }
     struct rlimit memory = {512U << 20, 512U << 20}, cores = {0, 0};
     setrlimit(RLIMIT_AS, &memory);
     setrlimit(RLIMIT_CORE, &cores);
@@ -355,55 +383,63 @@ int main(int argc, char **argv) {
 	fail("DECODER_MEMORY");
     fmt->pb->seekable = seekable ? AVIO_SEEKABLE_NORMAL : 0;
     fmt->flags |= AVFMT_FLAG_CUSTOM_IO | AVFMT_FLAG_GENPTS;
-    fmt->probesize = 4U << 20;
-    fmt->max_analyze_duration = 5 * AV_TIME_BASE;
+    fmt->probesize = audio_only ? 65536 : 4U << 20;
+    fmt->max_analyze_duration = audio_only ? AV_TIME_BASE / 2 : 5 * AV_TIME_BASE;
     if (avformat_open_input(&fmt, NULL, NULL, NULL) < 0 || avformat_find_stream_info(fmt, NULL) < 0)
 	fail("UNSUPPORTED_OR_DAMAGED_CONTAINER");
     vi = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
     ai = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, vi, NULL, 0);
-    if (vi < 0)
-	fail("NO_USABLE_VIDEO_TRACK");
-    AVCodecParameters *v = fmt->streams[vi]->codecpar;
-    AVRational rate = fmt->streams[vi]->avg_frame_rate;
-    if (!rate.num || !rate.den)
-	rate = av_guess_frame_rate(fmt, fmt->streams[vi], NULL);
-    uint32_t platform = v->codec_id == AV_CODEC_ID_H264	  ? AVC
-			: v->codec_id == AV_CODEC_ID_HEVC ? HEVC
-			: v->codec_id == AV_CODEC_ID_VP9  ? VP9
-							  : 0;
-    // Existing platform paths support HEVC Main 8-bit and VP9 profile 0.
-    // Do not silently feed 10/12-bit or unsupported chroma to this device.
-    if ((platform == HEVC && v->profile != AV_PROFILE_HEVC_MAIN) ||
-	(platform == VP9 && v->profile != 0))
-	fail("UNSUPPORTED_CODEC_PROFILE");
-    int wide = platform == AVC || platform == HEVC;
-    int max_pixels = wide ? 1920 * 1080 : 1280 * 720;
-    if (v->width < 1 || v->height < 1 || (int64_t)v->width * v->height > max_pixels ||
-	(rate.den && av_q2d(rate) > (wide ? 60 : 30.1)))
-	fail("VIDEO_RESOURCE_LIMIT");
-    vw = v->width;
-    vh = v->height;
-    if (platform && platform != VP9) {
-	const char *name = platform == HEVC ? "hevc_mp4toannexb" : "h264_mp4toannexb";
-	const AVBitStreamFilter *filter = av_bsf_get_by_name(name);
-	if (!filter || av_bsf_alloc(filter, &bsf) < 0 ||
-	    avcodec_parameters_copy(bsf->par_in, v) < 0)
-	    fail("VIDEO_PACKET_FAILED");
-	bsf->time_base_in = fmt->streams[vi]->time_base;
-	if (av_bsf_init(bsf) < 0)
-	    fail("VIDEO_PACKET_FAILED");
-    } else if (!platform) {
-	vc = decoder(vi);
-	AVRational sar = av_guess_sample_aspect_ratio(fmt, fmt->streams[vi], NULL);
-	double aspect = (double)vw / vh * (sar.num && sar.den ? av_q2d(sar) : 1);
-	vh = vh > 480 ? 480 : vh;
-	vw = (int)(vh * aspect + 0.5);
-	if (vw > 854) {
-	    vw = 854;
-	    vh = (int)(vw / aspect + 0.5);
-	}
-	if (vw < 1 || vh < 1)
+    if (audio_only) {
+	vi = -1;
+	if (ai < 0)
+	    fail("UNSUPPORTED_AUDIO_CODEC");
+    }
+    uint32_t platform = 0;
+    if (!audio_only) {
+	if (vi < 0)
+	    fail("NO_USABLE_VIDEO_TRACK");
+	AVCodecParameters *v = fmt->streams[vi]->codecpar;
+	AVRational rate = fmt->streams[vi]->avg_frame_rate;
+	if (!rate.num || !rate.den)
+	    rate = av_guess_frame_rate(fmt, fmt->streams[vi], NULL);
+	platform = v->codec_id == AV_CODEC_ID_H264   ? AVC
+		   : v->codec_id == AV_CODEC_ID_HEVC ? HEVC
+		   : v->codec_id == AV_CODEC_ID_VP9  ? VP9
+						     : 0;
+	// Existing platform paths support HEVC Main 8-bit and VP9 profile 0.
+	// Do not silently feed 10/12-bit or unsupported chroma to this device.
+	if ((platform == HEVC && v->profile != AV_PROFILE_HEVC_MAIN) ||
+	    (platform == VP9 && v->profile != 0))
+	    fail("UNSUPPORTED_CODEC_PROFILE");
+	int wide = platform == AVC || platform == HEVC;
+	int max_pixels = wide ? 1920 * 1080 : 1280 * 720;
+	if (v->width < 1 || v->height < 1 || (int64_t)v->width * v->height > max_pixels ||
+	    (rate.den && av_q2d(rate) > (wide ? 60 : 30.1)))
 	    fail("VIDEO_RESOURCE_LIMIT");
+	vw = v->width;
+	vh = v->height;
+	if (platform && platform != VP9) {
+	    const char *name = platform == HEVC ? "hevc_mp4toannexb" : "h264_mp4toannexb";
+	    const AVBitStreamFilter *filter = av_bsf_get_by_name(name);
+	    if (!filter || av_bsf_alloc(filter, &bsf) < 0 ||
+		avcodec_parameters_copy(bsf->par_in, v) < 0)
+		fail("VIDEO_PACKET_FAILED");
+	    bsf->time_base_in = fmt->streams[vi]->time_base;
+	    if (av_bsf_init(bsf) < 0)
+		fail("VIDEO_PACKET_FAILED");
+	} else if (!platform) {
+	    vc = decoder(vi);
+	    AVRational sar = av_guess_sample_aspect_ratio(fmt, fmt->streams[vi], NULL);
+	    double aspect = (double)vw / vh * (sar.num && sar.den ? av_q2d(sar) : 1);
+	    vh = vh > 480 ? 480 : vh;
+	    vw = (int)(vh * aspect + 0.5);
+	    if (vw > 854) {
+		vw = 854;
+		vh = (int)(vw / aspect + 0.5);
+	    }
+	    if (vw < 1 || vh < 1)
+		fail("VIDEO_RESOURCE_LIMIT");
+	}
     }
     if (ai >= 0)
 	ac = decoder(ai);
@@ -431,7 +467,7 @@ int main(int argc, char **argv) {
     }
     if (platform)
 	compressed(NULL);
-    else
+    else if (vc)
 	frames(vc, 1, NULL);
     if (ac)
 	frames(ac, 0, NULL);
@@ -449,6 +485,7 @@ int main(int argc, char **argv) {
     avcodec_free_context(&ac);
     av_bsf_free(&bsf);
     swr_free(&resample);
+    av_channel_layout_uninit(&audio_layout);
     sws_freeContext(scale);
     av_free(repeat_pixels);
     AVIOContext *io = fmt->pb;
