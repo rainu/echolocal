@@ -20,6 +20,12 @@ HTTP redirects, TLS policy, cancellation and ICY metadata removal, so absent or
 misleading MIME types do not select a decoder. There is no codec/container
 implementation from scratch.
 
+Regular audio requests identify the player as `libcountertop`, including after
+HTTP redirects. Some radio servers deliver only a short initial clip and then
+stall for Go's generic User-Agent. This identity contains no device, platform
+or installation details; it does not impersonate a browser. The change is
+limited to regular audio requests, not the shared HTTP client or announcements.
+
 Canonical 48 kHz stereo PCM16 WAV keeps its zero-helper fast path. Other
 supported WAV encodings and compressed streams use the same media sink,
 volume, mute, ducking, pause, interruption and stop controls as before. FFmpeg
