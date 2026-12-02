@@ -94,7 +94,7 @@ MP3 radio URL, rather than inferring success from a command acknowledgement.
 - ICY metadata intervals are stripped; no metadata-title UI is added.
   Legacy Shoutcast non-HTTP `ICY 200 OK` response lines are not supported.
 - This is not universal codec support or a claim of subjective listening
-  quality. UI error reporting remains separate work in #125.
+  quality. Playback receipts and sanitized asynchronous failures are described below.
 
 ## Maintenance and licensing
 
@@ -136,3 +136,46 @@ cancellation. Also run `go test ./pkg/media/pcm ./pkg/media/mediaplayer
 playback/control checks. Decoder tests alone are not physical listening tests.
 
 Refs #124.
+
+
+## Observe actual playback (Node API)
+
+For regular speaker URLs, `echolocal.audio.control.speaker` returns
+`{"accepted":true,"status":"accepted","requestId":"<opaque-id>"}`.
+This means queued, **not** started or successfully played. Retain the returned
+ID and call the wire command `echolocal.audio.status` with `{}`. Read
+`audio.current` for the active regular request, and match the ID in
+`audio.recent` for its eventual result, even after another request replaces it.
+Do not infer success from the latest request or the media entity's legacy state.
+
+States:
+- `starting`: accepted; HTTP request/response is pending.
+- `buffering`: reading/probing the response before the first output, or
+  temporarily displaced by another audio owner.
+- `playing`: PCM frames have actually been handed to the media output.
+- `paused`: explicitly paused.
+- `stopped`: terminal, with reason `completed`, `stopped`, `superseded`, or
+  `cancelled`. Completion with zero playable frames is a failure instead.
+- `failed`: terminal; `error.code` and `error.message` give a safe diagnosis.
+  Codes include `http_error` (numeric `httpStatus`), `network_error`,
+  `decode_error`, `decoder_unavailable`, and `unavailable_media`.
+
+`frames` counts PCM frames submitted to the output, not proof of physical
+audibility. A later error remains a failure even after nonzero frames.
+Results contain no source URL, response body, headers or raw decoder errors.
+The regular playback logs likewise report only fixed failure categories.
+No blind retries are added.
+
+Poll at a modest interval while interested (for example 500 ms–1 s), stopping
+on a terminal result. Storage is bounded to the last 32 regular requests in
+oldest-first order, including the current one. Results are in memory only:
+after eviction or a daemon restart an absent ID means **unknown**, never success.
+Short-lived intermediate states may be missed between polls; `frames` and the
+terminal result remain available within that retention window.
+
+YouTube/video retains the existing separate `video` field in that status response and
+routing. Announcements retain their separate WAV/voice path; their response
+now explicitly says asynchronous acceptance, but they do not have regular
+speaker request receipts. Noise layers are not URL requests.
+
+Refs #125.
