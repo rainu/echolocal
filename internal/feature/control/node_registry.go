@@ -8,7 +8,6 @@ import (
 	"errors"
 	"math"
 	"net/url"
-	"strings"
 
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/feature/localvideo"
@@ -17,7 +16,6 @@ import (
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	esphome "github.com/ygelfand/go-esphome-device"
 	"github.com/ygelfand/libcountertop/pkg/media/smburl"
-	"github.com/ygelfand/libcountertop/pkg/media/youtubeurl"
 )
 
 func registerNodeRegistry(a *connection.NodeAccess) {
@@ -104,7 +102,7 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 				continue
 			}
 			_ = nodeRegister(a, connection.NodeOperation{Command: "audio.control." + e.ObjectID, Group: "audio",
-				Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Speaker mute is not microphone mute.",
+				Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Speaker mute is not microphone mute. URL responses acknowledge acceptance only; regular speaker URLs return a requestId to match in audio.status.audio.recent for actual playback/failure.",
 				Parameters:  nodeObject(nodeSchema{"command": nodeEnum("", "play", "pause", "stop", "mute", "unmute", "volume_up", "volume_down", "toggle"), "volume": nodeNumber("number", 0, 1), "url": nodeString(2048, "HTTP(S) URL without credentials or smb://media/folder/video.mp4; empty means no media change."), "announcement": nodeBool()}),
 				Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 					var p struct {
@@ -148,9 +146,10 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 						return nil, errors.New("cancelled")
 					}
 					var err error
+					var requestID string
 					switch e.ObjectID {
 					case "speaker":
-						err = media.Get().Command(cmd)
+						requestID, err = media.Get().CommandTracked(cmd)
 					case "video":
 						err = localvideo.Get().Command(cmd)
 					default:
@@ -159,11 +158,7 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 					if err != nil {
 						return nil, err
 					}
-					// URL loading is asynchronous: acceptance is not proof of playback.
-					if _, youtube, _ := youtubeurl.Parse(cmd.MediaURL); cmd.HasMediaURL && (youtube || strings.HasPrefix(cmd.MediaURL, "smb:")) {
-						return map[string]any{"accepted": true, "status": "loading", "message": "Playback is asynchronous; inspect audio.status.video for source and decoder errors"}, nil
-					}
-					return map[string]bool{"done": true}, nil
+					return nodeMediaReceipt(cmd, requestID), nil
 				}})
 		case *esphome.Button:
 			if e.ObjectID != "test_playback" || e.OnPress == nil {
@@ -195,4 +190,18 @@ func nodeActionGroup(name string) string {
 	// Future registry additions are not silently executable.
 
 	return ""
+}
+
+// nodeMediaReceipt never treats queue acceptance as playback success.
+func nodeMediaReceipt(cmd esphome.MediaCommand, requestID string) map[string]any {
+	if requestID != "" {
+		return map[string]any{"accepted": true, "status": "accepted", "requestId": requestID, "message": "Poll audio.status.audio.recent for the matching requestId; acceptance is not playback success"}
+	}
+	if cmd.HasMediaURL {
+		if cmd.Announcement {
+			return map[string]any{"accepted": true, "status": "accepted", "message": "Announcement queued asynchronously; regular-audio receipts do not cover announcements"}
+		}
+		return map[string]any{"accepted": true, "status": "loading", "message": "Playback is asynchronous; inspect audio.status.video for source and decoder errors"}
+	}
+	return map[string]any{"done": true}
 }

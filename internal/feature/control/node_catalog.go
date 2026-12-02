@@ -73,7 +73,7 @@ func nodeContract(name string) (string, nodeSchema) {
 	case "display.power.set":
 		return "Turn the backlight off/on; wake and restore remembered brightness/automatic mode. NOT device shutdown.", nodeObject(nodeSchema{"on": nodeBool()}, "on")
 	case "audio.status":
-		return "Read speaker channel volumes (0..100), mute states, and URL-free video/YouTube playback state, progress and safe errors. URL acceptance is not playback success. NOT microphone mute.", empty
+		return "Read speaker volumes/mute, URL-free regular audio receipts in audio.current/audio.recent (last 32, volatile), and video/YouTube state. Match the requestId from audio.control.speaker to observe starting, buffering, playing, paused, stopped or failed and safe errors. Acceptance is not playback success; frames count output submission, not audibility. NOT microphone mute.", empty
 	case "audio.volume.set":
 		return "Set a speaker channel's 0..100 percent volume (rounded); omitted channel means main.", nodeObject(nodeSchema{"channel": channel(), "volume": nodeNumber("number", 0, 100)}, "volume")
 	case "audio.mute.set":

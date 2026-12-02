@@ -39,7 +39,6 @@ const volumeFlash = 2 * time.Second
 type URLHandler func(esphome.MediaCommand) (bool, error)
 
 type Player struct {
-	command    func(esphome.MediaCommand)
 	urlHandler atomic.Pointer[URLHandler]
 	*mediaplayer.Player[*speaker.Player]
 
@@ -136,7 +135,6 @@ func build() *Player {
 		Changed:     p.refresh,
 		Device:      component.DevicePlayback,
 	})
-	p.command = p.Entity().OnCommand
 	p.Entity().OnCommand = func(c esphome.MediaCommand) {
 		if err := p.Command(c); err != nil {
 			slog.Warn("media request rejected", "reason", err)
@@ -314,15 +312,25 @@ func (p *Player) Run(ctx context.Context) error   { <-ctx.Done(); return nil }
 // player in headless builds. Existing non-YouTube/announcement paths stay intact.
 func (p *Player) SetURLHandler(h URLHandler) { p.urlHandler.Store(&h) }
 func (p *Player) Command(c esphome.MediaCommand) error {
+	_, err := p.CommandTracked(c)
+	return err
+}
+
+// CommandTracked returns the exact regular-audio receipt, without racing a
+// concurrent request by reading back a global "last request".
+func (p *Player) CommandTracked(c esphome.MediaCommand) (string, error) {
 	if h := p.urlHandler.Load(); h != nil {
 		handled, err := (*h)(c)
 		if handled || err != nil {
-			return err
+			return "", err
 		}
 	}
-	if p.command == nil {
-		return errors.New("media player is unavailable")
+	if p.Player == nil {
+		return "", errors.New("media player is unavailable")
 	}
-	p.command(c)
-	return nil
+	id := p.Player.Command(c)
+	if c.HasMediaURL && !c.Announcement && id == "" {
+		return "", errors.New("media player is unavailable")
+	}
+	return id, nil
 }
