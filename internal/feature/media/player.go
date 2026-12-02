@@ -126,14 +126,15 @@ func build() *Player {
 	}
 
 	p.Player = mediaplayer.New(mediaplayer.Options[*speaker.Player]{
-		Media:    speaker.Get().Lane(config.StreamMedia),
-		Sound:    speaker.Sound(),
-		Rate:     speaker.Rate,
-		Channels: speaker.Channels,
-		DuckDB:   func() float64 { return config.Get().Media.DuckDB },
-		Volume:   mediaVolume{p},
-		Changed:  p.refresh,
-		Device:   component.DevicePlayback,
+		Media:       speaker.Get().Lane(config.StreamMedia),
+		NativeAudio: nativeAudioDecoder(),
+		Sound:       speaker.Sound(),
+		Rate:        speaker.Rate,
+		Channels:    speaker.Channels,
+		DuckDB:      func() float64 { return config.Get().Media.DuckDB },
+		Volume:      mediaVolume{p},
+		Changed:     p.refresh,
+		Device:      component.DevicePlayback,
 	})
 	p.command = p.Entity().OnCommand
 	p.Entity().OnCommand = func(c esphome.MediaCommand) {

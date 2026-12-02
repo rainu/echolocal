@@ -1,4 +1,4 @@
-EchoLocal legacy video helper
+EchoLocal media decoder helper
 Copyright: EchoLocal contributors. Helper source: AGPL-3.0-or-later.
 This executable statically links FFmpeg 9.1, LGPL-2.1-or-later.
 FFmpeg GPL, version3 and nonfree options are disabled. No external codec libraries.

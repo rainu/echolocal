@@ -277,6 +277,8 @@ github.com/pion/webrtc/v4 v4.2.22/go.mod h1:JBu1ba8lUEX4jbYFKofglMQJG7f0rJk7UepK
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/rainu/libcountertop v0.0.0-20261129212200-f3b26631de12 h1:tTdaVO4eB8p17Dwi1hlmts/tseR/YW/x3gqU62w9O0c=
 github.com/rainu/libcountertop v0.0.0-20261129212200-f3b26631de12/go.mod h1:SFzNZ/iMQZ5QwXhBD4pz8L17XdNbz2IfBehYniDjkqk=
+github.com/rainu/libcountertop v0.0.0-20261202141111-bc62d582e028 h1:Jkn/rBrAKvA4pF7xct0RM/yXviQX3yTYn+dR1hYGP9g=
+github.com/rainu/libcountertop v0.0.0-20261202141111-bc62d582e028/go.mod h1:SFzNZ/iMQZ5QwXhBD4pz8L17XdNbz2IfBehYniDjkqk=
 github.com/rivo/uniseg v0.4.7 h1:WUdvkW8uEhrYfLC4ZzdpI2ztxP1I582+49Oc5Mq64VQ=
 github.com/rivo/uniseg v0.4.7/go.mod h1:FN3SvrM+Zdj16jyLfmOkMNblXMcoc8DfTHruCPUcx88=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=

@@ -10,6 +10,7 @@ import (
 func NewStream(sound *speaker.Driver, out *speaker.Player, changed func()) *pcm.Stream {
 	return pcm.New(pcm.Options{
 		Sink:        out,
+		NativeAudio: nativeAudioDecoder(),
 		Rate:        speaker.Rate,
 		Channels:    speaker.Channels,
 		Changed:     changed,
