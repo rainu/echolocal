@@ -30,7 +30,7 @@ func TestYouTubeNativeFailureCategories(t *testing.T) {
 	for _, lang := range []string{"en", "de", "it", "vi"} {
 		say.Use(lang)
 		noCode := youtubeFailureText("No activation code received. Try again.")
-		load := youtubeFailureText("YouTube did not respond. Try again.")
+		load := youtubeFailureText("YouTube could not load. Check the network and try again.")
 		browser := youtubeFailureText("Could not open YouTube. Try again.")
 		if noCode == load || load == browser || browser == noCode {
 			t.Fatal("failure categories indistinguishable", lang)

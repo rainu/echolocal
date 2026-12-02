@@ -120,7 +120,7 @@ func youtubeFailureText(message string) string {
 	switch message {
 	case "No activation code received. Try again.":
 		return youtubeText("no_code")
-	case "YouTube did not respond. Try again.", "YouTube did not finish loading. Try again.":
+	case "YouTube could not load. Check the network and try again.", "YouTube did not respond. Try again.", "YouTube did not finish loading. Try again.":
 		return youtubeText("load_failed")
 	case "Could not open the YouTube connection. Try again.", "Could not open YouTube. Try again.", "YouTube connection interrupted. Try again.":
 		return youtubeText("browser_failed")
