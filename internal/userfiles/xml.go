@@ -28,7 +28,8 @@ func validateDAVXML(b []byte) error {
 			}
 			for _, a := range t.Attr {
 				if a.Name.Space == "xmlns" {
-					if a.Value == "" || a.Name.Local == "xmlns" || (a.Name.Local == "xml" && a.Value != "http://www.w3.org/XML/1998/namespace") {
+					if a.Value == "" || a.Name.Local == "xmlns" ||
+						(a.Name.Local == "xml" && a.Value != "http://www.w3.org/XML/1998/namespace") {
 						return errors.New("invalid namespace")
 					}
 					ns[a.Name.Local] = a.Value
@@ -117,7 +118,9 @@ func patchSupportedLocks(b []byte) []byte {
 		}
 		switch v := t.(type) {
 		case xml.StartElement:
-			if v.Name == (xml.Name{Space: "DAV:", Local: "supportedlock"}) && len(stack) >= 2 && stack[len(stack)-1] == (xml.Name{Space: "DAV:", Local: "prop"}) && stack[len(stack)-2] == (xml.Name{Space: "DAV:", Local: "propstat"}) {
+			if v.Name == (xml.Name{Space: "DAV:", Local: "supportedlock"}) && len(stack) >= 2 &&
+				stack[len(stack)-1] == (xml.Name{Space: "DAV:", Local: "prop"}) &&
+				stack[len(stack)-2] == (xml.Name{Space: "DAV:", Local: "propstat"}) {
 				start = before
 				level = len(stack) + 1
 			}
@@ -125,7 +128,9 @@ func patchSupportedLocks(b []byte) []byte {
 		case xml.EndElement:
 			if start >= 0 && len(stack) == level {
 				out.Write(b[copied:start])
-				out.WriteString(`<D:supportedlock xmlns:D="DAV:"><D:lockentry><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockentry><D:lockentry><D:lockscope><D:shared/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockentry></D:supportedlock>`)
+				out.WriteString(
+					`<D:supportedlock xmlns:D="DAV:"><D:lockentry><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockentry><D:lockentry><D:lockscope><D:shared/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockentry></D:supportedlock>`,
+				)
 				copied = int(d.InputOffset())
 				start = -1
 			}

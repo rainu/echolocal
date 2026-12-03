@@ -46,7 +46,9 @@ func TestBackgroundDecodeBudgetsAndSnapshotLifetime(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if string(data[:4]) != "BG01" || binary.LittleEndian.Uint32(data[4:8]) != 6 || binary.LittleEndian.Uint32(data[8:12]) != 4 || len(data) != 12+6*4*4 {
+		if string(data[:4]) != "BG01" || binary.LittleEndian.Uint32(data[4:8]) != 6 ||
+			binary.LittleEndian.Uint32(data[8:12]) != 4 ||
+			len(data) != 12+6*4*4 {
 			t.Fatal("snapshot")
 		}
 		if !bytes.Equal(data[12:16], []byte{255, 0, 0, 128}) {
@@ -96,7 +98,8 @@ func TestBackgroundDecodeBudgetsAndSnapshotLifetime(t *testing.T) {
 	}
 	defer release()
 	data, _ := os.ReadFile(p)
-	if binary.LittleEndian.Uint32(data[4:8]) != 2048 || binary.LittleEndian.Uint32(data[8:12]) != 1 {
+	if binary.LittleEndian.Uint32(data[4:8]) != 2048 ||
+		binary.LittleEndian.Uint32(data[8:12]) != 1 {
 		t.Fatal("texture budget")
 	}
 }

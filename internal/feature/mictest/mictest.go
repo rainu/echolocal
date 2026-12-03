@@ -7,14 +7,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ygelfand/libcountertop/pkg/hook"
+	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
+
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/mute"
 	"github.com/ygelfand/echolocal/internal/hardware/mic"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	core "github.com/ygelfand/echolocal/internal/mictest"
-	"github.com/ygelfand/libcountertop/pkg/hook"
-	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
 )
 
 var Changed hook.Hook[struct{}]
@@ -52,7 +53,14 @@ var Get = sync.OnceValue(func() *core.Monitor {
 		OutputBusy: func() bool { return speaker.Sound().Busy() || speaker.Get().Queued() > 0 },
 		Processing: func() string {
 			c := config.Get().Microphone
-			return fmt.Sprintf("16 kHz mono · %s · gain %d dB · leveling %t · AEC %t · sensitivity %d dB", c.Mixing, c.Gain, c.Leveling, c.Cancel, c.Sensitivity)
+			return fmt.Sprintf(
+				"16 kHz mono · %s · gain %d dB · leveling %t · AEC %t · sensitivity %d dB",
+				c.Mixing,
+				c.Gain,
+				c.Leveling,
+				c.Cancel,
+				c.Sensitivity,
+			)
 		},
 		Play:    play,
 		Changed: func() { Changed.Emit(struct{}{}) },
@@ -67,48 +75,49 @@ func play(ctx context.Context, samples []int16) error {
 	}
 	// No live monitoring: the capture subscription was closed before this call.
 	// Use the ordinary voice resampler/output path, but never retain an audio file.
-	claim := speaker.Sound().Claim("microphone test", func(claimCtx context.Context, p *speaker.Player) error {
-		lane := p.Lane(config.StreamVoice)
-		defer lane.Drain()
-		tick := time.NewTicker(20 * time.Millisecond)
-		defer tick.Stop()
-		for at := 0; at < len(samples); {
+	claim := speaker.Sound().
+		Claim("microphone test", func(claimCtx context.Context, p *speaker.Player) error {
+			lane := p.Lane(config.StreamVoice)
+			defer lane.Drain()
+			tick := time.NewTicker(20 * time.Millisecond)
+			defer tick.Stop()
+			for at := 0; at < len(samples); {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-claimCtx.Done():
+					return claimCtx.Err()
+				case <-tick.C:
+				}
+				if lane.Queued() > speaker.Rate/5 {
+					continue
+				}
+				end := min(at+mic.FrameSamples, len(samples))
+				p.PlayVoice(samples[at:end])
+				at = end
+			}
+			deadline := time.NewTimer(3 * time.Second)
+			defer deadline.Stop()
+			for lane.Queued() > 0 {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-claimCtx.Done():
+					return claimCtx.Err()
+				case <-deadline.C:
+					return errors.New("playback_timeout")
+				case <-tick.C:
+				}
+			}
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-claimCtx.Done():
 				return claimCtx.Err()
-			case <-tick.C:
+			case <-time.After(p.Latency() + 200*time.Millisecond):
+				return nil
 			}
-			if lane.Queued() > speaker.Rate/5 {
-				continue
-			}
-			end := min(at+mic.FrameSamples, len(samples))
-			p.PlayVoice(samples[at:end])
-			at = end
-		}
-		deadline := time.NewTimer(3 * time.Second)
-		defer deadline.Stop()
-		for lane.Queued() > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-claimCtx.Done():
-				return claimCtx.Err()
-			case <-deadline.C:
-				return errors.New("playback_timeout")
-			case <-tick.C:
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-claimCtx.Done():
-			return claimCtx.Err()
-		case <-time.After(p.Latency() + 200*time.Millisecond):
-			return nil
-		}
-	})
+		})
 	<-claim.Done()
 	// Failure/cancellation paths do not run the sound driver success drain.
 	// Keep the capture/wake gate shut through the hardware tail in every case.

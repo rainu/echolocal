@@ -46,7 +46,10 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.URL.Hostname() != smburl.Host {
 		return t.Base.RoundTrip(r)
 	}
-	if r.URL.Scheme != "https" || r.URL.Host != smburl.Host || r.Method != http.MethodGet || r.URL.RawQuery != "" || r.URL.User != nil || !smburl.Path(strings.TrimPrefix(r.URL.Path, "/")) {
+	if r.URL.Scheme != "https" || r.URL.Host != smburl.Host || r.Method != http.MethodGet ||
+		r.URL.RawQuery != "" ||
+		r.URL.User != nil ||
+		!smburl.Path(strings.TrimPrefix(r.URL.Path, "/")) {
 		return nil, t.fail(smburl.ErrURL.Error())
 	}
 	cfg, e := t.Store.snapshot()
@@ -64,7 +67,11 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	release := func() { cancel(); <-t.slots }
 	deadline, _ := ctx.Deadline()
-	conn, e := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)))
+	conn, e := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(
+		ctx,
+		"tcp",
+		net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
+	)
 	if e != nil {
 		e = deadlineError(ctx, deadline, e)
 		release()
@@ -84,7 +91,15 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return nil, t.fail(category(e, stage))
 	}
-	d := smb2.Dialer{MaxCreditBalance: 16, Negotiator: smb2.Negotiator{RequireMessageSigning: true}, Initiator: &smb2.NTLMInitiator{User: cfg.Username, Password: cfg.Password, Domain: cfg.Domain}}
+	d := smb2.Dialer{
+		MaxCreditBalance: 16,
+		Negotiator:       smb2.Negotiator{RequireMessageSigning: true},
+		Initiator: &smb2.NTLMInitiator{
+			User:     cfg.Username,
+			Password: cfg.Password,
+			Domain:   cfg.Domain,
+		},
+	}
 	session, e := d.DialConn(ctx, conn, cfg.Host)
 	if e != nil {
 		return failed(e, "auth")
@@ -136,20 +151,40 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		t.fail(playbackDiagnostic(kind, "stat", code))
 		closeConn()
-		return &http.Response{StatusCode: 416, Header: http.Header{"Content-Range": {fmt.Sprintf("bytes */%d", size)}}, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+		return &http.Response{
+			StatusCode: 416,
+			Header:     http.Header{"Content-Range": {fmt.Sprintf("bytes */%d", size)}},
+			Body:       io.NopCloser(strings.NewReader("")),
+			Request:    r,
+		}, nil
 	}
-	header := http.Header{"Accept-Ranges": {"bytes"}, "Content-Length": {strconv.FormatInt(to-from+1, 10)}, "Content-Type": {mime.TypeByExtension(strings.ToLower(path.Ext(name)))}}
+	header := http.Header{
+		"Accept-Ranges":  {"bytes"},
+		"Content-Length": {strconv.FormatInt(to-from+1, 10)},
+		"Content-Type":   {mime.TypeByExtension(strings.ToLower(path.Ext(name)))},
+	}
 	status := 200
 	if r.Header.Get("Range") != "" {
 		status = 206
 		header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, to, size))
 	}
-	body := &readBody{remaining: to - from + 1, Reader: io.NewSectionReader(f, from, to-from+1), close: closeConn, failed: func(e error) {
-		if r.Context().Err() == nil {
-			t.fail(category(deadlineError(ctx, deadline, e), "read"))
-		}
-	}}
-	return &http.Response{StatusCode: status, Header: header, ContentLength: to - from + 1, Body: body, Request: r}, nil
+	body := &readBody{
+		remaining: to - from + 1,
+		Reader:    io.NewSectionReader(f, from, to-from+1),
+		close:     closeConn,
+		failed: func(e error) {
+			if r.Context().Err() == nil {
+				t.fail(category(deadlineError(ctx, deadline, e), "read"))
+			}
+		},
+	}
+	return &http.Response{
+		StatusCode:    status,
+		Header:        header,
+		ContentLength: to - from + 1,
+		Body:          body,
+		Request:       r,
+	}, nil
 }
 
 type readBody struct {

@@ -5,11 +5,12 @@ package control
 import (
 	"context"
 	"encoding/json"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 func TestNodePayloadAndAuthorityBoundaries(t *testing.T) {
@@ -32,13 +33,17 @@ func TestNodePayloadAndAuthorityBoundaries(t *testing.T) {
 	if !nodeReviewedSetting("cast", "receiver") || nodeReviewedSetting("cast", "unreviewed") {
 		t.Fatal("cast policy mismatch")
 	}
-	if nodeActionGroup("call_offer") != "" || nodeActionGroup("logs") != "" || nodeActionGroup("arbitrary_new_action") != "" {
+	if nodeActionGroup("call_offer") != "" || nodeActionGroup("logs") != "" ||
+		nodeActionGroup("arbitrary_new_action") != "" {
 		t.Fatal("unreviewed action admitted")
 	}
 }
 func TestNodeAdaptersDenyEveryAdvertisedCommandAfterAllOff(t *testing.T) {
 	if os.Getenv("NODE_ADAPTER_TEST") != "1" {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestNodeAdaptersDenyEveryAdvertisedCommandAfterAllOff$")
+		cmd := exec.Command(
+			os.Args[0],
+			"-test.run=^TestNodeAdaptersDenyEveryAdvertisedCommandAfterAllOff$",
+		)
 		cmd.Env = append(os.Environ(), "NODE_ADAPTER_TEST=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("isolated adapters: %s", out)
@@ -62,7 +67,12 @@ func TestNodeAdaptersDenyEveryAdvertisedCommandAfterAllOff(t *testing.T) {
 		t.Fatal("denied commands advertised")
 	}
 	for _, name := range commands {
-		if _, err := a.Execute(context.Background(), name, json.RawMessage("{}")); err == nil || err.Error() != "permission_denied" {
+		if _, err := a.Execute(
+			context.Background(),
+			name,
+			json.RawMessage("{}"),
+		); err == nil ||
+			err.Error() != "permission_denied" {
 			t.Fatal("denial bypass", name, err)
 		}
 	}
@@ -70,7 +80,11 @@ func TestNodeAdaptersDenyEveryAdvertisedCommandAfterAllOff(t *testing.T) {
 		if err := a.SetGrants(map[string]bool{"settings": true}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.Execute(context.Background(), "echolocal.settings.import", []byte(payload)); err == nil {
+		if _, err := a.Execute(
+			context.Background(),
+			"echolocal.settings.import",
+			[]byte(payload),
+		); err == nil {
 			t.Fatal("import bypass")
 		}
 	}

@@ -51,7 +51,9 @@ func TestRealMetadataAndExternalChanges(t *testing.T) {
 	for _, entry := range v.Entries {
 		kinds[entry.Name] = entry.Kind
 	}
-	if kinds["nested"] != "directory" || kinds["state.json"] != "file" || kinds["alias"] != "symlink" || kinds["pipe"] != "special" {
+	if kinds["nested"] != "directory" || kinds["state.json"] != "file" ||
+		kinds["alias"] != "symlink" ||
+		kinds["pipe"] != "special" {
 		t.Fatal(kinds)
 	}
 	if strings.Contains(w.Body.String(), payload) {
@@ -62,7 +64,8 @@ func TestRealMetadataAndExternalChanges(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(root, "nested", "outside-api.txt"), []byte("x"), 0600)
 	v = decode(t, request(h, "GET", "/?path=/nested"))
-	if v.Parent != "/" || v.Path != "/nested" || len(v.Entries) != 1 || v.Entries[0].Name != "outside-api.txt" {
+	if v.Parent != "/" || v.Path != "/nested" || len(v.Entries) != 1 ||
+		v.Entries[0].Name != "outside-api.txt" {
 		t.Fatal(v)
 	}
 	os.Remove(filepath.Join(root, "nested", "outside-api.txt"))
@@ -99,7 +102,10 @@ func TestListingsDoNotReadFilesOrWriteAndResolveDirectoryAliases(t *testing.T) {
 	if w := request(h, "GET", "/dir/secret"); w.Code != 404 {
 		t.Fatal(w.Code)
 	}
-	if b, err := os.ReadFile(filepath.Join(root, "dir", "secret")); err != nil || string(b) != "fixture" {
+	if b, err := os.ReadFile(
+		filepath.Join(root, "dir", "secret"),
+	); err != nil ||
+		string(b) != "fixture" {
 		t.Fatal("source changed")
 	}
 }
@@ -119,7 +125,11 @@ func TestPathsAndPaging(t *testing.T) {
 	// Non-ASCII, hidden names and spaces are real entries, not upload-name rules.
 	os.Mkdir(filepath.Join(root, "dír name"), 0700)
 	os.WriteFile(filepath.Join(root, "dír name", ".hidden"), nil, 0600)
-	if v := decode(t, request(h, "GET", "/?path="+url.QueryEscape("/dír name"))); len(v.Entries) != 1 || v.Entries[0].Name != ".hidden" {
+	if v := decode(
+		t,
+		request(h, "GET", "/?path="+url.QueryEscape("/dír name")),
+	); len(v.Entries) != 1 ||
+		v.Entries[0].Name != ".hidden" {
 		t.Fatal(v)
 	}
 	for i := 0; i < 300; i++ {
@@ -155,7 +165,12 @@ func (m *memory) Update(f func(*schema.Frontend)) error { f(&m.v); return nil }
 func TestOwnerOnlyMount(t *testing.T) {
 	root := t.TempDir()
 	os.Mkdir(filepath.Join(root, "directory"), 0700)
-	a := webapi.New(webapi.Options{Settings: &memory{schema.Frontend{Password: "synthetic-password"}}, Pages: map[string]http.Handler{"filesystem": handler(root)}})
+	a := webapi.New(
+		webapi.Options{
+			Settings: &memory{schema.Frontend{Password: "synthetic-password"}},
+			Pages:    map[string]http.Handler{"filesystem": handler(root)},
+		},
+	)
 	for _, authenticated := range []bool{false, true} {
 		r := httptest.NewRequest("GET", "https://device.invalid/api/v1/filesystem?path=/", nil)
 		if authenticated {
@@ -175,7 +190,11 @@ func TestGlobalDirectoriesFirstAlphabeticalAcrossPages(t *testing.T) {
 	root := t.TempDir()
 	// Deliberately create files before directories and in reverse name order.
 	for i := 299; i >= 0; i-- {
-		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("item-%03d", i)), nil, 0600); err != nil {
+		if err := os.WriteFile(
+			filepath.Join(root, fmt.Sprintf("item-%03d", i)),
+			nil,
+			0600,
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -188,20 +207,33 @@ func TestGlobalDirectoriesFirstAlphabeticalAcrossPages(t *testing.T) {
 	os.Symlink("Zulu", filepath.Join(root, "aardvark-link"))
 	h := handler(root)
 	first := decode(t, request(h, "GET", "/"))
-	expected := []string{"aardvark-link", "alpha", "Beta", "Zulu", "A-file.txt", "APPLE.txt", "apple.txt", "item-000"}
+	expected := []string{
+		"aardvark-link",
+		"alpha",
+		"Beta",
+		"Zulu",
+		"A-file.txt",
+		"APPLE.txt",
+		"apple.txt",
+		"item-000",
+	}
 	for i, name := range expected {
 		if first.Entries[i].Name != name {
 			t.Fatalf("position %d: got %q want %q", i, first.Entries[i].Name, name)
 		}
 	}
-	if len(first.Entries) != 256 || first.Entries[255].Name != "item-248" || first.NextOffset == nil || *first.NextOffset != 256 {
+	if len(first.Entries) != 256 || first.Entries[255].Name != "item-248" ||
+		first.NextOffset == nil ||
+		*first.NextOffset != 256 {
 		t.Fatal("incorrect globally sorted first page")
 	}
 	if first.Entries[0].TargetKind != "directory" {
 		t.Fatal("directory alias not classified as folder")
 	}
 	second := decode(t, request(h, "GET", "/?offset=256"))
-	if len(second.Entries) != 52 || second.Entries[0].Name != "item-249" || second.Entries[51].Name != "z-file.txt" || second.NextOffset != nil {
+	if len(second.Entries) != 52 || second.Entries[0].Name != "item-249" ||
+		second.Entries[51].Name != "z-file.txt" ||
+		second.NextOffset != nil {
 		t.Fatal("second page is not the continuation of the globally sorted directory")
 	}
 }

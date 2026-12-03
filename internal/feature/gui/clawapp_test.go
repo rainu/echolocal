@@ -4,12 +4,14 @@ package gui
 
 import (
 	"encoding/json"
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	"strings"
 	"testing"
 	"time"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+
+	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestChatAppHasNoSettingsTimeoutAndClosesItsController(t *testing.T) {
@@ -36,7 +38,8 @@ func TestChatMarkdownMaterializesLegacyThemeFontRoles(t *testing.T) {
 func TestChatNativeMarkdownHasContentWithoutClipboardControls(t *testing.T) {
 	w := &gogui.Window{}
 	v := &clawAppView{}
-	l := v.markdown(w, "document", "# Heading\n\nReadable **bold** body.\n\n```go\ncode()\n```\n\n- item").GenerateLayout(w)
+	l := v.markdown(w, "document", "# Heading\n\nReadable **bold** body.\n\n```go\ncode()\n```\n\n- item").
+		GenerateLayout(w)
 	var texts []string
 	var walk func(gogui.Layout)
 	walk = func(n gogui.Layout) {
@@ -97,8 +100,18 @@ func TestChatSessionEllipsisFitsMeasuredWidth(t *testing.T) {
 
 func TestChatHistoryBeforeLiveCaptionsAndTimestampLabels(t *testing.T) {
 	stamp := time.Date(2026, 11, 20, 12, 34, 0, 0, time.UTC)
-	history := []chatapp.Message{{Role: "user", Content: json.RawMessage(`"old"`)}, {Role: "tool", Content: json.RawMessage(`"hidden"`)}, {Role: "assistant", Content: json.RawMessage(`"reply"`)}}
-	entries := appMessageEntries(history, []talk.Caption{{Role: "user", Text: "new speech", Timestamp: stamp}, {Role: "assistant", Text: "live reply", Timestamp: stamp}})
+	history := []chatapp.Message{
+		{Role: "user", Content: json.RawMessage(`"old"`)},
+		{Role: "tool", Content: json.RawMessage(`"hidden"`)},
+		{Role: "assistant", Content: json.RawMessage(`"reply"`)},
+	}
+	entries := appMessageEntries(
+		history,
+		[]talk.Caption{
+			{Role: "user", Text: "new speech", Timestamp: stamp},
+			{Role: "assistant", Text: "live reply", Timestamp: stamp},
+		},
+	)
 	if len(entries) != 4 {
 		t.Fatalf("entries: %v", entries)
 	}

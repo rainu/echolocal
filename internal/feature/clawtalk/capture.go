@@ -4,8 +4,9 @@ package clawtalk
 
 import (
 	"context"
-	"github.com/ygelfand/libcountertop/pkg/media/rtc"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/media/rtc"
 )
 
 type captureHooks struct {

@@ -35,20 +35,41 @@ func TestSMBDiagnosticReasonsAndPrivacy(t *testing.T) {
 		{&smb2.ResponseError{Code: 0xc000006d}, "auth", "sign-in failed"},
 		{&smb2.ResponseError{Code: 0xc000035c}, "read", "no longer valid"},
 		{&smb2.ResponseError{Code: 0xc00000bb}, "metadata", "rejected this operation"},
-		{&smb2.TransportError{Err: &net.OpError{Op: "read " + secret, Err: syscall.ECONNRESET}}, "read", "CONNECTION_RESET"},
-		{&os.PathError{Op: secret, Path: secret, Err: &smb2.TransportError{Err: context.DeadlineExceeded}}, "open", "TIMEOUT"},
-		{&smb2.TransportError{Err: &net.DNSError{Name: secret, Server: secret, Err: secret}}, "connect", "DNS_LOOKUP_FAILED"},
+		{
+			&smb2.TransportError{Err: &net.OpError{Op: "read " + secret, Err: syscall.ECONNRESET}},
+			"read",
+			"CONNECTION_RESET",
+		},
+		{
+			&os.PathError{
+				Op:   secret,
+				Path: secret,
+				Err:  &smb2.TransportError{Err: context.DeadlineExceeded},
+			},
+			"open",
+			"TIMEOUT",
+		},
+		{
+			&smb2.TransportError{Err: &net.DNSError{Name: secret, Server: secret, Err: secret}},
+			"connect",
+			"DNS_LOOKUP_FAILED",
+		},
 		{&smb2.TransportError{Err: syscall.ECONNREFUSED}, "connect", "ECONNREFUSED"},
 		{io.EOF, "auth", "CONNECTION_CLOSED"},
 		{io.ErrUnexpectedEOF, "read", "UNEXPECTED_EOF"},
 		{&smb2.InvalidResponseError{Message: secret}, "read", "INVALID_SMB_RESPONSE"},
 		{&smb2.InternalError{Message: secret}, "metadata", "SMB_CLIENT_ERROR"},
-		{&os.PathError{Op: secret, Path: secret, Err: &smb2.ResponseError{Code: 0xdeadbeef}}, "metadata", "NTSTATUS 0xDEADBEEF"},
+		{
+			&os.PathError{Op: secret, Path: secret, Err: &smb2.ResponseError{Code: 0xdeadbeef}},
+			"metadata",
+			"NTSTATUS 0xDEADBEEF",
+		},
 		{errors.New(secret), secret, "exact cause could not be determined"},
 	}
 	for _, tc := range tests {
 		got := category(tc.err, tc.stage)
-		if !strings.Contains(got, tc.want) || !strings.Contains(got, "Step:") || !strings.Contains(got, "code:") {
+		if !strings.Contains(got, tc.want) || !strings.Contains(got, "Step:") ||
+			!strings.Contains(got, "code:") {
 			t.Errorf("missing diagnosis for %T at %q: %s", tc.err, tc.stage, got)
 		}
 		for _, word := range []string{"private-user", "private-password", "private-host", "private-file"} {
@@ -58,7 +79,8 @@ func TestSMBDiagnosticReasonsAndPrivacy(t *testing.T) {
 		}
 	}
 	got := category(&smb2.ResponseError{Code: 0xc000000d}, "metadata")
-	if !strings.Contains(got, "STATUS_INVALID_PARAMETER (0xC000000D)") || !strings.Contains(got, "read path metadata") {
+	if !strings.Contains(got, "STATUS_INVALID_PARAMETER (0xC000000D)") ||
+		!strings.Contains(got, "read path metadata") {
 		t.Fatal("lost actual operation/status", got)
 	}
 }
@@ -73,7 +95,10 @@ func TestSMBDiagnosticTranslations(t *testing.T) {
 		}
 		say.Use(lang)
 		got := category(&smb2.ResponseError{Code: 0xc0000022}, "open")
-		if !strings.Contains(got, errorMessages[lang]["denied"]) || !strings.Contains(got, errorMessages[lang]["stage_open"]) || !strings.Contains(got, "0xC0000022") || strings.Contains(got, "%!") {
+		if !strings.Contains(got, errorMessages[lang]["denied"]) ||
+			!strings.Contains(got, errorMessages[lang]["stage_open"]) ||
+			!strings.Contains(got, "0xC0000022") ||
+			strings.Contains(got, "%!") {
 			t.Fatal("broken localized diagnostic", lang)
 		}
 	}
@@ -86,9 +111,15 @@ func TestSMBBodyReportsPrematureEOFNotNormalEOF(t *testing.T) {
 		truncated bool
 	}{{"video", 5, false}, {"vid", 5, true}} {
 		var fault error
-		b := &readBody{Reader: strings.NewReader(tc.content), remaining: tc.expected, close: func() {}, failed: func(e error) { fault = e }}
+		b := &readBody{
+			Reader:    strings.NewReader(tc.content),
+			remaining: tc.expected,
+			close:     func() {},
+			failed:    func(e error) { fault = e },
+		}
 		data, e := io.ReadAll(b)
-		if string(data) != tc.content || errors.Is(e, io.ErrUnexpectedEOF) != tc.truncated || errors.Is(fault, io.ErrUnexpectedEOF) != tc.truncated {
+		if string(data) != tc.content || errors.Is(e, io.ErrUnexpectedEOF) != tc.truncated ||
+			errors.Is(fault, io.ErrUnexpectedEOF) != tc.truncated {
 			t.Fatal("incorrect transfer termination classification")
 		}
 	}
@@ -105,7 +136,12 @@ func TestSMBIntentionalCloseDoesNotPoisonPlaybackError(t *testing.T) {
 	started, closed := make(chan struct{}), make(chan struct{})
 	fault := make(chan error, 1)
 	done := make(chan struct{})
-	b := &readBody{Reader: closingReader{started, closed}, remaining: 10, close: func() { close(closed) }, failed: func(e error) { fault <- e }}
+	b := &readBody{
+		Reader:    closingReader{started, closed},
+		remaining: 10,
+		close:     func() { close(closed) },
+		failed:    func(e error) { fault <- e },
+	}
 	go func() { _, _ = b.Read(make([]byte, 10)); close(done) }()
 	<-started
 	_ = b.Close()
@@ -123,10 +159,16 @@ func TestSMBIntentionalCloseDoesNotPoisonPlaybackError(t *testing.T) {
 func TestSMBDeadlineBeforeContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if !errors.Is(deadlineError(ctx, time.Now().Add(-time.Millisecond), net.ErrClosed), context.DeadlineExceeded) {
+	if !errors.Is(
+		deadlineError(ctx, time.Now().Add(-time.Millisecond), net.ErrClosed),
+		context.DeadlineExceeded,
+	) {
 		t.Fatal("socket deadline misclassified")
 	}
-	if !errors.Is(deadlineError(ctx, time.Now().Add(time.Second), syscall.ECONNREFUSED), syscall.ECONNREFUSED) {
+	if !errors.Is(
+		deadlineError(ctx, time.Now().Add(time.Second), syscall.ECONNREFUSED),
+		syscall.ECONNREFUSED,
+	) {
 		t.Fatal("ordinary error hidden")
 	}
 }
@@ -141,11 +183,15 @@ func TestSMBDiagnosticReachesPlaybackHTTP(t *testing.T) {
 	tr := NewTransport(s, nil)
 	p := Wrap(diagnosticPlayer{}, s, tr)
 	p.network = true
-	message := category(&os.PathError{Path: "private-file", Err: &smb2.ResponseError{Code: 0xc000000d}}, "metadata")
+	message := category(
+		&os.PathError{Path: "private-file", Err: &smb2.ResponseError{Code: 0xc000000d}},
+		"metadata",
+	)
 	tr.fail(message)
 	w := httptest.NewRecorder()
 	localvideo.New(p).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "STATUS_INVALID_PARAMETER") || !strings.Contains(w.Body.String(), "0xC000000D") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "STATUS_INVALID_PARAMETER") ||
+		!strings.Contains(w.Body.String(), "0xC000000D") {
 		t.Fatal("diagnostic missing from playback API", w.Code)
 	}
 	if strings.Contains(w.Body.String(), "private-") {
@@ -173,7 +219,18 @@ func TestSMBActualConnectionResetRetainsCause(t *testing.T) {
 	}()
 	s := fixture(t)
 	pw := "synthetic-password"
-	if e = s.Save(Update{Settings: Settings{Enabled: true, Host: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port, Share: "videos", Username: "reader"}, Password: &pw}); e != nil {
+	if e = s.Save(
+		Update{
+			Settings: Settings{
+				Enabled:  true,
+				Host:     "127.0.0.1",
+				Port:     listener.Addr().(*net.TCPAddr).Port,
+				Share:    "videos",
+				Username: "reader",
+			},
+			Password: &pw,
+		},
+	); e != nil {
 		t.Fatal(e)
 	}
 	tr := NewTransport(s, nil)

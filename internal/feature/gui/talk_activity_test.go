@@ -4,16 +4,18 @@ package gui
 
 import (
 	"fmt"
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	"github.com/ygelfand/libcountertop/pkg/display/menu"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"strings"
 	"testing"
 	"time"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/display/menu"
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestTalkActivityFullscreenLocalizedDotsAndClear(t *testing.T) {
@@ -24,35 +26,68 @@ func TestTalkActivityFullscreenLocalizedDotsAndClear(t *testing.T) {
 			for _, full := range []bool{true} {
 				t.Run(fmt.Sprintf("%s-%d-%t", lang, size[0], full), func(t *testing.T) {
 					say.Use(lang)
-					rows := []menu.Row{{Label: say.T("clawtalk.state.listening")}, {Label: say.T("clawtalk.mic_live")}, {Label: say.T("clawtalk.caption_user"), Hint: strings.Repeat("Synthetic caption. ", 80)}}
+					rows := []menu.Row{
+						{Label: say.T("clawtalk.state.listening")},
+						{Label: say.T("clawtalk.mic_live")},
+						{
+							Label: say.T("clawtalk.caption_user"),
+							Hint:  strings.Repeat("Synthetic caption. ", 80),
+						},
+					}
 					stops := 0
-					p := captionTestPage(func() ([]menu.Row, []func(int)) { return rows, nil }, func() {}, func() { stops++ }, avatar.State{})
+					p := captionTestPage(
+						func() ([]menu.Row, []func(int)) { return rows, nil },
+						func() {},
+						func() { stops++ },
+						avatar.State{},
+					)
 					p.Fullscreen = full
 					working := true
 					p.AgentActivity = func() talk.AgentActivity { return talk.AgentActivity{Available: true, Working: working} }
-					w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]})
-					root := w.TestRender(func(w *gogui.Window) gogui.View { return talkAvatarView(w, p) })
+					w := gogui.NewWindow(
+						gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]},
+					)
+					root := w.TestRender(
+						func(w *gogui.Window) gogui.View { return talkAvatarView(w, p) },
+					)
 					badge := avatarCaptionShape(t, root, "talk-agent-activity")
 					expectedWidth := float32(64)
 					if badge.Width != expectedWidth || badge.Height != 44 {
 						t.Fatal("badge geometry", badge)
 					}
-					if talkActivityAccessibility(p).A11YLabel != avatar.Text(lang, "agent_working") {
+					if talkActivityAccessibility(
+						p,
+					).A11YLabel != avatar.Text(
+						lang,
+						"agent_working",
+					) {
 						t.Fatal("accessible translation absent")
 					}
-					if strings.Contains(strings.Join(avatarCaptionTexts(root), "|"), avatar.Text(lang, "agent_working")) {
+					if strings.Contains(
+						strings.Join(avatarCaptionTexts(root), "|"),
+						avatar.Text(lang, "agent_working"),
+					) {
 						t.Fatal("visible text bar retained")
 					}
-					if err := w.TestClick(avatarCaptionID(t, w, "talk-agent-activity")); err != nil {
+					if err := w.TestClick(
+						avatarCaptionID(t, w, "talk-agent-activity"),
+					); err != nil {
 						t.Fatal(err)
 					}
 					if !p.ActivityPaused() || p.ActivityDots() != 3 || !working || stops != 0 {
 						t.Fatal("pause changed task or failed static alternative")
 					}
-					if talkActivityAccessibility(p).A11YDescription != avatar.Text(lang, "activity_resume") {
+					if talkActivityAccessibility(
+						p,
+					).A11YDescription != avatar.Text(
+						lang,
+						"activity_resume",
+					) {
 						t.Fatal("resume help absent")
 					}
-					if err := w.TestClick(avatarCaptionID(t, w, "talk-agent-activity")); err != nil {
+					if err := w.TestClick(
+						avatarCaptionID(t, w, "talk-agent-activity"),
+					); err != nil {
 						t.Fatal(err)
 					}
 					if p.ActivityPaused() {
@@ -61,7 +96,8 @@ func TestTalkActivityFullscreenLocalizedDotsAndClear(t *testing.T) {
 					root = w.TestRender(nil)
 					badge = avatarCaptionShape(t, root, "talk-agent-activity")
 					if full {
-						if badge.X != float32(size[0]-20)-expectedWidth || badge.Y != float32(size[1]-78) {
+						if badge.X != float32(size[0]-20)-expectedWidth ||
+							badge.Y != float32(size[1]-78) {
 							t.Fatal("native aperture parity", badge)
 						}
 						mode := avatarCaptionShape(t, root, "talk-fullscreen-switch")
@@ -79,7 +115,9 @@ func TestTalkActivityFullscreenLocalizedDotsAndClear(t *testing.T) {
 						if badge.Y+badge.Height > stop.Y || stop.Y+stop.Height > float32(size[1]) {
 							t.Fatal("badge hides controls", badge, stop)
 						}
-						if err := w.TestClick(avatarCaptionID(t, w, "talk-avatar-stop")); err != nil {
+						if err := w.TestClick(
+							avatarCaptionID(t, w, "talk-avatar-stop"),
+						); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -98,7 +136,11 @@ func TestTalkActivityFullscreenLocalizedDotsAndClear(t *testing.T) {
 }
 
 func TestActivityDotsRepaintWithoutRebuildingCaptions(t *testing.T) {
-	p := &clawtalk.AvatarPage{CaptionPage: &clawtalk.CaptionPage{Page: &sharedshell.Page{Title: "Synthetic"}}, Renderer: &captionTestAvatar{}, Fullscreen: true}
+	p := &clawtalk.AvatarPage{
+		CaptionPage: &clawtalk.CaptionPage{Page: &sharedshell.Page{Title: "Synthetic"}},
+		Renderer:    &captionTestAvatar{},
+		Fullscreen:  true,
+	}
 	defer p.Finish()
 	working := true
 	p.AgentActivity = func() talk.AgentActivity { return talk.AgentActivity{Available: true, Working: working} }

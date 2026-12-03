@@ -109,7 +109,10 @@ func (c *Client) nodeEvent(parent context.Context, r *rpcLink, f frame) {
 			raw, e := json.Marshal(result)
 			if e != nil || len(raw) > 8*1024*1024 {
 				reply["ok"] = false
-				reply["error"] = map[string]string{"code": "UNAVAILABLE", "message": "result_too_large"}
+				reply["error"] = map[string]string{
+					"code":    "UNAVAILABLE",
+					"message": "result_too_large",
+				}
 			} else {
 				reply["payloadJSON"] = string(raw)
 			}
@@ -129,7 +132,12 @@ func (c *Client) nodeEvent(parent context.Context, r *rpcLink, f frame) {
 
 // Only desktop.stream uses the Gateway cancellation-owned zero-timeout contract.
 // All other commands keep their existing finite cap.
-func nodeInvocationContext(parent context.Context, command string, timeoutMS int, bounded time.Duration) (context.Context, context.CancelFunc) {
+func nodeInvocationContext(
+	parent context.Context,
+	command string,
+	timeoutMS int,
+	bounded time.Duration,
+) (context.Context, context.CancelFunc) {
 	if command == "desktop.stream" && timeoutMS == 0 {
 		return context.WithCancel(parent)
 	}

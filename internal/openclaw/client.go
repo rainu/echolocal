@@ -74,7 +74,16 @@ type Client struct {
 }
 
 func New(path, version string) *Client {
-	c := &Client{path: path, version: version, born: time.Now(), state: "disconnected", dialer: &websocket.Dialer{HandshakeTimeout: 10 * time.Second, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
+	c := &Client{
+		path:    path,
+		version: version,
+		born:    time.Now(),
+		state:   "disconnected",
+		dialer: &websocket.Dialer{
+			HandshakeTimeout: 10 * time.Second,
+			TLSClientConfig:  &tls.Config{MinVersion: tls.VersionTLS12},
+		},
+	}
 	data, err := os.ReadFile(path)
 	if err == nil {
 		if json.Unmarshal(data, &c.saved) != nil {
@@ -131,7 +140,9 @@ func (c *Client) mark(state, reason, direction, kind string) {
 }
 func ValidateEndpoint(raw string) error {
 	u, e := url.Parse(raw)
-	if e != nil || u.Scheme != "wss" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.TrimSpace(raw) != raw {
+	if e != nil || u.Scheme != "wss" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" ||
+		u.Fragment != "" ||
+		strings.TrimSpace(raw) != raw {
 		return errors.New("invalid_endpoint")
 	}
 	if p := u.Port(); p != "" {
@@ -369,8 +380,46 @@ func connectParams(s credentials, nonce string, at int64, version string) map[st
 		auth = map[string]any{"bootstrapToken": token}
 	}
 	scopes := selectedOperatorScopes(s)
-	payload := strings.Join([]string{"v3", id, "openclaw-linux", "ui", "operator", strings.Join(scopes, ","), fmt.Sprint(at), token, nonce, "android", "tablet"}, "|")
-	return map[string]any{"minProtocol": Protocol, "maxProtocol": Protocol, "client": map[string]any{"id": "openclaw-linux", "displayName": displayName, "version": version, "platform": "android", "deviceFamily": "tablet", "mode": "ui"}, "role": "operator", "scopes": scopes, "auth": auth, "device": map[string]any{"id": id, "publicKey": base64.RawURLEncoding.EncodeToString(public), "signature": base64.RawURLEncoding.EncodeToString(ed25519.Sign(private, []byte(payload))), "signedAt": at, "nonce": nonce}}
+	payload := strings.Join(
+		[]string{
+			"v3",
+			id,
+			"openclaw-linux",
+			"ui",
+			"operator",
+			strings.Join(scopes, ","),
+			fmt.Sprint(at),
+			token,
+			nonce,
+			"android",
+			"tablet",
+		},
+		"|",
+	)
+	return map[string]any{
+		"minProtocol": Protocol,
+		"maxProtocol": Protocol,
+		"client": map[string]any{
+			"id":           "openclaw-linux",
+			"displayName":  displayName,
+			"version":      version,
+			"platform":     "android",
+			"deviceFamily": "tablet",
+			"mode":         "ui",
+		},
+		"role":   "operator",
+		"scopes": scopes,
+		"auth":   auth,
+		"device": map[string]any{
+			"id":        id,
+			"publicKey": base64.RawURLEncoding.EncodeToString(public),
+			"signature": base64.RawURLEncoding.EncodeToString(
+				ed25519.Sign(private, []byte(payload)),
+			),
+			"signedAt": at,
+			"nonce":    nonce,
+		},
+	}
 }
 func classify(err error) string {
 	var dns *net.DNSError
@@ -443,7 +492,8 @@ func (c *Client) run(ctx context.Context) {
 func (c *Client) handshakeReadFailure(err error, stage string) bool {
 	var network net.Error
 	var closed *websocket.CloseError
-	retry := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &network)
+	retry := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.As(err, &network)
 	if errors.As(err, &closed) {
 		switch closed.Code {
 		case websocket.CloseNormalClosure, websocket.CloseGoingAway,
@@ -473,7 +523,8 @@ func (c *Client) attempt(ctx context.Context) bool {
 	if sharedRetry {
 		s.Token = ""
 	}
-	if ValidateEndpoint(s.URL) != nil || len(s.Private) != ed25519.PrivateKeySize || (s.Token == "" && s.Bootstrap == "") {
+	if ValidateEndpoint(s.URL) != nil || len(s.Private) != ed25519.PrivateKeySize ||
+		(s.Token == "" && s.Bootstrap == "") {
 		c.mark("error", "settings", "local", "connect")
 		return false
 	}
@@ -541,7 +592,9 @@ func (c *Client) attempt(ctx context.Context) bool {
 		handshake.OperatorScopes = &empty
 	}
 	submitted := c.connectParams(handshake, challenge.Nonce, time.Now().UnixMilli())
-	if e = conn.WriteJSON(map[string]any{"type": "req", "id": rid, "method": "connect", "params": submitted}); e != nil {
+	if e = conn.WriteJSON(
+		map[string]any{"type": "req", "id": rid, "method": "connect", "params": submitted},
+	); e != nil {
 		c.mark("error", "network", "out", "connect")
 		return true
 	}
@@ -578,7 +631,8 @@ func (c *Client) attempt(ctx context.Context) bool {
 		// The cached token may be valid but too narrow for a scope expansion.
 		// Retry at most once using an already configured shared credential.
 		// Do not erase the identity/token, request new credentials or approve pairing.
-		if c.node == nil && !sharedRetry && s.Token != "" && s.Bootstrap != "" && !s.BootstrapOnly &&
+		if c.node == nil && !sharedRetry && s.Token != "" && s.Bootstrap != "" &&
+			!s.BootstrapOnly &&
 			(res.Error.Details.Code == "AUTH_SCOPE_MISMATCH" || res.Error.Details.Code == "AUTH_DEVICE_TOKEN_MISMATCH" || res.Error.Details.Code == "AUTH_TOKEN_MISMATCH") {
 			c.mu.Lock()
 			c.operatorSharedRetry = true
@@ -610,7 +664,8 @@ func (c *Client) attempt(ctx context.Context) bool {
 			Scopes            []string
 		}
 	}
-	if json.Unmarshal(res.Payload, &hello) != nil || hello.Type != "hello-ok" || hello.Protocol != Protocol {
+	if json.Unmarshal(res.Payload, &hello) != nil || hello.Type != "hello-ok" ||
+		hello.Protocol != Protocol {
 		c.mark("error", "protocol", "in", "hello")
 		return false
 	}

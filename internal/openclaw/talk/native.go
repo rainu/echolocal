@@ -6,12 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/ygelfand/libcountertop/pkg/media/rtc"
 	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/media/rtc"
 )
 
 type voiceTranscript struct{ role, text, id string }
@@ -41,7 +42,14 @@ type nativeState struct {
 }
 
 func newNative() *nativeState {
-	return &nativeState{inbox: make(chan []byte, 64), done: make(chan struct{}), channelReady: make(chan struct{}), transcripts: make(chan voiceTranscript, 32), transcriptStop: make(chan struct{}), transcriptDone: make(chan struct{})}
+	return &nativeState{
+		inbox:          make(chan []byte, 64),
+		done:           make(chan struct{}),
+		channelReady:   make(chan struct{}),
+		transcripts:    make(chan voiceTranscript, 32),
+		transcriptStop: make(chan struct{}),
+		transcriptDone: make(chan struct{}),
+	}
 }
 func (s *Session) nativeFailure(reason string) { s.fail(reason) }
 
@@ -175,7 +183,14 @@ func (s *Session) nativeLoop(ctx context.Context) {
 				return
 			}
 			switch e.Type {
-			case "error", "session.closed", "session.created", "session.updated", "turn.created", "turn.done", "session.context.appended", "session.thinking.appended":
+			case "error",
+				"session.closed",
+				"session.created",
+				"session.updated",
+				"turn.created",
+				"turn.done",
+				"session.context.appended",
+				"session.thinking.appended":
 				slog.Info("talk native event", "type", e.Type)
 			}
 			switch e.Type {
@@ -191,7 +206,11 @@ func (s *Session) nativeLoop(ctx context.Context) {
 				s.native.errorType.Store(kind)
 				fields := []any{"reason", reason}
 				for _, term := range []string{"unknown", "unsupported", "invalid", "channel", "content", "session.context.append", "session.thinking.append", "delegation"} {
-					fields = append(fields, "mentions_"+term, strings.Contains(strings.ToLower(detail.Error.Message), term))
+					fields = append(
+						fields,
+						"mentions_"+term,
+						strings.Contains(strings.ToLower(detail.Error.Message), term),
+					)
 				}
 				for key, value := range map[string]string{"code": detail.Error.Code, "type": detail.Error.Type, "param": detail.Error.Param} {
 					safe := safeProviderErrorToken(value)
@@ -249,7 +268,9 @@ func (s *Session) nativeLoop(ctx context.Context) {
 					s.endTranscript.reset(e.Turn.ID)
 					s.nativeUserSpeech()
 				}
-			case "session.input_transcript.delta", "conversation.input_transcript.delta", "conversation.item.input_audio_transcription.delta":
+			case "session.input_transcript.delta",
+				"conversation.input_transcript.delta",
+				"conversation.item.input_audio_transcription.delta":
 				s.partial("user", e.Delta)
 				// The first public delta can already contain the whole end
 				// phrase. Send the once-only guard before immediate closure.
@@ -365,7 +386,19 @@ func (s *Session) transcriptLoop() {
 		seen[item.id] = true
 		ctx, cancel := context.WithTimeout(s.native.workCtx, 5*time.Second)
 		defer cancel()
-		err := s.Client.CallTalk(ctx, "talk.client.transcript", map[string]any{"sessionKey": s.Target, "voiceSessionId": s.id, "entryId": item.id, "role": item.role, "text": item.text, "timestamp": time.Now().UnixMilli()}, nil)
+		err := s.Client.CallTalk(
+			ctx,
+			"talk.client.transcript",
+			map[string]any{
+				"sessionKey":     s.Target,
+				"voiceSessionId": s.id,
+				"entryId":        item.id,
+				"role":           item.role,
+				"text":           item.text,
+				"timestamp":      time.Now().UnixMilli(),
+			},
+			nil,
+		)
 		if err != nil {
 			s.native.historyFailures.Add(1)
 		}

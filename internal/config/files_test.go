@@ -1,9 +1,10 @@
 package config
 
 import (
-	"github.com/ygelfand/libcountertop/pkg/settings/storage"
 	"path/filepath"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/settings/storage"
 )
 
 func TestFilesPreferencesPersistAndMigrateWithoutTouchingPickerSettings(t *testing.T) {
@@ -13,7 +14,8 @@ func TestFilesPreferencesPersistAndMigrateWithoutTouchingPickerSettings(t *testi
 		t.Fatal(e)
 	}
 	defaults := s.Get().Files.Presentation()
-	if defaults.View != "list" || defaults.Tile != 192 || defaults.Sort != "name" || defaults.Hidden {
+	if defaults.View != "list" || defaults.Tile != 192 || defaults.Sort != "name" ||
+		defaults.Hidden {
 		t.Fatal("legacy defaults")
 	}
 	before := s.Get().Avatar

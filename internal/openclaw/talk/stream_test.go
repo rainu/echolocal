@@ -19,7 +19,8 @@ func TestStreamingParagraphsAndFinalReconciliation(t *testing.T) {
 	}
 	l.Append(1, "user", "Hello world again", "u")
 	es = l.Snapshot()[0].Entries
-	if len(es) != 2 || es[0].Provisional || es[0].Text != "Hello world again" || es[1].Role != "assistant" {
+	if len(es) != 2 || es[0].Provisional || es[0].Text != "Hello world again" ||
+		es[1].Role != "assistant" {
 		t.Fatalf("final: %#v", es)
 	}
 	l.Append(1, "user", "duplicate", "u")
@@ -85,8 +86,14 @@ func TestNativeLiveDeltasAndClosure(t *testing.T) {
 	if len(s.native.transcripts) != 0 {
 		t.Fatal("partial persisted")
 	}
-	emit(s, `{"type":"turn.done","turn":{"role":"user","id":"q","transcript":"synthetic question"}}`)
-	emit(s, `{"type":"turn.done","turn":{"role":"assistant","id":"a","transcript":"synthetic answer"}}`)
+	emit(
+		s,
+		`{"type":"turn.done","turn":{"role":"user","id":"q","transcript":"synthetic question"}}`,
+	)
+	emit(
+		s,
+		`{"type":"turn.done","turn":{"role":"assistant","id":"a","transcript":"synthetic answer"}}`,
+	)
 	eventually(t, func() bool { return len(s.native.transcripts) == 2 })
 	es = l.Snapshot()[0].Entries
 	if len(es) != 2 || es[0].Provisional || es[1].Provisional {
@@ -107,16 +114,24 @@ func TestRealtimeUserTranscriptionReachesConversation(t *testing.T) {
 			l.Begin(1)
 			s.PartialCaption = func(role, text string) { l.Delta(1, role, text) }
 			s.Caption = func(role, text, id string) { l.Append(1, role, text, id) }
-			emit(s, "{\"type\":\""+deltaType+"\",\"item_id\":\"question\",\"delta\":\"synthetic question\"}")
+			emit(
+				s,
+				"{\"type\":\""+deltaType+"\",\"item_id\":\"question\",\"delta\":\"synthetic question\"}",
+			)
 			eventually(t, func() bool { return len(l.Snapshot()[0].Entries) == 1 })
 			entries := l.Snapshot()[0].Entries
-			if entries[0].Role != "user" || entries[0].Text != "synthetic question" || !entries[0].Provisional {
+			if entries[0].Role != "user" || entries[0].Text != "synthetic question" ||
+				!entries[0].Provisional {
 				t.Fatal("missing live user speech")
 			}
-			emit(s, `{"type":"conversation.item.input_audio_transcription.completed","item_id":"question","transcript":"synthetic revised question"}`)
+			emit(
+				s,
+				`{"type":"conversation.item.input_audio_transcription.completed","item_id":"question","transcript":"synthetic revised question"}`,
+			)
 			eventually(t, func() bool { return s.utterances.Load() == 1 })
 			entries = l.Snapshot()[0].Entries
-			if len(entries) != 1 || entries[0].Role != "user" || entries[0].Provisional || entries[0].Text != "synthetic revised question" {
+			if len(entries) != 1 || entries[0].Role != "user" || entries[0].Provisional ||
+				entries[0].Text != "synthetic revised question" {
 				t.Fatal("missing user final reconciliation")
 			}
 		})
@@ -132,7 +147,10 @@ func TestOutputInterruptionKeepsUnfinalizedUserSpeech(t *testing.T) {
 	emit(s, `{"type":"session.input_transcript.delta","delta":"synthetic user contribution"}`)
 	emit(s, `{"type":"session.output_transcript.delta","delta":"interrupted answer"}`)
 	emit(s, `{"type":"output_audio_buffer.cleared"}`)
-	eventually(t, func() bool { return s.native.messages.Load() == 3 && len(l.Snapshot()[0].Entries) == 1 })
+	eventually(
+		t,
+		func() bool { return s.native.messages.Load() == 3 && len(l.Snapshot()[0].Entries) == 1 },
+	)
 	entries := l.Snapshot()[0].Entries
 	if entries[0].Role != "user" || entries[0].Text != "synthetic user contribution" {
 		t.Fatal("audio clear discarded input transcript")

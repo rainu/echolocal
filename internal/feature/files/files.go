@@ -3,9 +3,10 @@
 package files
 
 import (
+	"sync"
+
 	"github.com/ygelfand/echolocal/internal/layout"
 	"github.com/ygelfand/echolocal/internal/userfiles"
-	"sync"
 )
 
 var get = sync.OnceValue(func() *userfiles.Store {

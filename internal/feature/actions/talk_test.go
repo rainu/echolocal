@@ -3,9 +3,11 @@
 package actions
 
 import (
-	"github.com/ygelfand/echolocal/internal/board"
-	esphome "github.com/ygelfand/go-esphome-device"
 	"testing"
+
+	esphome "github.com/ygelfand/go-esphome-device"
+
+	"github.com/ygelfand/echolocal/internal/board"
 )
 
 func TestNativeTalkActionsAreDiscoverableAndAnswer(t *testing.T) {
@@ -37,11 +39,13 @@ func TestNativeTalkActionsAreDiscoverableAndAnswer(t *testing.T) {
 		}
 	}
 	transfer := names["openclaw_talk_transfer"]
-	if len(transfer.Args) != 1 || transfer.Args[0].Name != "session_id" || transfer.Args[0].Type != esphome.ArgString {
+	if len(transfer.Args) != 1 || transfer.Args[0].Name != "session_id" ||
+		transfer.Args[0].Type != esphome.ArgString {
 		t.Fatal(transfer.Args)
 	}
 	start := names["openclaw_talk_start"]
-	if len(start.Args) != 2 || start.Args[0].Name != "session_id" || start.Args[1].Name != "startup_prompt" {
+	if len(start.Args) != 2 || start.Args[0].Name != "session_id" ||
+		start.Args[1].Name != "startup_prompt" {
 		t.Fatal(start.Args)
 	}
 	for _, a := range start.Args {

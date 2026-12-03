@@ -12,8 +12,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/ygelfand/echolocal/internal/devicefs"
 	"golang.org/x/sys/unix"
+
+	"github.com/ygelfand/echolocal/internal/devicefs"
 )
 
 // Motions are a flat, fixed Lab-only catalog, never a configurable search path.
@@ -29,7 +30,8 @@ type MotionState struct {
 }
 
 func validMotionName(s string) bool {
-	if s == "" || len(s) > 255 || !utf8.ValidString(s) || strings.ContainsAny(s, "/\\") || !strings.EqualFold(filepath.Ext(s), ".vrma") {
+	if s == "" || len(s) > 255 || !utf8.ValidString(s) || strings.ContainsAny(s, "/\\") ||
+		!strings.EqualFold(filepath.Ext(s), ".vrma") {
 		return false
 	}
 	for _, r := range s {
@@ -50,7 +52,12 @@ func openMotions(dir string) (*os.File, error) {
 		return nil, err
 	}
 	for _, part := range strings.Split(strings.TrimPrefix(name, "/"), "/") {
-		next, e := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+		next, e := unix.Openat(
+			fd,
+			part,
+			unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW,
+			0,
+		)
 		unix.Close(fd)
 		if e != nil {
 			return nil, e
@@ -83,7 +90,8 @@ func DiscoverMotions(dir string) ([]MotionEntry, string) {
 		// Use a pinned, no-follow regular open, shared with existing file access.
 		// Unreadable regular files remain selectable and yield a useful read error.
 		var st unix.Stat_t
-		if unix.Fstatat(int(d.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
+		if unix.Fstatat(int(d.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil ||
+			st.Mode&unix.S_IFMT != unix.S_IFREG {
 			continue
 		}
 		out = append(out, MotionEntry{File: name, Name: name})
@@ -132,7 +140,9 @@ func snapshotMotion(dir, name string) (*os.File, error) {
 	}
 	var ext map[string]json.RawMessage
 	var spec struct{ SpecVersion string }
-	if json.Unmarshal(doc["extensions"], &ext) != nil || json.Unmarshal(ext["VRMC_vrm_animation"], &spec) != nil || spec.SpecVersion != "1.0" {
+	if json.Unmarshal(doc["extensions"], &ext) != nil ||
+		json.Unmarshal(ext["VRMC_vrm_animation"], &spec) != nil ||
+		spec.SpecVersion != "1.0" {
 		return fail("motion_invalid")
 	}
 	tmp, err := os.CreateTemp(dir, ".lab-motion-*")
@@ -231,7 +241,13 @@ func (c *Controller) motionStats(gen uint64, line string) bool {
 	var status string
 	var tracks int
 	var extra string
-	n, _ := fmt.Sscan(strings.TrimPrefix(line, "AVATAR_MOTION "), &revision, &status, &tracks, &extra)
+	n, _ := fmt.Sscan(
+		strings.TrimPrefix(line, "AVATAR_MOTION "),
+		&revision,
+		&status,
+		&tracks,
+		&extra,
+	)
 	if n != 3 || tracks < 0 || tracks > 4096 {
 		return true
 	}

@@ -3,13 +3,14 @@ package openclaw
 import (
 	"context"
 	"encoding/json"
-	"github.com/gorilla/websocket"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func catalogAccess(t *testing.T) *NodeAccess {
@@ -20,7 +21,19 @@ func catalogAccess(t *testing.T) *NodeAccess {
 		if name == "device.info" {
 			group = "state"
 		}
-		if err := a.Register(NodeOperation{Command: name, Group: group, Description: "Synthetic test operation.", Parameters: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}, Run: func(context.Context, json.RawMessage) (any, error) { return true, nil }}); err != nil {
+		if err := a.Register(
+			NodeOperation{
+				Command:     name,
+				Group:       group,
+				Description: "Synthetic test operation.",
+				Parameters: map[string]any{
+					"type":                 "object",
+					"properties":           map[string]any{},
+					"additionalProperties": false,
+				},
+				Run: func(context.Context, json.RawMessage) (any, error) { return true, nil },
+			},
+		); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -47,10 +60,23 @@ func TestNodeCatalogSnapshotsNamesAndRevocation(t *testing.T) {
 	if len(a.Tools()) != 1 {
 		t.Fatal("stale privileged descriptor")
 	}
-	if _, err := a.Execute(context.Background(), "echolocal.audio.test", nil); err == nil || err.Error() != "permission_denied" {
+	if _, err := a.Execute(
+		context.Background(),
+		"echolocal.audio.test",
+		nil,
+	); err == nil ||
+		err.Error() != "permission_denied" {
 		t.Fatal(err)
 	}
-	if err := a.Register(NodeOperation{Command: "device_info", Group: "state", Description: "collision", Parameters: tools[1].Parameters, Run: func(context.Context, json.RawMessage) (any, error) { return nil, nil }}); err == nil {
+	if err := a.Register(
+		NodeOperation{
+			Command:     "device_info",
+			Group:       "state",
+			Description: "collision",
+			Parameters:  tools[1].Parameters,
+			Run:         func(context.Context, json.RawMessage) (any, error) { return nil, nil },
+		},
+	); err == nil {
 		t.Fatal("tool name collision accepted")
 	}
 }
@@ -96,7 +122,9 @@ func TestNodeCatalogPublicationLifecycle(t *testing.T) {
 				skills.Add(1)
 				payload = map[string]any{"skills": p.Skills}
 			}
-			if conn.WriteJSON(map[string]any{"type": "res", "id": f.ID, "ok": true, "payload": payload}) != nil {
+			if conn.WriteJSON(
+				map[string]any{"type": "res", "id": f.ID, "ok": true, "payload": payload},
+			) != nil {
 				return
 			}
 		}
@@ -120,7 +148,8 @@ func TestNodeCatalogPublicationLifecycle(t *testing.T) {
 		}
 	}
 	waitUntil(func() bool {
-		return c.NodePublication().Tools == "acknowledged" && c.NodePublication().Skill == "acknowledged"
+		return c.NodePublication().Tools == "acknowledged" &&
+			c.NodePublication().Skill == "acknowledged"
 	})
 	if err := c.access.SetGrants(map[string]bool{"audio": false}); err != nil {
 		t.Fatal(err)
@@ -131,7 +160,8 @@ func TestNodeCatalogPublicationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(func() bool {
-		return sockets.Load() >= 2 && skills.Load() >= 3 && c.NodePublication().Tools == "acknowledged"
+		return sockets.Load() >= 2 && skills.Load() >= 3 &&
+			c.NodePublication().Tools == "acknowledged"
 	})
 	c.Disconnect()
 	if c.NodePublication().Tools != "disconnected" {
@@ -143,66 +173,91 @@ func TestNodeCatalogPublicationLifecycle(t *testing.T) {
 }
 func TestNodeCatalogRejectionDoesNotBreakCommands(t *testing.T) {
 	for _, reject := range []bool{true, false} {
-		t.Run(map[bool]string{true: "unsupported", false: "policy-disabled"}[reject], func(t *testing.T) {
-			var count atomic.Int32
-			var invoked atomic.Bool
-			srv, endpoint := server(t, func(conn *websocket.Conn) {
-				req := challenge(conn)
-				if req == nil {
-					return
-				}
-				nodeHello(conn, req)
-				for {
-					var f struct {
-						ID, Method string
-						Params     json.RawMessage
-					}
-					if conn.ReadJSON(&f) != nil {
+		t.Run(
+			map[bool]string{true: "unsupported", false: "policy-disabled"}[reject],
+			func(t *testing.T) {
+				var count atomic.Int32
+				var invoked atomic.Bool
+				srv, endpoint := server(t, func(conn *websocket.Conn) {
+					req := challenge(conn)
+					if req == nil {
 						return
 					}
-					if f.Method == "node.invoke.result" {
-						invoked.Store(true)
-					}
-					reply := map[string]any{"type": "res", "id": f.ID, "ok": true, "payload": map[string]any{"tools": []any{}, "skills": []any{}}}
-					if strings.HasSuffix(f.Method, ".update") {
-						count.Add(1)
-						if reject {
-							reply["ok"] = false
-							reply["error"] = map[string]any{"code": "INVALID_REQUEST", "message": "synthetic unsupported"}
+					nodeHello(conn, req)
+					for {
+						var f struct {
+							ID, Method string
+							Params     json.RawMessage
 						}
-					}
-					if conn.WriteJSON(reply) != nil {
-						return
-					}
-					if count.Load() == 2 && !invoked.Load() {
-						raw, _ := json.Marshal(map[string]any{"id": "synthetic-invoke", "nodeId": "synthetic-node", "command": "device.info", "paramsJSON": "{}"})
-						if conn.WriteJSON(map[string]any{"type": "event", "event": "node.invoke.request", "payload": json.RawMessage(raw)}) != nil {
+						if conn.ReadJSON(&f) != nil {
 							return
 						}
+						if f.Method == "node.invoke.result" {
+							invoked.Store(true)
+						}
+						reply := map[string]any{
+							"type":    "res",
+							"id":      f.ID,
+							"ok":      true,
+							"payload": map[string]any{"tools": []any{}, "skills": []any{}},
+						}
+						if strings.HasSuffix(f.Method, ".update") {
+							count.Add(1)
+							if reject {
+								reply["ok"] = false
+								reply["error"] = map[string]any{
+									"code":    "INVALID_REQUEST",
+									"message": "synthetic unsupported",
+								}
+							}
+						}
+						if conn.WriteJSON(reply) != nil {
+							return
+						}
+						if count.Load() == 2 && !invoked.Load() {
+							raw, _ := json.Marshal(
+								map[string]any{
+									"id":         "synthetic-invoke",
+									"nodeId":     "synthetic-node",
+									"command":    "device.info",
+									"paramsJSON": "{}",
+								},
+							)
+							if conn.WriteJSON(
+								map[string]any{
+									"type":    "event",
+									"event":   "node.invoke.request",
+									"payload": json.RawMessage(raw),
+								},
+							) != nil {
+								return
+							}
+						}
 					}
+				})
+				c := NewNode(filepath.Join(t.TempDir(), "node"), "test", NodeMetadata{})
+				c.AttachNodeAccess(catalogAccess(t))
+				c.dialer.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+				c.ConfigureBootstrap(endpoint, "synthetic")
+				c.Connect()
+				t.Cleanup(func() { _ = c.Close() })
+				until := time.Now().Add(5 * time.Second)
+				for !invoked.Load() && time.Now().Before(until) {
+					time.Sleep(5 * time.Millisecond)
 				}
-			})
-			c := NewNode(filepath.Join(t.TempDir(), "node"), "test", NodeMetadata{})
-			c.AttachNodeAccess(catalogAccess(t))
-			c.dialer.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
-			c.ConfigureBootstrap(endpoint, "synthetic")
-			c.Connect()
-			t.Cleanup(func() { _ = c.Close() })
-			until := time.Now().Add(5 * time.Second)
-			for !invoked.Load() && time.Now().Before(until) {
-				time.Sleep(5 * time.Millisecond)
-			}
-			if !invoked.Load() || c.Status().State != "connected" || count.Load() != 2 {
-				t.Fatal("publication broke normal node commands", count.Load(), c.Status())
-			}
-		})
+				if !invoked.Load() || c.Status().State != "connected" || count.Load() != 2 {
+					t.Fatal("publication broke normal node commands", count.Load(), c.Status())
+				}
+			},
+		)
 	}
 }
 func TestNodeSchemaDiagnosticsNeverEchoInputs(t *testing.T) {
 	a := catalogAccess(t)
 	for _, raw := range []string{`{"private-user-key":"private-secret"}`, `null`, `[]`} {
 		_, err := a.Execute(context.Background(), "device.info", []byte(raw))
-		if err == nil || !strings.HasPrefix(err.Error(), "invalid_params:") || strings.Contains(err.Error(), "private-") {
+		if err == nil || !strings.HasPrefix(err.Error(), "invalid_params:") ||
+			strings.Contains(err.Error(), "private-") {
 			t.Fatal("unsafe validation", err)
 		}
 	}
@@ -234,7 +289,9 @@ func TestNodeCatalogPendingPublicationCancelledAndReconnected(t *testing.T) {
 			if json.Unmarshal(f.Params, &payload) != nil {
 				return
 			}
-			if conn.WriteJSON(map[string]any{"type": "res", "id": f.ID, "ok": true, "payload": payload}) != nil {
+			if conn.WriteJSON(
+				map[string]any{"type": "res", "id": f.ID, "ok": true, "payload": payload},
+			) != nil {
 				return
 			}
 		}
@@ -266,14 +323,25 @@ func TestNodeCatalogPendingPublicationCancelledAndReconnected(t *testing.T) {
 	for c.NodePublication().Skill != "acknowledged" && time.Now().Before(until) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if connections.Load() != 2 || c.NodePublication().Tools != "acknowledged" || c.NodePublication().Skill != "acknowledged" {
+	if connections.Load() != 2 || c.NodePublication().Tools != "acknowledged" ||
+		c.NodePublication().Skill != "acknowledged" {
 		t.Fatal("new socket did not own publication", c.NodePublication())
 	}
 }
 func TestNodeCatalogRejectsInvalidMetadataAndCopiesSchema(t *testing.T) {
 	a := NewNodeAccess(filepath.Join(t.TempDir(), "permissions"))
-	schema := map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}
-	op := NodeOperation{Command: "test.valid", Group: "state", Description: "Synthetic metadata", Parameters: schema, Run: func(context.Context, json.RawMessage) (any, error) { return nil, nil }}
+	schema := map[string]any{
+		"type":                 "object",
+		"properties":           map[string]any{},
+		"additionalProperties": false,
+	}
+	op := NodeOperation{
+		Command:     "test.valid",
+		Group:       "state",
+		Description: "Synthetic metadata",
+		Parameters:  schema,
+		Run:         func(context.Context, json.RawMessage) (any, error) { return nil, nil },
+	}
 	if err := a.Register(op); err != nil {
 		t.Fatal(err)
 	}
@@ -309,10 +377,12 @@ func TestNodeCatalogPayloadBound(t *testing.T) {
 
 func TestNodePublishedSkillMatchesGatewayFrontmatter(t *testing.T) {
 	skill := NodeUsageSkill()
-	if skill.Name == "" || skill.Description == "" || len(skill.Description) > 1024 || len(skill.Content) > 65536 {
+	if skill.Name == "" || skill.Description == "" || len(skill.Description) > 1024 ||
+		len(skill.Content) > 65536 {
 		t.Fatal("invalid skill bounds")
 	}
-	if !strings.Contains(skill.Content, "\nname: "+skill.Name+"\n") || !strings.Contains(skill.Content, "\ndescription: "+skill.Description+"\n") {
+	if !strings.Contains(skill.Content, "\nname: "+skill.Name+"\n") ||
+		!strings.Contains(skill.Content, "\ndescription: "+skill.Description+"\n") {
 		t.Fatal("Gateway drops descriptors whose frontmatter does not match exactly")
 	}
 }

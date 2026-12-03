@@ -1,8 +1,9 @@
 package clawtalk
 
 import (
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
 func TestTalkTonesPreserveReadyAndProvideDistinctEndAndOff(t *testing.T) {

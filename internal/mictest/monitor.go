@@ -54,7 +54,13 @@ func (m *Monitor) Active() bool { return m.active.Load() }
 func (m *Monitor) State(owner string) State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return State{Phase: m.phase, Error: m.problem, Seconds: float64(len(m.pcm)) / Rate, Processing: m.processing, Owned: m.owner != "" && m.owner == owner}
+	return State{
+		Phase:      m.phase,
+		Error:      m.problem,
+		Seconds:    float64(len(m.pcm)) / Rate,
+		Processing: m.processing,
+		Owned:      m.owner != "" && m.owner == owner,
+	}
 }
 func (m *Monitor) changed() {
 	if m.o.Changed != nil {

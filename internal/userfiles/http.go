@@ -54,7 +54,8 @@ func (s *Store) Handler() http.Handler {
 			}
 			defer f.Close()
 			w.Header().Set("Content-Type", "application/octet-stream")
-			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+			w.Header().
+				Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 			w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 			http.ServeContent(w, r, name, m.Modified, f)
 		case "PUT":
@@ -126,7 +127,10 @@ func sameOrigin(r *http.Request) bool {
 			return false
 		}
 	}
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+	if site := r.Header.Get(
+		"Sec-Fetch-Site",
+	); site != "" && site != "same-origin" &&
+		site != "none" {
 		return false
 	}
 	return true

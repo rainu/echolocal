@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
-	"golang.org/x/net/webdav"
 	"io"
 	"mime"
 	"net/http"
@@ -13,6 +12,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"golang.org/x/net/webdav"
 )
 
 // Protocol reuses the tested RFC4918 conditions, XML and shared/exclusive lock
@@ -75,12 +76,14 @@ func (p *Protocol) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	mutation := r.Method != "GET" && r.Method != "HEAD" && r.Method != "PROPFIND" && r.Method != "OPTIONS"
+	mutation := r.Method != "GET" && r.Method != "HEAD" && r.Method != "PROPFIND" &&
+		r.Method != "OPTIONS"
 	if n == "" && (r.Method == "PUT" || r.Method == "DELETE" || r.Method == "MOVE") {
 		w.WriteHeader(403)
 		return
 	}
-	if r.Method == "PROPFIND" && (r.Header.Get("Depth") == "" || r.Header.Get("Depth") == "infinity") {
+	if r.Method == "PROPFIND" &&
+		(r.Header.Get("Depth") == "" || r.Header.Get("Depth") == "infinity") {
 		w.Header().Set("Content-Type", "application/xml")
 		w.WriteHeader(403)
 		io.WriteString(w, `<D:error xmlns:D="DAV:"><D:propfind-finite-depth/></D:error>`)
@@ -88,7 +91,10 @@ func (p *Protocol) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "COPY" || r.Method == "MOVE" {
 		u, e := url.Parse(r.Header.Get("Destination"))
-		if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "" && u.Scheme != "https") || (u.Host != "" && !sameHTTPSAuthority(u.Host, r.Host)) || !strings.HasPrefix(u.Path, DAVPrefix+"/") {
+		if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+			(u.Scheme != "" && u.Scheme != "https") ||
+			(u.Host != "" && !sameHTTPSAuthority(u.Host, r.Host)) ||
+			!strings.HasPrefix(u.Path, DAVPrefix+"/") {
 			w.WriteHeader(502)
 			return
 		}
@@ -103,7 +109,8 @@ func (p *Protocol) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.failure(w, e)
 			return
 		}
-		if a == "/" || b == "/" || a == b || strings.HasPrefix(b, a+"/") || strings.HasPrefix(a, b+"/") {
+		if a == "/" || b == "/" || a == b || strings.HasPrefix(b, a+"/") ||
+			strings.HasPrefix(a, b+"/") {
 			w.WriteHeader(403)
 			return
 		}
@@ -179,7 +186,9 @@ func (p *Protocol) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if mutation && (r.Method == "PUT" || r.Header.Get("If-Match") != "" || r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Unmodified-Since") != "") && !s.preconditions(w, r, n) {
+	if mutation &&
+		(r.Method == "PUT" || r.Header.Get("If-Match") != "" || r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Unmodified-Since") != "") &&
+		!s.preconditions(w, r, n) {
 		return
 	}
 	if code, e := s.checkDAVIf(r, n); e != nil {
@@ -200,19 +209,34 @@ func (p *Protocol) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.URL.Path = DAVPrefix + "/" + n
 	r.URL.RawPath = ""
-	h := &webdav.Handler{Prefix: DAVPrefix, FileSystem: p.FS, LockSystem: requestLocks{davLocks: p.locks, s: s, shared: shared, method: r.Method, verified: r.Header.Get("If") != ""}}
+	h := &webdav.Handler{
+		Prefix:     DAVPrefix,
+		FileSystem: p.FS,
+		LockSystem: requestLocks{
+			davLocks: p.locks,
+			s:        s,
+			shared:   shared,
+			method:   r.Method,
+			verified: r.Header.Get("If") != "",
+		},
+	}
 	rc := http.NewResponseController(w)
 	if mutation {
 		_ = rc.SetReadDeadline(time.Now().Add(5 * time.Minute))
 		defer rc.SetReadDeadline(time.Time{})
 	}
 	if r.Method == "GET" || r.Method == "HEAD" {
-		if fi, e := p.FS.Stat(r.Context(), "/"+n); e == nil && !fi.IsDir() && !fi.Mode().IsRegular() {
+		if fi, e := p.FS.Stat(
+			r.Context(),
+			"/"+n,
+		); e == nil && !fi.IsDir() &&
+			!fi.Mode().IsRegular() {
 			w.WriteHeader(403)
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(n)}))
+		w.Header().
+			Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(n)}))
 		h.ServeHTTP(w, r)
 		return
 	}
@@ -238,7 +262,8 @@ func (p *Protocol) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	success := out.code == 0 || out.code < 300
 	if success {
-		if body.err != nil || (r.Method == "PUT" && r.ContentLength >= 0 && body.n != r.ContentLength) {
+		if body.err != nil ||
+			(r.Method == "PUT" && r.ContentLength >= 0 && body.n != r.ContentLength) {
 			p.failure(w, io.ErrUnexpectedEOF)
 			return
 		}

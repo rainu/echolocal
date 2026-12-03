@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"github.com/pion/webrtc/v4"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"github.com/ygelfand/libcountertop/pkg/media/rtc"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 type Device interface {
@@ -84,7 +85,17 @@ type Session struct {
 func NewSession(c Control, target string, a Device) *Session {
 	raw := make([]byte, 16)
 	_, _ = rand.Read(raw)
-	return &Session{native: newNative(), nativeMedia: true, audioGate: make(chan struct{}), Client: c, Target: target, Audio: a, id: "echo-" + hex.EncodeToString(raw), ready: make(chan struct{}), failed: make(chan struct{})}
+	return &Session{
+		native:      newNative(),
+		nativeMedia: true,
+		audioGate:   make(chan struct{}),
+		Client:      c,
+		Target:      target,
+		Audio:       a,
+		id:          "echo-" + hex.EncodeToString(raw),
+		ready:       make(chan struct{}),
+		failed:      make(chan struct{}),
+	}
 }
 func (s *Session) fail(reason string) {
 	s.rejected.Do(func() {
@@ -104,14 +115,32 @@ func (s *Session) Open(parent context.Context) (openErr error) {
 		return err
 	}
 	began := time.Now()
-	slog.Info("talk setup started", "provider", s.Provider, "model", s.Model, "native_media", s.nativeMedia, "device_context_present", s.DeviceContext != "")
+	slog.Info(
+		"talk setup started",
+		"provider",
+		s.Provider,
+		"model",
+		s.Model,
+		"native_media",
+		s.nativeMedia,
+		"device_context_present",
+		s.DeviceContext != "",
+	)
 	defer func() {
 		elapsed := time.Since(began).Milliseconds()
 		s.setupMS.Store(elapsed)
 		if openErr != nil {
 			reason := safeReason(openErr)
 			s.reason.Store(reason)
-			slog.Error("talk setup failed", "stage", s.stage.Load(), "elapsed_ms", elapsed, "reason", reason)
+			slog.Error(
+				"talk setup failed",
+				"stage",
+				s.stage.Load(),
+				"elapsed_ms",
+				elapsed,
+				"reason",
+				reason,
+			)
 		} else {
 			slog.Info("talk setup ready", "elapsed_ms", elapsed)
 		}
@@ -136,7 +165,14 @@ func (s *Session) Open(parent context.Context) (openErr error) {
 		caps = []string{"gateway-control-v1"}
 	}
 	var launch connection.TalkLaunch
-	request := map[string]any{"sessionKey": s.Target, "voiceSessionId": s.id, "mode": "realtime", "transport": "webrtc", "brain": "agent-consult", "capabilities": caps}
+	request := map[string]any{
+		"sessionKey":     s.Target,
+		"voiceSessionId": s.id,
+		"mode":           "realtime",
+		"transport":      "webrtc",
+		"brain":          "agent-consult",
+		"capabilities":   caps,
+	}
 	if s.Provider != "" {
 		request["provider"] = s.Provider
 	}
@@ -149,7 +185,17 @@ func (s *Session) Open(parent context.Context) (openErr error) {
 	}
 	s.runtimeModel = launch.Model
 	s.runtimeProvider = launch.Provider
-	slog.Info("talk session created", "provider", launch.Provider, "model", launch.Model, "transport", launch.Transport, "native_media", s.nativeMedia)
+	slog.Info(
+		"talk session created",
+		"provider",
+		launch.Provider,
+		"model",
+		launch.Model,
+		"transport",
+		launch.Transport,
+		"native_media",
+		s.nativeMedia,
+	)
 	if launch.VoiceSessionID != s.id || launch.Transport != "webrtc" {
 		return errors.New("talk_contract_invalid")
 	}
@@ -207,10 +253,13 @@ func (s *Session) Open(parent context.Context) (openErr error) {
 	}
 	capable := false
 	for _, provider := range catalogue.Realtime.Providers {
-		if provider.ID == catalogue.Realtime.ActiveProvider && provider.Configured && has(provider.Transports, "webrtc") && has(provider.Brains, "agent-consult") {
+		if provider.ID == catalogue.Realtime.ActiveProvider && provider.Configured &&
+			has(provider.Transports, "webrtc") &&
+			has(provider.Brains, "agent-consult") {
 			// Native consultation is Gateway-owned. Generic client tool-call
 			// protocols require a different adapter, not guessed model names.
-			capable = !s.nativeMedia || (provider.SupportsToolCalls != nil && !*provider.SupportsToolCalls)
+			capable = !s.nativeMedia ||
+				(provider.SupportsToolCalls != nil && !*provider.SupportsToolCalls)
 		}
 	}
 	if !catalogue.Realtime.Ready || !capable {
@@ -223,7 +272,12 @@ func (s *Session) Open(parent context.Context) (openErr error) {
 	media := rtc.Media{}
 	if s.nativeMedia {
 		constructor = rtc.NewControlledAudio
-		audio = preReadyAudio{device: s.Audio, ctx: ctx, gate: s.audioGate, count: &s.native.silence}
+		audio = preReadyAudio{
+			device: s.Audio,
+			ctx:    ctx,
+			gate:   s.audioGate,
+			count:  &s.native.silence,
+		}
 		media.Control = s.controlLink(ctx)
 	}
 	media.Audio = audio
@@ -231,7 +285,9 @@ func (s *Session) Open(parent context.Context) (openErr error) {
 		switch state {
 		case webrtc.PeerConnectionStateConnected:
 			once.Do(func() { close(connected) })
-		case webrtc.PeerConnectionStateDisconnected, webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
+		case webrtc.PeerConnectionStateDisconnected,
+			webrtc.PeerConnectionStateFailed,
+			webrtc.PeerConnectionStateClosed:
 			if ctx.Err() == nil {
 				s.fail("talk_peer_failed")
 			}
@@ -347,7 +403,12 @@ func (s *Session) Close() error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = s.Client.CallTalk(ctx, "talk.client.close", map[string]any{"sessionKey": s.Target, "voiceSessionId": s.id}, nil)
+		_ = s.Client.CallTalk(
+			ctx,
+			"talk.client.close",
+			map[string]any{"sessionKey": s.Target, "voiceSessionId": s.id},
+			nil,
+		)
 	})
 	return s.closeErr
 }
@@ -370,7 +431,11 @@ func (s *Session) control(ctx context.Context, events <-chan connection.TalkEven
 			if e.VoiceSessionID != s.id {
 				continue
 			}
-			if s.nativeEnabled.Load() && s.native.legacy.Load() && e.Event.Type != "session.ready" && e.Event.Type != "session.closed" && e.Event.Type != "session.error" && e.Event.Type != "session.replaced" {
+			if s.nativeEnabled.Load() && s.native.legacy.Load() &&
+				e.Event.Type != "session.ready" &&
+				e.Event.Type != "session.closed" &&
+				e.Event.Type != "session.error" &&
+				e.Event.Type != "session.replaced" {
 				continue
 			}
 			switch e.Event.Type {
@@ -564,7 +629,12 @@ func (s *Session) Diagnostics() Diagnostics {
 	if n < 0 || n >= len(names) {
 		n = 0
 	}
-	d := Diagnostics{Stage: names[n], SetupMS: s.setupMS.Load(), Tools: s.tools.Load(), Utterances: s.utterances.Load()}
+	d := Diagnostics{
+		Stage:      names[n],
+		SetupMS:    s.setupMS.Load(),
+		Tools:      s.tools.Load(),
+		Utterances: s.utterances.Load(),
+	}
 	if value := s.native.errorCode.Load(); value != nil {
 		d.ProviderErrorCode = value.(string)
 	}
@@ -612,7 +682,33 @@ func safeReason(err error) string {
 		return "timeout"
 	}
 	switch err.Error() {
-	case "talk_native_control_unsupported", "talk_control_failed", "talk_control_rejected", "talk_control_overflow", "rpc_rejected", "rpc_cancelled", "rpc_timeout", "rpc_busy", "rpc_disconnected", "rpc_delivery_uncertain", "rpc_invalid_response", "talk_control_unavailable", "talk_contract_invalid", "talk_capability_unavailable", "talk_peer_failed", "talk_offer_failed", "talk_offer_rejected", "talk_offer_origin", "talk_answer_failed", "talk_answer_invalid", "talk_provider_failed", "talk_start_timeout", "talk_audio_unavailable", "talk_connection_changed", "talk_launch_invalid", "talk_device_context_unavailable", "control_stream_closed":
+	case "talk_native_control_unsupported",
+		"talk_control_failed",
+		"talk_control_rejected",
+		"talk_control_overflow",
+		"rpc_rejected",
+		"rpc_cancelled",
+		"rpc_timeout",
+		"rpc_busy",
+		"rpc_disconnected",
+		"rpc_delivery_uncertain",
+		"rpc_invalid_response",
+		"talk_control_unavailable",
+		"talk_contract_invalid",
+		"talk_capability_unavailable",
+		"talk_peer_failed",
+		"talk_offer_failed",
+		"talk_offer_rejected",
+		"talk_offer_origin",
+		"talk_answer_failed",
+		"talk_answer_invalid",
+		"talk_provider_failed",
+		"talk_start_timeout",
+		"talk_audio_unavailable",
+		"talk_connection_changed",
+		"talk_launch_invalid",
+		"talk_device_context_unavailable",
+		"control_stream_closed":
 		return err.Error()
 	}
 	return "talk_failed"

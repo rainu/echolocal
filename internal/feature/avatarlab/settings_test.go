@@ -1,13 +1,14 @@
 package avatarlab
 
 import (
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/echolocal/internal/config"
 	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	"github.com/ygelfand/echolocal/internal/config"
 )
 
 func TestPresentationRangesAndSharedOptions(t *testing.T) {
@@ -35,7 +36,8 @@ func TestPresentationRangesAndSharedOptions(t *testing.T) {
 			}
 		}
 		for _, lang := range []string{"en", "de", "it", "vi"} {
-			if avatar.Text(lang, strings.TrimPrefix(s.Name, "")) == "" || avatar.Text(lang, strings.TrimPrefix(s.Name, "")+"_help") == "" {
+			if avatar.Text(lang, strings.TrimPrefix(s.Name, "")) == "" ||
+				avatar.Text(lang, strings.TrimPrefix(s.Name, "")+"_help") == "" {
 				t.Fatal("translation", lang, s.Name)
 			}
 		}
@@ -92,13 +94,22 @@ func TestSavedMotionReloadedByLabAndTalk(t *testing.T) {
 	config.Use(path)
 	config.AvatarSection.Update(func(a *config.Avatar) { a.Path = "/model.vrm" })
 	for mask := 0; mask < 8; mask++ {
-		preview := avatar.Options{Zoom: 1.25, Yaw: 15, Idle: mask&1 != 0, Blink: mask&2 != 0, Animation: mask&4 != 0}
+		preview := avatar.Options{
+			Zoom:      1.25,
+			Yaw:       15,
+			Idle:      mask&1 != 0,
+			Blink:     mask&2 != 0,
+			Animation: mask&4 != 0,
+		}
 		if err := SavePresentation(preview); err != nil {
 			t.Fatal(err)
 		}
 		config.Use(path)
 		got := Options(config.AvatarSection.Read())
-		if got.Idle != preview.Idle || got.Blink != preview.Blink || got.Animation != preview.Animation || got.Zoom != preview.Zoom || got.Yaw != preview.Yaw {
+		if got.Idle != preview.Idle || got.Blink != preview.Blink ||
+			got.Animation != preview.Animation ||
+			got.Zoom != preview.Zoom ||
+			got.Yaw != preview.Yaw {
 			t.Fatal("restart lost saved preview", mask, got)
 		}
 		if config.AvatarSection.Read().Path != "/model.vrm" {
@@ -116,12 +127,21 @@ func TestCloseUpZoomSaveReloadAndSharedRenderer(t *testing.T) {
 		t.Fatal("API metadata range", row)
 	}
 	for _, percent := range []int{300, 500, 999} {
-		a := config.Avatar{Path: "/model.vrm", Yaw: 30, Pitch: -15, X: -120, Y: 400, BlinkDisabled: true}
+		a := config.Avatar{
+			Path:          "/model.vrm",
+			Yaw:           30,
+			Pitch:         -15,
+			X:             -120,
+			Y:             400,
+			BlinkDisabled: true,
+		}
 		if err := row.Write(&a, strconv.Itoa(percent)); err != nil {
 			t.Fatal(err)
 		}
 		preview := Options(a.Presentation())
-		if err := config.AvatarSection.Update(func(saved *config.Avatar) { *saved = a }); err != nil {
+		if err := config.AvatarSection.Update(
+			func(saved *config.Avatar) { *saved = a },
+		); err != nil {
 			t.Fatal(err)
 		}
 		if err := SavePresentation(preview); err != nil {
@@ -162,7 +182,8 @@ func TestMouthIntensityMigrationZeroRestartAndReset(t *testing.T) {
 		}
 		config.Use(path)
 		saved := config.AvatarSection.Read()
-		if saved.MouthIntensity == nil || *saved.MouthIntensity != n || Options(saved).MouthIntensity != float64(n)/100 {
+		if saved.MouthIntensity == nil || *saved.MouthIntensity != n ||
+			Options(saved).MouthIntensity != float64(n)/100 {
 			t.Fatal("restart", saved)
 		}
 		if err := SavePresentation(Options(saved)); err != nil {

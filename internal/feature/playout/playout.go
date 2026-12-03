@@ -2,6 +2,7 @@ package playout
 
 import (
 	"github.com/ygelfand/libcountertop/pkg/media/pcm"
+	"github.com/ygelfand/libcountertop/pkg/media/playback"
 	"github.com/ygelfand/libcountertop/pkg/media/playout"
 
 	"github.com/ygelfand/echolocal/internal/config"
@@ -9,7 +10,7 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 )
 
-func New() *playout.Output {
+func New(navigation ...*playback.Navigation) *playout.Output {
 	a := speaker.Sound().Backgrounds()
 	return playout.New(
 		playout.Options{
@@ -20,7 +21,7 @@ func New() *playout.Output {
 			Media:    func() playout.Media { return media.Get() },
 			Took:     func(p pcm.Producer) { a.Took(p) },
 			Gave:     func(p pcm.Producer) { a.Gave(p) },
-			Screen:   screen(),
+			Screen:   screen(navigation...),
 		},
 	)
 }

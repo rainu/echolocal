@@ -20,7 +20,13 @@ func connectionRig(t *testing.T) (*Connections, *Client, *Client) {
 	dir := t.TempDir()
 	ui := New(filepath.Join(dir, "ui.json"), "test")
 	node := NewNode(filepath.Join(dir, "node.json"), "test", NodeMetadata{"legacy node", "Athena"})
-	return NewConnections(filepath.Join(dir, "common.json"), ui, node, "Echo UI", "Echo Node"), ui, node
+	return NewConnections(
+		filepath.Join(dir, "common.json"),
+		ui,
+		node,
+		"Echo UI",
+		"Echo Node",
+	), ui, node
 }
 func TestSharedFreshConfigurationKeepsDistinctIdentitiesAndTokens(t *testing.T) {
 	g, ui, node := connectionRig(t)
@@ -30,7 +36,8 @@ func TestSharedFreshConfigurationKeepsDistinctIdentitiesAndTokens(t *testing.T) 
 	if err := g.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if len(ui.saved.Private) != ed25519.PrivateKeySize || bytes.Equal(ui.saved.Private, node.saved.Private) {
+	if len(ui.saved.Private) != ed25519.PrivateKeySize ||
+		bytes.Equal(ui.saved.Private, node.saved.Private) {
 		t.Fatal("shared private identity")
 	}
 	for _, c := range []*Client{ui, node} {
@@ -68,7 +75,8 @@ func TestSharedFreshConfigurationKeepsDistinctIdentitiesAndTokens(t *testing.T) 
 			wantToken = "synthetic-node-device"
 			wantName = cfg.NodeName
 		}
-		if p["auth"].(map[string]any)["token"] != wantToken || p["client"].(map[string]any)["displayName"] != wantName {
+		if p["auth"].(map[string]any)["token"] != wantToken ||
+			p["client"].(map[string]any)["displayName"] != wantName {
 			t.Fatal("role-specific auth or name lost")
 		}
 	}
@@ -79,10 +87,17 @@ func TestSharedFreshConfigurationKeepsDistinctIdentitiesAndTokens(t *testing.T) 
 	if err := g.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if ui.snapshot().Bootstrap != "" || node.snapshot().Bootstrap != "" || ui.saved.Token == "" || node.saved.Token == "" {
+	if ui.snapshot().Bootstrap != "" || node.snapshot().Bootstrap != "" || ui.saved.Token == "" ||
+		node.saved.Token == "" {
 		t.Fatal("clearing shared bearer broke paired auth or retained old bearer")
 	}
-	restored := NewConnections(g.path, New(ui.path, "test"), NewNode(node.path, "test", NodeMetadata{}), "Echo UI", "Echo Node")
+	restored := NewConnections(
+		g.path,
+		New(ui.path, "test"),
+		NewNode(node.path, "test", NodeMetadata{}),
+		"Echo UI",
+		"Echo Node",
+	)
 	if restored.Editable() != cfg {
 		t.Fatal("shared settings did not persist")
 	}
@@ -90,7 +105,8 @@ func TestSharedFreshConfigurationKeepsDistinctIdentitiesAndTokens(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "synthetic-ui-device") || strings.Contains(string(data), "synthetic-node-device") {
+	if strings.Contains(string(data), "synthetic-ui-device") ||
+		strings.Contains(string(data), "synthetic-node-device") {
 		t.Fatal("device token migrated to common form")
 	}
 }
@@ -98,7 +114,8 @@ func TestSharedMigrationNeverPromotesDeviceOrScopedBootstrapTokens(t *testing.T)
 	dir := t.TempDir()
 	ui := New(filepath.Join(dir, "ui"), "test")
 	node := NewNode(filepath.Join(dir, "node"), "test", NodeMetadata{})
-	if ui.Configure("wss://synthetic.example", "") != nil || node.ConfigureBootstrap("wss://other.example", "synthetic-node-bootstrap") != nil {
+	if ui.Configure("wss://synthetic.example", "") != nil ||
+		node.ConfigureBootstrap("wss://other.example", "synthetic-node-bootstrap") != nil {
 		t.Fatal("configure")
 	}
 	u, n := ui.saved, node.saved
@@ -111,7 +128,8 @@ func TestSharedMigrationNeverPromotesDeviceOrScopedBootstrapTokens(t *testing.T)
 	if g.Editable().Token != "" || g.Editable().URL != "wss://synthetic.example" {
 		t.Fatal("migration promoted a role credential")
 	}
-	if ui.snapshot().Token != "synthetic-ui-device" || node.snapshot().Token != "" || node.snapshot().Bootstrap != "" {
+	if ui.snapshot().Token != "synthetic-ui-device" || node.snapshot().Token != "" ||
+		node.snapshot().Bootstrap != "" {
 		t.Fatal("credentials crossed Gateway boundary")
 	}
 	if !bytes.Equal(node.saved.Private, n.Private) {
@@ -135,14 +153,22 @@ func TestSharedNamesAndStorageFailClosed(t *testing.T) {
 	}
 	cfg = before
 	cfg.UIName, cfg.NodeName = "", ""
-	if g.Save(cfg) != nil || g.Editable().UIName != "Echo UI" || g.Editable().NodeName != "Echo Node" {
+	if g.Save(cfg) != nil || g.Editable().UIName != "Echo UI" ||
+		g.Editable().NodeName != "Echo Node" {
 		t.Fatal("default names not restored")
 	}
 	if os.WriteFile(g.path, []byte("{broken"), 0600) != nil {
 		t.Fatal("write fixture")
 	}
-	loaded := NewConnections(g.path, New(ui.path, "test"), NewNode(node.path, "test", NodeMetadata{}), "UI", "Node")
-	if loaded.UI.Status().Configured || loaded.Node.Status().Configured || loaded.UI.Status().State != "error" {
+	loaded := NewConnections(
+		g.path,
+		New(ui.path, "test"),
+		NewNode(node.path, "test", NodeMetadata{}),
+		"UI",
+		"Node",
+	)
+	if loaded.UI.Status().Configured || loaded.Node.Status().Configured ||
+		loaded.UI.Status().State != "error" {
 		t.Fatal("malformed common config used old credentials")
 	}
 }
@@ -162,9 +188,17 @@ func TestSharedRenameReconnectsBothWithStableRoleDevices(t *testing.T) {
 		mu.Lock()
 		seen[role] = append(seen[role], p)
 		mu.Unlock()
-		_ = conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": true, "payload": map[string]any{
-			"type": "hello-ok", "protocol": Protocol, "auth": map[string]any{"role": role, "scopes": []string{}, "deviceToken": "synthetic-" + role + "-device"},
-		}})
+		_ = conn.WriteJSON(
+			map[string]any{"type": "res", "id": req["id"], "ok": true, "payload": map[string]any{
+				"type":     "hello-ok",
+				"protocol": Protocol,
+				"auth": map[string]any{
+					"role":        role,
+					"scopes":      []string{},
+					"deviceToken": "synthetic-" + role + "-device",
+				},
+			}},
+		)
 		var f any
 		_ = conn.ReadJSON(&f)
 	})
@@ -267,7 +301,8 @@ func TestSharedSaveFailureRestoresRoleCredentials(t *testing.T) {
 	if g.Save(cfg) == nil {
 		t.Fatal("storage failure ignored")
 	}
-	if g.Editable().Token != "synthetic-common" || ui.saved.Token != "synthetic-ui-device" || node.saved.Token != "synthetic-node-device" {
+	if g.Editable().Token != "synthetic-common" || ui.saved.Token != "synthetic-ui-device" ||
+		node.saved.Token != "synthetic-node-device" {
 		t.Fatal("failed save lost paired credentials")
 	}
 	if !bytes.Equal(up.Private, ui.saved.Private) || !bytes.Equal(np.Private, node.saved.Private) {
@@ -286,7 +321,8 @@ func TestSharedSummaryNeverIncludesCredentialValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "synthetic-private") || strings.Contains(string(data), "synthetic-common-secret") {
+	if strings.Contains(string(data), "synthetic-private") ||
+		strings.Contains(string(data), "synthetic-common-secret") {
 		t.Fatal("status leaked private configuration")
 	}
 }
@@ -315,7 +351,8 @@ func TestFormerGeneratedNamesUpgradeWithoutChangingCustomNamesOrIdentity(t *test
 			if got.UIName != wantUI || got.NodeName != wantNode {
 				t.Fatal("incorrect default upgrade")
 			}
-			if !bytes.Equal(beforeUI.Private, ui.snapshot().Private) || !bytes.Equal(beforeNode.Private, node.snapshot().Private) {
+			if !bytes.Equal(beforeUI.Private, ui.snapshot().Private) ||
+				!bytes.Equal(beforeNode.Private, node.snapshot().Private) {
 				t.Fatal("identity changed")
 			}
 			if beforeUI.Token != ui.snapshot().Token || beforeNode.Token != node.snapshot().Token {
@@ -323,7 +360,9 @@ func TestFormerGeneratedNamesUpgradeWithoutChangingCustomNamesOrIdentity(t *test
 			}
 			var persisted ConnectionSettings
 			data, err := os.ReadFile(g.path)
-			if err != nil || json.Unmarshal(data, &persisted) != nil || persisted.UIName != wantUI || persisted.NodeName != wantNode {
+			if err != nil || json.Unmarshal(data, &persisted) != nil ||
+				persisted.UIName != wantUI ||
+				persisted.NodeName != wantNode {
 				t.Fatal("name upgrade not persisted")
 			}
 		})

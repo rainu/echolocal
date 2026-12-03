@@ -12,6 +12,20 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/ygelfand/libcountertop/pkg/audio/resample"
+	sharedapps "github.com/ygelfand/libcountertop/pkg/display/apps"
+	shareddrawer "github.com/ygelfand/libcountertop/pkg/display/drawer"
+	"github.com/ygelfand/libcountertop/pkg/display/photosview"
+	"github.com/ygelfand/libcountertop/pkg/display/screens"
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/display/video"
+	"github.com/ygelfand/libcountertop/pkg/display/widgets"
+	"github.com/ygelfand/libcountertop/pkg/media/cast"
+	"github.com/ygelfand/libcountertop/pkg/media/photos"
+	"github.com/ygelfand/libcountertop/pkg/media/playback"
+	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/apps"
@@ -26,19 +40,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/layout"
 	"github.com/ygelfand/echolocal/internal/ui/filesapp"
-	"github.com/ygelfand/libcountertop/pkg/audio/resample"
-	sharedapps "github.com/ygelfand/libcountertop/pkg/display/apps"
-	shareddrawer "github.com/ygelfand/libcountertop/pkg/display/drawer"
-	"github.com/ygelfand/libcountertop/pkg/display/photosview"
-	"github.com/ygelfand/libcountertop/pkg/display/screens"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
-	"github.com/ygelfand/libcountertop/pkg/display/video"
-	"github.com/ygelfand/libcountertop/pkg/display/widgets"
-	"github.com/ygelfand/libcountertop/pkg/media/cast"
-	"github.com/ygelfand/libcountertop/pkg/media/photos"
-	"github.com/ygelfand/libcountertop/pkg/media/playback"
-	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
 type filesPlayer struct {
@@ -58,13 +59,26 @@ func playUserFile(f *os.File, name string) (*filesPlayer, error) {
 		native = &urlplayer.Native{Helper: layout.LegacyDecoder}
 	}
 	p := urlplayer.New(urlplayer.Options{
-		HTTP: &http.Client{Transport: transport}, Output: playout.New(), Screen: true, Native: native,
+		HTTP: &http.Client{
+			Transport: transport,
+		},
+		Output: playout.New(),
+		Screen: true,
+		Native: native,
 		Target: func() playback.Target { return video.Target(display.Get(), component.Board().MaxFPS) },
 		Resample: func(from int) func([]int16) []int16 {
 			return resample.NewRational(from, speaker.Rate, speaker.Channels).Run
 		},
 	})
-	if err = p.Load(cast.Media{ContentID: filesmedia.URL, StreamType: cast.StreamBuffered, Metadata: cast.Metadata{Title: name}}, 0, true); err != nil {
+	if err = p.Load(
+		cast.Media{
+			ContentID:  filesmedia.URL,
+			StreamType: cast.StreamBuffered,
+			Metadata:   cast.Metadata{Title: name},
+		},
+		0,
+		true,
+	); err != nil {
 		transport.Close()
 		return nil, err
 	}
@@ -95,7 +109,9 @@ func extendFiles(_ *widgets.UI, o *screens.Options, _ func() *screens.App) {
 			photo.Store(pv)
 			pv.App().Open()
 			page := shell.Get().Top()
-			return &mediaCloser{close: func() { photo.CompareAndSwap(pv, nil); shell.Get().Remove(page) }}, nil
+			return &mediaCloser{
+				close: func() { photo.CompareAndSwap(pv, nil); shell.Get().Remove(page) },
+			}, nil
 		}
 		if ctx.Err() != nil {
 			f.Close()
@@ -121,7 +137,15 @@ func extendFiles(_ *widgets.UI, o *screens.Options, _ func() *screens.App) {
 		}
 		return nil
 	})
-	view := filesapp.New(filesapp.Options{Shell: shell.Get(), Locations: filepicker.UserLocations(filesapp.Words), Preferences: config.FilesSection, Helper: layout.AvatarRenderer, Open: openMedia})
+	view := filesapp.New(
+		filesapp.Options{
+			Shell:       shell.Get(),
+			Locations:   filepicker.UserLocations(filesapp.Words),
+			Preferences: config.FilesSection,
+			Helper:      layout.AvatarRenderer,
+			Open:        openMedia,
+		},
+	)
 	open := func() { shell.Get().Push(view) }
 	title := func() string { return filesapp.Words("Files", "Dateien") }
 	apps.Get().Add(sharedapps.App{ID: "files", Name: title, Icon: "mdi:folder", Open: open})

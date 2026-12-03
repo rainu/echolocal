@@ -139,8 +139,20 @@ func (c *Collector) Collect(ctx context.Context) (Snapshot, error) {
 		s.Memory = ParseMemory(string(data))
 	}
 	var stat syscall.Statfs_t
-	if syscall.Statfs("/data", &stat) == nil && uint32(stat.Type) != 0x01021994 && uint32(stat.Type) != 0x858458f6 && stat.Bsize > 0 && stat.Blocks > 0 && stat.Bavail <= stat.Blocks {
-		total, avail := uint64(stat.Blocks)*uint64(stat.Bsize), uint64(stat.Bavail)*uint64(stat.Bsize)
+	if syscall.Statfs("/data", &stat) == nil && uint32(stat.Type) != 0x01021994 &&
+		uint32(stat.Type) != 0x858458f6 &&
+		stat.Bsize > 0 &&
+		stat.Blocks > 0 &&
+		stat.Bavail <= stat.Blocks {
+		total, avail := uint64(
+			stat.Blocks,
+		)*uint64(
+			stat.Bsize,
+		), uint64(
+			stat.Bavail,
+		)*uint64(
+			stat.Bsize,
+		)
 		s.Disk = Disk{true, "/data", total, avail, total - avail}
 	}
 	if data, e := os.ReadFile("/proc/loadavg"); e == nil {
@@ -172,7 +184,11 @@ func (s Snapshot) HostStats() map[string]any {
 	if !s.Memory.Available {
 		return nil
 	}
-	p := map[string]any{"cpuCount": s.CPU.Count, "memoryTotalBytes": s.Memory.TotalBytes, "memoryFreeBytes": s.Memory.AvailableBytes}
+	p := map[string]any{
+		"cpuCount":         s.CPU.Count,
+		"memoryTotalBytes": s.Memory.TotalBytes,
+		"memoryFreeBytes":  s.Memory.AvailableBytes,
+	}
 	if s.CPULoad.Available && len(s.CPULoad.Averages) == 3 {
 		p["loadAverage"] = s.CPULoad.Averages
 	}

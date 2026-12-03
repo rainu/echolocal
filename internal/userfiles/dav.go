@@ -48,7 +48,12 @@ func (s *Store) loadProps() error {
 	if e != nil {
 		return e
 	}
-	fd, e := syscall.Openat(int(dir.Fd()), ".dav-properties", syscall.O_NOFOLLOW|syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	fd, e := syscall.Openat(
+		int(dir.Fd()),
+		".dav-properties",
+		syscall.O_NOFOLLOW|syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC,
+		0,
+	)
 	dir.Close()
 	var f *os.File
 	if e == nil {
@@ -117,10 +122,13 @@ func (l *davLocks) discoveryToken(n, only string) []byte {
 			continue
 		}
 		root := path.Clean("/" + v.details.Root)
-		if n != root && (v.details.ZeroDepth || !strings.HasPrefix(n, strings.TrimSuffix(root, "/")+"/")) {
+		if n != root &&
+			(v.details.ZeroDepth || !strings.HasPrefix(n, strings.TrimSuffix(root, "/")+"/")) {
 			continue
 		}
-		b.WriteString(`<D:activelock xmlns:D="DAV:"><D:locktype><D:write/></D:locktype><D:lockscope>`)
+		b.WriteString(
+			`<D:activelock xmlns:D="DAV:"><D:locktype><D:write/></D:locktype><D:lockscope>`,
+		)
 		if v.shared {
 			b.WriteString(`<D:shared/>`)
 		} else {
@@ -145,7 +153,10 @@ func (l *davLocks) discoveryToken(n, only string) []byte {
 	return b.Bytes()
 }
 func (s *Store) apiLock(n string) (func(), error) {
-	t, e := s.dav.locks.Create(time.Now(), webdav.LockDetails{Root: "/" + n, Duration: time.Minute, ZeroDepth: true})
+	t, e := s.dav.locks.Create(
+		time.Now(),
+		webdav.LockDetails{Root: "/" + n, Duration: time.Minute, ZeroDepth: true},
+	)
 	if e != nil {
 		return nil, ErrBusy
 	}
@@ -234,7 +245,8 @@ func (s *Store) serveDAV(w http.ResponseWriter, r *http.Request) {
 		httpFail(w, e)
 		return
 	}
-	mutation := r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" && r.Method != "PROPFIND"
+	mutation := r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" &&
+		r.Method != "PROPFIND"
 	if mutation {
 		if !s.upload.TryLock() {
 			httpFail(w, ErrBusy)
@@ -250,7 +262,10 @@ func (s *Store) serveDAV(w http.ResponseWriter, r *http.Request) {
 	// Reject recursive self-copies BEFORE a handler can remove the destination.
 	if r.Method == "COPY" || r.Method == "MOVE" {
 		u, e := url.Parse(r.Header.Get("Destination"))
-		if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "" && u.Scheme != "https") || (u.Host != "" && u.Host != r.Host) || !strings.HasPrefix(u.Path, DAVPrefix+"/") {
+		if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+			(u.Scheme != "" && u.Scheme != "https") ||
+			(u.Host != "" && u.Host != r.Host) ||
+			!strings.HasPrefix(u.Path, DAVPrefix+"/") {
 			fail(w, 502, "invalid_destination")
 			return
 		}
@@ -330,7 +345,9 @@ func (s *Store) serveDAV(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "MOVE" && r.Header.Get("Overwrite") == "" {
 		r.Header.Set("Overwrite", "T")
 	}
-	if mutation && (r.Method == "PUT" || r.Header.Get("If-Match") != "" || r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Unmodified-Since") != "") && !s.preconditions(w, r, n) {
+	if mutation &&
+		(r.Method == "PUT" || r.Header.Get("If-Match") != "" || r.Header.Get("If-None-Match") != "" || r.Header.Get("If-Unmodified-Since") != "") &&
+		!s.preconditions(w, r, n) {
 		return
 	}
 	var transaction *treeTransaction
@@ -349,14 +366,25 @@ func (s *Store) serveDAV(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(code)
 		return
 	}
-	h := &webdav.Handler{Prefix: DAVPrefix, FileSystem: davFS{s}, LockSystem: requestLocks{davLocks: s.dav.locks, s: s, shared: shared, method: r.Method, verified: r.Header.Get("If") != ""}}
+	h := &webdav.Handler{
+		Prefix:     DAVPrefix,
+		FileSystem: davFS{s},
+		LockSystem: requestLocks{
+			davLocks: s.dav.locks,
+			s:        s,
+			shared:   shared,
+			method:   r.Method,
+			verified: r.Header.Get("If") != "",
+		},
+	}
 	defer func() {
 		for _, f := range st.stages {
 			f.abort()
 		}
 	}()
 	if r.Method == "GET" || r.Method == "HEAD" {
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(n)}))
+		w.Header().
+			Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(n)}))
 		h.ServeHTTP(w, r)
 		return
 	}
@@ -379,7 +407,8 @@ func (s *Store) serveDAV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.code == 0 || out.code < 300 {
-		if body.err != nil || (r.Method == "PUT" && r.ContentLength >= 0 && body.n != r.ContentLength) {
+		if body.err != nil ||
+			(r.Method == "PUT" && r.ContentLength >= 0 && body.n != r.ContentLength) {
 			httpFail(w, io.ErrUnexpectedEOF)
 			return
 		}
@@ -483,7 +512,10 @@ func (s *Store) preconditions(w http.ResponseWriter, r *http.Request, n string) 
 		}
 		return false
 	}
-	if v := r.Header.Get("If-Match"); v != "" && ((v == "*" && !exists) || (v != "*" && !match(v, false))) {
+	if v := r.Header.Get(
+		"If-Match",
+	); v != "" &&
+		((v == "*" && !exists) || (v != "*" && !match(v, false))) {
 		w.WriteHeader(412)
 		return false
 	}
@@ -491,7 +523,10 @@ func (s *Store) preconditions(w http.ResponseWriter, r *http.Request, n string) 
 		w.WriteHeader(412)
 		return false
 	}
-	if v := r.Header.Get("If-Unmodified-Since"); v != "" && exists && r.Header.Get("If-Match") == "" {
+	if v := r.Header.Get(
+		"If-Unmodified-Since",
+	); v != "" && exists &&
+		r.Header.Get("If-Match") == "" {
 		if t, e := http.ParseTime(v); e == nil && fi.ModTime().Truncate(time.Second).After(t) {
 			w.WriteHeader(412)
 			return false
@@ -529,7 +564,13 @@ func (d davFS) Stat(ctx context.Context, n string) (os.FileInfo, error) {
 	defer d.s.mu.Unlock()
 	return d.s.statTree(n)
 }
-func (d davFS) OpenFile(ctx context.Context, n string, flags int, perm os.FileMode) (webdav.File, error) {
+
+func (d davFS) OpenFile(
+	ctx context.Context,
+	n string,
+	flags int,
+	perm os.FileMode,
+) (webdav.File, error) {
 	n, e := cleanDAV(n)
 	if e != nil {
 		return nil, e
@@ -728,7 +769,10 @@ func (f *davFile) DeadProps() (map[xml.Name]webdav.Property, error) {
 		m[p.XMLName] = p
 	}
 	pn := xml.Name{Space: "DAV:", Local: "lockdiscovery"}
-	m[pn] = webdav.Property{XMLName: pn, InnerXML: f.s.dav.locks.discovery(path.Clean("/" + f.name))}
+	m[pn] = webdav.Property{
+		XMLName:  pn,
+		InnerXML: f.s.dav.locks.discovery(path.Clean("/" + f.name)),
+	}
 	return m, nil
 }
 func (f *davFile) Patch(ps []webdav.Proppatch) ([]webdav.Propstat, error) {
@@ -744,7 +788,8 @@ func (f *davFile) Patch(ps []webdav.Proppatch) ([]webdav.Propstat, error) {
 	status := webdav.Propstat{Status: 200}
 	for _, patch := range ps {
 		for _, p := range patch.Props {
-			if p.XMLName.Space == "DAV:" && (p.XMLName.Local == "lockdiscovery" || p.XMLName.Local == "supportedlock") {
+			if p.XMLName.Space == "DAV:" &&
+				(p.XMLName.Local == "lockdiscovery" || p.XMLName.Local == "supportedlock") {
 				continue
 			}
 			status.Props = append(status.Props, webdav.Property{XMLName: p.XMLName})

@@ -9,13 +9,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/ygelfand/libcountertop/pkg/input/textentry"
+	"github.com/ygelfand/libcountertop/pkg/input/touch"
+
 	"github.com/ygelfand/echolocal/internal/feature/frontend"
 	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	hwtouch "github.com/ygelfand/echolocal/internal/hardware/touch"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	"github.com/ygelfand/libcountertop/pkg/input/textentry"
-	"github.com/ygelfand/libcountertop/pkg/input/touch"
 )
 
 type desktopEpochKey struct{}
@@ -44,9 +45,28 @@ type desktopInput struct {
 	denied       map[uint32]bool
 }
 
-func newDesktopInput(ctx context.Context, sw, sh, w, h int, allowed func() bool, deliver func(touch.Contact), keyboard func(context.Context, textentry.Request) error, epochs ...func() uint64) *desktopInput {
+func newDesktopInput(
+	ctx context.Context,
+	sw, sh, w, h int,
+	allowed func() bool,
+	deliver func(touch.Contact),
+	keyboard func(context.Context, textentry.Request) error,
+	epochs ...func() uint64,
+) *desktopInput {
 	ctx, cancel := context.WithCancel(ctx)
-	p := &desktopInput{ctx: ctx, cancel: cancel, sw: sw, sh: sh, w: w, h: h, allowed: allowed, deliver: deliver, keyboard: keyboard, keys: map[uint32]bool{}, denied: map[uint32]bool{}}
+	p := &desktopInput{
+		ctx:      ctx,
+		cancel:   cancel,
+		sw:       sw,
+		sh:       sh,
+		w:        w,
+		h:        h,
+		allowed:  allowed,
+		deliver:  deliver,
+		keyboard: keyboard,
+		keys:     map[uint32]bool{},
+		denied:   map[uint32]bool{},
+	}
 	if len(epochs) > 0 {
 		p.generation = epochs[0]
 		p.epoch = p.generation()
@@ -206,7 +226,18 @@ func desktopKey(symbol uint32, ctrl, other bool) (textentry.Request, bool) {
 		}
 		return textentry.Request{}, false
 	}
-	keys := map[uint32]string{0xff08: "Backspace", 0xffff: "Delete", 0xff0d: "Enter", 0xff1b: "Escape", 0xff51: "ArrowLeft", 0xff52: "ArrowUp", 0xff53: "ArrowRight", 0xff54: "ArrowDown", 0xff50: "Home", 0xff57: "End"}
+	keys := map[uint32]string{
+		0xff08: "Backspace",
+		0xffff: "Delete",
+		0xff0d: "Enter",
+		0xff1b: "Escape",
+		0xff51: "ArrowLeft",
+		0xff52: "ArrowUp",
+		0xff53: "ArrowRight",
+		0xff54: "ArrowDown",
+		0xff50: "Home",
+		0xff57: "End",
+	}
 	if key, ok := keys[symbol]; ok {
 		return textentry.Request{Action: "key", Key: key}, true
 	}
@@ -242,12 +273,17 @@ func (p *desktopInput) Key(ctx context.Context, down bool, symbol uint32) {
 	}
 	p.keys[symbol] = true
 	ctrl := p.keys[0xffe3] || p.keys[0xffe4]
-	other := p.keys[0xffe9] || p.keys[0xffea] || p.keys[0xffeb] || p.keys[0xffec] || p.keys[0xffe7] || p.keys[0xffe8]
+	other := p.keys[0xffe9] || p.keys[0xffea] || p.keys[0xffeb] || p.keys[0xffec] ||
+		p.keys[0xffe7] ||
+		p.keys[0xffe8]
 	request, ok := desktopKey(symbol, ctrl, other)
 	if !ok || p.keyboard == nil {
 		return
 	}
-	callCtx, cancel := context.WithTimeout(context.WithValue(p.ctx, desktopEpochKey{}, p.epoch), 250*time.Millisecond)
+	callCtx, cancel := context.WithTimeout(
+		context.WithValue(p.ctx, desktopEpochKey{}, p.epoch),
+		250*time.Millisecond,
+	)
 	defer cancel()
 	_ = p.keyboard(callCtx, request) // Never log key/text content or editor results.
 }
@@ -256,16 +292,27 @@ func nodeDesktopInput(ctx context.Context, a *connection.NodeAccess, sw, sh int)
 	orientation := display.Get().Orientation()
 	allowed := func() bool {
 		nw, nh := display.Get().Size()
-		return a.Granted("input") && nodeInputAllowed() && nw == w && nh == h && display.Get().Orientation() == orientation
+		return a.Granted("input") && nodeInputAllowed() && nw == w && nh == h &&
+			display.Get().Orientation() == orientation
 	}
-	return newDesktopInput(ctx, sw, sh, w, h, allowed, func(c touch.Contact) { hwtouch.Get().Feed(c) }, func(ctx context.Context, r textentry.Request) error {
-		_, err := frontend.Get().Input().CallGuarded(ctx, r, func(v textentry.View) bool {
-			expected, _ := ctx.Value(desktopEpochKey{}).(uint64)
-			return !v.Password && allowed() && a.InputGeneration() == expected
-		})
-		if err == nil {
-			featureshell.Get().Touch()
-		} // Accepted remote typing is UI activity too.
-		return err
-	}, a.InputGeneration)
+	return newDesktopInput(
+		ctx,
+		sw,
+		sh,
+		w,
+		h,
+		allowed,
+		func(c touch.Contact) { hwtouch.Get().Feed(c) },
+		func(ctx context.Context, r textentry.Request) error {
+			_, err := frontend.Get().Input().CallGuarded(ctx, r, func(v textentry.View) bool {
+				expected, _ := ctx.Value(desktopEpochKey{}).(uint64)
+				return !v.Password && allowed() && a.InputGeneration() == expected
+			})
+			if err == nil {
+				featureshell.Get().Touch()
+			} // Accepted remote typing is UI activity too.
+			return err
+		},
+		a.InputGeneration,
+	)
 }

@@ -29,7 +29,8 @@ func TestCPU(t *testing.T) {
 }
 func TestMemory(t *testing.T) {
 	m := ParseMemory("MemTotal: 1024 kB\nMemAvailable: 256 kB\n")
-	if !m.Available || m.TotalBytes != 1048576 || m.AvailableBytes != 262144 || m.UsedBytes != 786432 {
+	if !m.Available || m.TotalBytes != 1048576 || m.AvailableBytes != 262144 ||
+		m.UsedBytes != 786432 {
 		t.Fatal(m)
 	}
 	for _, v := range []string{"MemTotal: 1024 kB", "MemTotal: 1 kB\nMemAvailable: 2 kB", "MemTotal: 0 kB\nMemAvailable: 0 kB", "MemTotal: 1 MB\nMemAvailable: 0 kB"} {
@@ -44,7 +45,13 @@ func TestHostStats(t *testing.T) {
 		t.Fatal("unknown RAM must not be zero")
 	}
 	s.Memory = Memory{Available: true, TotalBytes: 100, AvailableBytes: 25, UsedBytes: 75}
-	s.Disk = Disk{Available: true, Path: "/data", TotalBytes: 200, AvailableBytes: 50, UsedBytes: 150}
+	s.Disk = Disk{
+		Available:      true,
+		Path:           "/data",
+		TotalBytes:     200,
+		AvailableBytes: 50,
+		UsedBytes:      150,
+	}
 	p := s.HostStats()
 	if len(p) != 5 || p["memoryFreeBytes"] != uint64(25) || p["diskAvailableBytes"] != uint64(50) {
 		t.Fatal(p)

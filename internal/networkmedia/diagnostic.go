@@ -87,7 +87,9 @@ func category(e error, stage string) string {
 		kind, code = "refused", "ECONNREFUSED"
 	case errors.Is(e, syscall.EHOSTUNREACH), errors.Is(e, syscall.ENETUNREACH):
 		kind, code = "unreachable", "NETWORK_UNREACHABLE"
-	case errors.Is(e, syscall.ECONNRESET), errors.Is(e, syscall.ECONNABORTED), errors.Is(e, syscall.EPIPE):
+	case errors.Is(e, syscall.ECONNRESET),
+		errors.Is(e, syscall.ECONNABORTED),
+		errors.Is(e, syscall.EPIPE):
 		kind, code = "closed", "CONNECTION_RESET"
 	case errors.Is(e, net.ErrClosed), errors.Is(e, io.EOF), errors.Is(e, context.Canceled):
 		kind, code = "closed", "CONNECTION_CLOSED"

@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 type nativeDevice struct {
@@ -86,7 +87,10 @@ func TestLiveDirectFollowupsAreNeverSuppressedOrOmitted(t *testing.T) {
 func TestLiveConsultationKeepsAcknowledgementsAndChatter(t *testing.T) {
 	s, d, _ := nativeHarness(t)
 	emit(s, `{"type":"delegation.created","item":{"id":"work","target":"client"}}`)
-	emit(s, `{"type":"turn.done","turn":{"id":"ack","role":"assistant","transcript":"synthetic acknowledgement"}}`)
+	emit(
+		s,
+		`{"type":"turn.done","turn":{"id":"ack","role":"assistant","transcript":"synthetic acknowledgement"}}`,
+	)
 	eventually(t, func() bool { return len(s.native.transcripts) == 1 })
 	if s.pendingTools.Load() != 1 || d.stops.Load() != 0 {
 		t.Fatal("consultation gated audio")
@@ -101,8 +105,14 @@ func TestLiveConsultationKeepsAcknowledgementsAndChatter(t *testing.T) {
 func TestLiveInterruptionClearsOnlyOldQueueAndKeepsFutureReplies(t *testing.T) {
 	s, d, _ := nativeHarness(t)
 	emit(s, `{"type":"turn.created","turn":{"role":"user"}}`)
-	emit(s, `{"type":"turn.done","turn":{"id":"q","role":"user","transcript":"synthetic interruption"}}`)
-	emit(s, `{"type":"turn.done","turn":{"id":"a","role":"assistant","transcript":"synthetic response after interruption"}}`)
+	emit(
+		s,
+		`{"type":"turn.done","turn":{"id":"q","role":"user","transcript":"synthetic interruption"}}`,
+	)
+	emit(
+		s,
+		`{"type":"turn.done","turn":{"id":"a","role":"assistant","transcript":"synthetic response after interruption"}}`,
+	)
 	eventually(t, func() bool { return len(s.native.transcripts) == 2 })
 	if d.stops.Load() != 1 || s.native.responses.Load() != 1 {
 		t.Fatal("interruption blocked future live response")
@@ -201,8 +211,14 @@ func TestNativeFinalCaptionReachesDisplayBeforeEnd(t *testing.T) {
 	s.Caption = func(role, text, id string) { mu.Lock(); roles = append(roles, role); mu.Unlock() }
 	ended := make(chan struct{})
 	s.End = func() { close(ended) }
-	emit(s, `{"type":"turn.done","turn":{"id":"a","role":"assistant","transcript":"synthetic answer"}}`)
-	emit(s, `{"type":"turn.done","turn":{"id":"u","role":"user","transcript":"Unterhaltung beenden, bitte"}}`)
+	emit(
+		s,
+		`{"type":"turn.done","turn":{"id":"a","role":"assistant","transcript":"synthetic answer"}}`,
+	)
+	emit(
+		s,
+		`{"type":"turn.done","turn":{"id":"u","role":"user","transcript":"Unterhaltung beenden, bitte"}}`,
+	)
 	select {
 	case <-ended:
 	case <-time.After(time.Second):
@@ -221,7 +237,10 @@ func TestNativeRejectionIsDiagnosedWithoutProviderPayload(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&output, nil)))
 	defer slog.SetDefault(previous)
 	s, _, _ := nativeHarness(t)
-	emit(s, `{"type":"error","error":{"type":"invalid_request_error","code":"secret-code-sentinel","param":"secret-param-sentinel","message":"Invalid content secret-message-sentinel"}}`)
+	emit(
+		s,
+		`{"type":"error","error":{"type":"invalid_request_error","code":"secret-code-sentinel","param":"secret-param-sentinel","message":"Invalid content secret-message-sentinel"}}`,
+	)
 	<-s.native.done
 	if s.Diagnostics().Reason != "talk_control_rejected" {
 		t.Fatal("rejection reason lost")
@@ -251,7 +270,10 @@ func TestDeviceContextWaitsForActualUserAndIsSentOnce(t *testing.T) {
 	}
 	emit(s, `{"type":"turn.created","turn":{"role":"user"}}`)
 	eventually(t, func() bool { return sent.Load() == 1 })
-	emit(s, `{"type":"turn.done","turn":{"role":"user","id":"first","transcript":"synthetic request"}}`)
+	emit(
+		s,
+		`{"type":"turn.done","turn":{"role":"user","id":"first","transcript":"synthetic request"}}`,
+	)
 	emit(s, `{"type":"turn.created","turn":{"role":"user"}}`)
 	eventually(t, func() bool { return s.utterances.Load() == 1 })
 	if sent.Load() != 1 {
@@ -307,7 +329,17 @@ func TestNativeProviderFailureRecoveryPolicyAtControlEntry(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, ctx := nativeHarness(t)
-			body, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{"type": tc.typ, "code": tc.code, "status": tc.status, "message": "synthetic-private-provider-message"}})
+			body, _ := json.Marshal(
+				map[string]any{
+					"type": "error",
+					"error": map[string]any{
+						"type":    tc.typ,
+						"code":    tc.code,
+						"status":  tc.status,
+						"message": "synthetic-private-provider-message",
+					},
+				},
+			)
 			s.controlLink(ctx).Received(body)
 			select {
 			case <-s.native.done:
@@ -315,11 +347,17 @@ func TestNativeProviderFailureRecoveryPolicyAtControlEntry(t *testing.T) {
 				t.Fatal("provider error did not settle")
 			}
 			diagnostics, _ := json.Marshal(s.Diagnostics())
-			if bytes.Contains(diagnostics, []byte("synthetic-secret")) || bytes.Contains(diagnostics, []byte("synthetic-private")) {
+			if bytes.Contains(diagnostics, []byte("synthetic-secret")) ||
+				bytes.Contains(diagnostics, []byte("synthetic-private")) {
 				t.Fatal("provider payload entered diagnostics")
 			}
 			if s.RecoverableFailure() != tc.retry {
-				t.Fatalf("recoverable=%v want=%v reason=%s", s.RecoverableFailure(), tc.retry, s.Diagnostics().Reason)
+				t.Fatalf(
+					"recoverable=%v want=%v reason=%s",
+					s.RecoverableFailure(),
+					tc.retry,
+					s.Diagnostics().Reason,
+				)
 			}
 		})
 	}
@@ -345,7 +383,15 @@ func TestNativeProviderAndGatewayErrorsHaveOrderIndependentVerdict(t *testing.T)
 				controlDone := make(chan struct{})
 				go func() { defer close(controlDone); s.control(ctx, events) }()
 				t.Cleanup(func() { cancel(); <-controlDone })
-				body, _ := json.Marshal(map[string]any{"voiceSessionId": s.id, "talkEvent": map[string]any{"type": "session.error", "payload": map[string]any{"message": "OpenAI GPT-Live provider error"}}})
+				body, _ := json.Marshal(
+					map[string]any{
+						"voiceSessionId": s.id,
+						"talkEvent": map[string]any{
+							"type":    "session.error",
+							"payload": map[string]any{"message": "OpenAI GPT-Live provider error"},
+						},
+					},
+				)
 				event, ok := connection.DecodeTalkEvent(body)
 				if !ok {
 					t.Fatal("wire error rejected")
@@ -354,7 +400,12 @@ func TestNativeProviderAndGatewayErrorsHaveOrderIndependentVerdict(t *testing.T)
 				if auth {
 					typ, code = "authentication_error", "invalid_api_key"
 				}
-				raw, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{"type": typ, "code": code}})
+				raw, _ := json.Marshal(
+					map[string]any{
+						"type":  "error",
+						"error": map[string]any{"type": typ, "code": code},
+					},
+				)
 				sendGateway := func() {
 					events <- event
 					closed := event
@@ -378,7 +429,12 @@ func TestNativeProviderAndGatewayErrorsHaveOrderIndependentVerdict(t *testing.T)
 					t.Fatal("failure was ignored")
 				}
 				if s.RecoverableFailure() == auth {
-					t.Fatalf("wrong verdict: auth=%v recovery=%v reason=%s", auth, s.RecoverableFailure(), s.Diagnostics().Reason)
+					t.Fatalf(
+						"wrong verdict: auth=%v recovery=%v reason=%s",
+						auth,
+						s.RecoverableFailure(),
+						s.Diagnostics().Reason,
+					)
 				}
 			})
 		}
@@ -448,12 +504,22 @@ func TestKnownGatewayFailureCannotOverrideNativeAuthentication(t *testing.T) {
 			done := make(chan struct{})
 			go func() { defer close(done); s.control(ctx, events) }()
 			t.Cleanup(func() { cancel(); <-done })
-			wire, _ := json.Marshal(map[string]any{"voiceSessionId": s.id, "talkEvent": map[string]any{"type": "session.error", "payload": map[string]any{"message": unconfirmedInputMessage}}})
+			wire, _ := json.Marshal(
+				map[string]any{
+					"voiceSessionId": s.id,
+					"talkEvent": map[string]any{
+						"type":    "session.error",
+						"payload": map[string]any{"message": unconfirmedInputMessage},
+					},
+				},
+			)
 			e, ok := connection.DecodeTalkEvent(wire)
 			if !ok {
 				t.Fatal("known wire event rejected")
 			}
-			raw := []byte(`{"type":"error","error":{"type":"authentication_error","code":"invalid_api_key"}}`)
+			raw := []byte(
+				`{"type":"error","error":{"type":"authentication_error","code":"invalid_api_key"}}`,
+			)
 			if nativeFirst {
 				s.controlLink(nativeCtx).Received(raw)
 				<-s.native.done
@@ -480,7 +546,15 @@ func TestKnownGatewayFailureWithoutNativeDetailsStillRecovers(t *testing.T) {
 	done := make(chan struct{})
 	go func() { defer close(done); s.control(ctx, events) }()
 	t.Cleanup(func() { cancel(); <-done })
-	wire, _ := json.Marshal(map[string]any{"voiceSessionId": s.id, "talkEvent": map[string]any{"type": "session.error", "payload": map[string]any{"message": unconfirmedInputMessage}}})
+	wire, _ := json.Marshal(
+		map[string]any{
+			"voiceSessionId": s.id,
+			"talkEvent": map[string]any{
+				"type":    "session.error",
+				"payload": map[string]any{"message": unconfirmedInputMessage},
+			},
+		},
+	)
 	e, ok := connection.DecodeTalkEvent(wire)
 	if !ok {
 		t.Fatal("known wire event rejected")

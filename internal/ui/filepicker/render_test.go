@@ -157,8 +157,14 @@ func TestTouchLayoutLongNamesScrollAndPinnedActions(t *testing.T) {
 				action(t, p, text("Next entries", "Weitere Einträge"))
 				tree = w.TestRender(nil)
 				// Layout uses float32; tolerate subpixel rounding between differently sized pages.
-				if get("picker-filter").Y < statusY-.5 || get("picker-filter").Y > statusY+.5 || !strings.HasSuffix(p.Status(), "65–90 / 90") {
-					t.Fatalf("footer changed position or failed to update on pagination: before=%v after=%v status=%q", statusY, get("picker-filter").Y, p.Status())
+				if get("picker-filter").Y < statusY-.5 || get("picker-filter").Y > statusY+.5 ||
+					!strings.HasSuffix(p.Status(), "65–90 / 90") {
+					t.Fatalf(
+						"footer changed position or failed to update on pagination: before=%v after=%v status=%q",
+						statusY,
+						get("picker-filter").Y,
+						p.Status(),
+					)
 				}
 			})
 		}
@@ -174,14 +180,23 @@ func TestPinnedFooterLongFilterAndLocationChooser(t *testing.T) {
 			stack := shell.New()
 			defer stack.Close()
 			p := New(Config{Title: "Files", Shell: stack, Browser: browser.Options{
-				Extensions: []string{".first-long-extension", ".second-long-extension", ".third-long-extension", ".fourth-long-extension", ".fifth-long-extension"},
+				Extensions: []string{
+					".first-long-extension",
+					".second-long-extension",
+					".third-long-extension",
+					".fourth-long-extension",
+					".fifth-long-extension",
+				},
 			}})
 			stack.Push(p)
 			u := widgets.NewUI(screenSettings{})
 			screen := p.Screen(u)
 			w := gui.NewWindow(gui.WindowCfg{State: new(int), Width: 640, Height: 480})
 			w.SetView(func(w *gui.Window) gui.View {
-				return u.Toolkit.PageFrame(w, widgets.FrameOptions{Title: p.Title, Build: screen.Build, Foot: screen.Foot})
+				return u.Toolkit.PageFrame(
+					w,
+					widgets.FrameOptions{Title: p.Title, Build: screen.Build, Foot: screen.Foot},
+				)
 			})
 			tree := w.TestRender(nil)
 			status := findShape(tree, "picker-filter")

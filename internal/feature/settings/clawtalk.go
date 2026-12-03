@@ -5,6 +5,15 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/display/menu"
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/say"
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/assistantconfig"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
@@ -12,13 +21,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/feature/tones"
 	"github.com/ygelfand/echolocal/internal/lib/wake"
-	"github.com/ygelfand/libcountertop/pkg/display/menu"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
-	"github.com/ygelfand/libcountertop/pkg/say"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
-	"sync"
-	"sync/atomic"
-	"time"
 )
 
 func talkRows(slot int) ([]menu.Row, []func(int), bool) {
@@ -29,7 +31,14 @@ func talkRowsFor(slot int, s clawtalk.Slot) ([]menu.Row, []func(int), bool) {
 	if s.OpenClaw {
 		target = "OpenClaw"
 	}
-	rows := []menu.Row{{Label: say.T("clawtalk.target"), Value: target, Kind: menu.Chevron, Open: func() menu.View { return talkTargetPage(slot) }}}
+	rows := []menu.Row{
+		{
+			Label: say.T("clawtalk.target"),
+			Value: target,
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkTargetPage(slot) },
+		},
+	}
 	acts := []func(int){nil}
 	return rows, acts, s.OpenClaw
 }
@@ -37,7 +46,11 @@ func talkOptionsRowsFor(slot int, s clawtalk.Slot) ([]menu.Row, []func(int), boo
 	rows := []menu.Row{}
 	acts := []func(int){}
 	if !s.OpenClaw {
-		return []menu.Row{{Label: say.T("clawtalk.configure_target"), Kind: menu.Plain}}, []func(int){nil}, false
+		return []menu.Row{
+			{Label: say.T("clawtalk.configure_target"), Kind: menu.Plain},
+		}, []func(int){
+			nil,
+		}, false
 	}
 	if talkSaveFailed.Load() {
 		rows = append(rows, menu.Row{Label: say.T("openclaw.error.storage"), Kind: menu.Plain})
@@ -56,19 +69,67 @@ func talkOptionsRowsFor(slot int, s clawtalk.Slot) ([]menu.Row, []func(int), boo
 	if s.Resume {
 		contextSummary = say.T("clawtalk.resume")
 	}
-	rows = append(rows,
-		menu.Row{Label: say.T("clawtalk.agent"), Value: agent, Kind: menu.Chevron, Open: func() menu.View { return talkAgentPage(slot) }},
-		menu.Row{Label: say.T("clawtalk.model"), Value: model, Hint: say.T("clawtalk.model_hint"), Kind: menu.Chevron, Open: func() menu.View { return talkModelPage(slot) }},
-		menu.Row{Label: say.T("clawtalk.context"), Value: contextSummary, Kind: menu.Chevron, Open: func() menu.View { return talkConversationContextPage(slot) }},
-		menu.Row{Label: say.T("clawtalk.start_tone"), Value: talkToneLabel(s.StartTone), Kind: menu.Chevron, Open: func() menu.View { return talkTonePage(slot, false) }},
-		menu.Row{Label: progressToneTitle(), Value: talkToneLabel(s.ProgressTone), Kind: menu.Chevron, Open: func() menu.View { return talkFeedbackTonePage(slot, "progress") }},
-		menu.Row{Label: say.T("clawtalk.end_tone"), Value: talkToneLabel(s.EndTone), Kind: menu.Chevron, Open: func() menu.View { return talkTonePage(slot, true) }},
+	rows = append(
+		rows,
+		menu.Row{
+			Label: say.T("clawtalk.agent"),
+			Value: agent,
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkAgentPage(slot) },
+		},
+		menu.Row{
+			Label: say.T("clawtalk.model"),
+			Value: model,
+			Hint:  say.T("clawtalk.model_hint"),
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkModelPage(slot) },
+		},
+		menu.Row{
+			Label: say.T("clawtalk.context"),
+			Value: contextSummary,
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkConversationContextPage(slot) },
+		},
+		menu.Row{
+			Label: say.T("clawtalk.start_tone"),
+			Value: talkToneLabel(s.StartTone),
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkTonePage(slot, false) },
+		},
+		menu.Row{
+			Label: progressToneTitle(),
+			Value: talkToneLabel(s.ProgressTone),
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkFeedbackTonePage(slot, "progress") },
+		},
+		menu.Row{
+			Label: say.T("clawtalk.end_tone"),
+			Value: talkToneLabel(s.EndTone),
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkTonePage(slot, true) },
+		},
 	)
 	acts = append(acts, nil, nil, nil, nil, nil, nil)
 
-	rows = append(rows, menu.Row{Label: endText("title"), Value: s.Ending.Defaults(say.Chosen()).Phrase, Kind: menu.Chevron, Open: func() menu.View { return talkEndPage(slot) }})
+	rows = append(
+		rows,
+		menu.Row{
+			Label: endText("title"),
+			Value: s.Ending.Defaults(say.Chosen()).Phrase,
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkEndPage(slot) },
+		},
+	)
 	acts = append(acts, nil)
-	rows = append(rows, menu.Row{Label: say.T("clawtalk.timeout"), Value: say.F("clawtalk.seconds", map[string]any{"N": s.Timeout}), Kind: menu.Chevron, Open: func() menu.View { return talkTimeoutPage(slot) }})
+	rows = append(
+		rows,
+		menu.Row{
+			Label: say.T("clawtalk.timeout"),
+			Value: say.F("clawtalk.seconds", map[string]any{"N": s.Timeout}),
+			Kind:  menu.Chevron,
+			Open:  func() menu.View { return talkTimeoutPage(slot) },
+		},
+	)
 	acts = append(acts, nil)
 	return rows, acts, true
 }
@@ -79,7 +140,10 @@ func talkConversationContextPage(slot int) *TalkPromptEditor {
 	p := talkConversationPromptPageFor(clawtalk.Get().Store.Get(slot),
 		featureclaw.Get().Node.ConversationDeviceContextWithTemplate,
 		func(device, greeting string) error {
-			return saveTalk(slot, func(s *clawtalk.Slot) { s.DeviceContextTemplate = device; s.GreetingPrompt = greeting })
+			return saveTalk(
+				slot,
+				func(s *clawtalk.Slot) { s.DeviceContextTemplate = device; s.GreetingPrompt = greeting },
+			)
 		},
 		func() { shell.Get().Redraw() })
 	p.Title = say.T("clawtalk.context")
@@ -96,8 +160,19 @@ func talkContextSettingsRowsFor(slot int, s clawtalk.Slot) ([]menu.Row, []func(i
 		rows = append(rows, menu.Row{Label: say.T("openclaw.error.storage"), Kind: menu.Plain})
 		acts = append(acts, nil)
 	}
-	rows = append(rows, menu.Row{Label: say.T("clawtalk.resume"), Hint: say.T("clawtalk.resume_hint"), Kind: menu.Toggle, On: s.Resume})
-	acts = append(acts, func(int) { saveTalk(slot, func(v *clawtalk.Slot) { v.Resume = !s.Resume }); shell.Get().Redraw() })
+	rows = append(
+		rows,
+		menu.Row{
+			Label: say.T("clawtalk.resume"),
+			Hint:  say.T("clawtalk.resume_hint"),
+			Kind:  menu.Toggle,
+			On:    s.Resume,
+		},
+	)
+	acts = append(
+		acts,
+		func(int) { saveTalk(slot, func(v *clawtalk.Slot) { v.Resume = !s.Resume }); shell.Get().Redraw() },
+	)
 	if s.Resume {
 		label := s.ContextLabel
 		if label == "" {
@@ -106,7 +181,15 @@ func talkContextSettingsRowsFor(slot int, s clawtalk.Slot) ([]menu.Row, []func(i
 				label = say.T("clawtalk.device_context")
 			}
 		}
-		rows = append(rows, menu.Row{Label: promptText("session"), Value: label, Kind: menu.Chevron, Open: func() menu.View { return talkContextPage(slot) }})
+		rows = append(
+			rows,
+			menu.Row{
+				Label: promptText("session"),
+				Value: label,
+				Kind:  menu.Chevron,
+				Open:  func() menu.View { return talkContextPage(slot) },
+			},
+		)
 	} else {
 		rows = append(rows, menu.Row{Label: say.T("clawtalk.new_each"), Kind: menu.Plain})
 	}
@@ -115,25 +198,34 @@ func talkContextSettingsRowsFor(slot int, s clawtalk.Slot) ([]menu.Row, []func(i
 }
 
 func talkTargetPage(slot int) *sharedshell.Page {
-	return &sharedshell.Page{Title: say.T("clawtalk.target"), Build: func() ([]menu.Row, []func(int)) {
-		s := clawtalk.Get().Store.Get(slot)
-		choose := func(on bool) func(int) {
-			return func(int) {
-				go func() {
-					clawtalk.Get().Stop()
-					if on && claw().EnableTalk() != nil {
-						talkSaveFailed.Store(true)
-						shell.Get().Redraw()
-						return
-					}
-					if saveTalk(slot, func(v *clawtalk.Slot) { v.OpenClaw = on }) == nil {
-						shell.Get().Pop()
-					}
-				}()
+	return &sharedshell.Page{
+		Title: say.T("clawtalk.target"),
+		Build: func() ([]menu.Row, []func(int)) {
+			s := clawtalk.Get().Store.Get(slot)
+			choose := func(on bool) func(int) {
+				return func(int) {
+					go func() {
+						clawtalk.Get().Stop()
+						if on && claw().EnableTalk() != nil {
+							talkSaveFailed.Store(true)
+							shell.Get().Redraw()
+							return
+						}
+						if saveTalk(slot, func(v *clawtalk.Slot) { v.OpenClaw = on }) == nil {
+							shell.Get().Pop()
+						}
+					}()
+				}
 			}
-		}
-		return []menu.Row{{Label: "Home Assistant", Chosen: !s.OpenClaw}, {Label: "OpenClaw", Chosen: s.OpenClaw}}, []func(int){choose(false), choose(true)}
-	}}
+			return []menu.Row{
+				{Label: "Home Assistant", Chosen: !s.OpenClaw},
+				{Label: "OpenClaw", Chosen: s.OpenClaw},
+			}, []func(int){
+				choose(false),
+				choose(true),
+			}
+		},
+	}
 }
 
 type talkChoice struct{ id, label string }
@@ -148,7 +240,12 @@ func nativeChoices(list []clawtalk.Choice) []talkChoice {
 	}
 	return out
 }
-func talkPicker(title string, read func(context.Context) ([]talkChoice, error), choose func(talkChoice)) *sharedshell.Page {
+
+func talkPicker(
+	title string,
+	read func(context.Context) ([]talkChoice, error),
+	choose func(talkChoice),
+) *sharedshell.Page {
 	var mu sync.Mutex
 	var choices []talkChoice
 	loading := true
@@ -171,10 +268,18 @@ func talkPicker(title string, read func(context.Context) ([]talkChoice, error), 
 		mu.Lock()
 		defer mu.Unlock()
 		if loading {
-			return []menu.Row{{Label: say.T("clawtalk.loading"), Kind: menu.Plain}}, []func(int){nil}
+			return []menu.Row{
+				{Label: say.T("clawtalk.loading"), Kind: menu.Plain},
+			}, []func(int){
+				nil,
+			}
 		}
 		if failed {
-			return []menu.Row{{Label: say.T("clawtalk.unavailable"), Kind: menu.Plain}}, []func(int){nil}
+			return []menu.Row{
+				{Label: say.T("clawtalk.unavailable"), Kind: menu.Plain},
+			}, []func(int){
+				nil,
+			}
 		}
 		var rows []menu.Row
 		var acts []func(int)
@@ -193,7 +298,10 @@ func talkAgentPage(slot int) *sharedshell.Page {
 		return nativeChoices(list), err
 	}, func(v talkChoice) {
 		clawtalk.Get().Stop()
-		if saveTalk(slot, func(s *clawtalk.Slot) { s.Agent = v.id; s.AgentLabel = v.label; s.Context = ""; s.ContextLabel = "" }) == nil {
+		if saveTalk(
+			slot,
+			func(s *clawtalk.Slot) { s.Agent = v.id; s.AgentLabel = v.label; s.Context = ""; s.ContextLabel = "" },
+		) == nil {
 			shell.Get().Pop()
 		}
 	})
@@ -205,25 +313,37 @@ func talkContextPage(slot int) *sharedshell.Page {
 		return nativeChoices(list), err
 	}, func(v talkChoice) {
 		clawtalk.Get().Stop()
-		if saveTalk(slot, func(s *clawtalk.Slot) { s.Context = v.id; s.ContextLabel = v.label; s.Resume = true }) == nil {
+		if saveTalk(
+			slot,
+			func(s *clawtalk.Slot) { s.Context = v.id; s.ContextLabel = v.label; s.Resume = true },
+		) == nil {
 			shell.Get().Pop()
 		}
 	})
 }
 func talkTimeoutPage(slot int) *sharedshell.Page {
-	return &sharedshell.Page{Title: say.T("clawtalk.timeout"), Build: func() ([]menu.Row, []func(int)) {
-		var rows []menu.Row
-		var acts []func(int)
-		for _, n := range []int{15, 30, 60, 120, 300, 900} {
-			n := n
-			rows = append(rows, menu.Row{Label: say.F("clawtalk.seconds", map[string]any{"N": n}), Chosen: clawtalk.Get().Store.Get(slot).Timeout == n})
-			acts = append(acts, func(int) {
-				saveTalk(slot, func(s *clawtalk.Slot) { s.Timeout = n })
-				shell.Get().Pop()
-			})
-		}
-		return rows, acts
-	}}
+	return &sharedshell.Page{
+		Title: say.T("clawtalk.timeout"),
+		Build: func() ([]menu.Row, []func(int)) {
+			var rows []menu.Row
+			var acts []func(int)
+			for _, n := range []int{15, 30, 60, 120, 300, 900} {
+				n := n
+				rows = append(
+					rows,
+					menu.Row{
+						Label:  say.F("clawtalk.seconds", map[string]any{"N": n}),
+						Chosen: clawtalk.Get().Store.Get(slot).Timeout == n,
+					},
+				)
+				acts = append(acts, func(int) {
+					saveTalk(slot, func(s *clawtalk.Slot) { s.Timeout = n })
+					shell.Get().Pop()
+				})
+			}
+			return rows, acts
+		},
+	}
 }
 func talkWordRow(slot int) (menu.Row, func(int), bool) {
 	if !clawtalk.Get().Store.Get(slot).OpenClaw {
@@ -236,26 +356,34 @@ func talkWordRow(slot int) (menu.Row, func(int), bool) {
 			phrase = m.Phrase
 		}
 	}
-	return menu.Row{Label: say.T("assistants.word"), Value: phrase, Kind: menu.Chevron, Open: func() menu.View {
-		return &sharedshell.Page{Title: say.T("assistants.word"), Build: func() ([]menu.Row, []func(int)) {
-			rows := []menu.Row{{Label: say.T("common.states.off"), Chosen: id == ""}}
-			ids := []string{""}
-			for _, m := range wake.Lib().Ours() {
-				rows = append(rows, menu.Row{Label: m.Phrase, Chosen: m.ID == id})
-				ids = append(ids, m.ID)
-			}
-			var acts []func(int)
-			for _, modelID := range ids {
-				modelID := modelID
-				acts = append(acts, func(int) {
-					if assistantconfig.SetWakeWord(slot, modelID) == nil {
-						shell.Get().Pop()
+	return menu.Row{
+		Label: say.T("assistants.word"),
+		Value: phrase,
+		Kind:  menu.Chevron,
+		Open: func() menu.View {
+			return &sharedshell.Page{
+				Title: say.T("assistants.word"),
+				Build: func() ([]menu.Row, []func(int)) {
+					rows := []menu.Row{{Label: say.T("common.states.off"), Chosen: id == ""}}
+					ids := []string{""}
+					for _, m := range wake.Lib().Ours() {
+						rows = append(rows, menu.Row{Label: m.Phrase, Chosen: m.ID == id})
+						ids = append(ids, m.ID)
 					}
-				})
+					var acts []func(int)
+					for _, modelID := range ids {
+						modelID := modelID
+						acts = append(acts, func(int) {
+							if assistantconfig.SetWakeWord(slot, modelID) == nil {
+								shell.Get().Pop()
+							}
+						})
+					}
+					return rows, acts
+				},
 			}
-			return rows, acts
-		}}
-	}}, nil, true
+		},
+	}, nil, true
 }
 
 var talkSaveFailed atomic.Bool
@@ -292,7 +420,10 @@ func talkModelPage(slot int) *sharedshell.Page {
 			return
 		}
 		clawtalk.Get().Stop()
-		if saveTalk(slot, func(s *clawtalk.Slot) { s.Provider = selected.Provider; s.Model = selected.Model }) == nil {
+		if saveTalk(
+			slot,
+			func(s *clawtalk.Slot) { s.Provider = selected.Provider; s.Model = selected.Model },
+		) == nil {
 			shell.Get().Pop()
 		}
 	})
@@ -322,7 +453,11 @@ func talkBuiltinToneChoices() []talkChoice {
 func talkToneChoices() []talkChoice { return nativeChoices(clawtalk.ToneChoices()) }
 func talkToneDetail(title string, choice talkChoice, preview, use func()) *sharedshell.Page {
 	return &sharedshell.Page{Title: title, Build: func() ([]menu.Row, []func(int)) {
-		return []menu.Row{{Label: choice.label, Hint: say.T("clawtalk.tone_preview_hint"), Kind: menu.Plain}}, []func(int){nil}
+		return []menu.Row{
+			{Label: choice.label, Hint: say.T("clawtalk.tone_preview_hint"), Kind: menu.Plain},
+		}, []func(int){
+			nil,
+		}
 	}, Actions: []sharedshell.Action{
 		{Label: say.T("clawtalk.tone_preview"), MinHeight: 72, Do: preview},
 		{Label: say.T("clawtalk.tone_use"), MinHeight: 72, Role: sharedshell.Primary, Do: use},
@@ -366,36 +501,47 @@ func talkFeedbackTonePage(slot int, cue string) *sharedshell.Page {
 		}
 		rows := []menu.Row{}
 		for _, choice := range talkToneChoices() {
-			rows = append(rows, menu.Row{Label: choice.label, Chosen: choice.id == selected, Kind: menu.Chevron, Open: func() menu.View {
-				return talkToneDetail(title, choice, func() {
-					if cue == "progress" {
-						clawtalk.Get().PreviewProgressTone(choice.id)
-					} else {
-						clawtalk.Get().PreviewTone(choice.id, cue == "end")
-					}
-				}, func() {
-					if saveTalk(slot, func(s *clawtalk.Slot) {
-						if cue == "progress" {
-							s.ProgressTone = choice.id
-						} else if cue == "end" {
-							s.EndTone = choice.id
-						} else {
-							s.StartTone = choice.id
-						}
-					}) == nil {
-						shell.Get().Pop()
-						shell.Get().Pop()
-					}
-				})
-			}})
+			rows = append(
+				rows,
+				menu.Row{
+					Label:  choice.label,
+					Chosen: choice.id == selected,
+					Kind:   menu.Chevron,
+					Open: func() menu.View {
+						return talkToneDetail(title, choice, func() {
+							if cue == "progress" {
+								clawtalk.Get().PreviewProgressTone(choice.id)
+							} else {
+								clawtalk.Get().PreviewTone(choice.id, cue == "end")
+							}
+						}, func() {
+							if saveTalk(slot, func(s *clawtalk.Slot) {
+								if cue == "progress" {
+									s.ProgressTone = choice.id
+								} else if cue == "end" {
+									s.EndTone = choice.id
+								} else {
+									s.StartTone = choice.id
+								}
+							}) == nil {
+								shell.Get().Pop()
+								shell.Get().Pop()
+							}
+						})
+					},
+				},
+			)
 		}
 		return rows, make([]func(int), len(rows))
 	}}
 }
 
 func talkOptionsPage(slot int) *sharedshell.Page {
-	return &sharedshell.Page{Title: say.F("assistants.slot", map[string]any{"N": slot + 1}), Build: func() ([]menu.Row, []func(int)) {
-		rows, acts, _ := talkOptionsRowsFor(slot, clawtalk.Get().Store.Get(slot))
-		return rows, acts
-	}}
+	return &sharedshell.Page{
+		Title: say.F("assistants.slot", map[string]any{"N": slot + 1}),
+		Build: func() ([]menu.Row, []func(int)) {
+			rows, acts, _ := talkOptionsRowsFor(slot, clawtalk.Get().Store.Get(slot))
+			return rows, acts
+		},
+	}
 }

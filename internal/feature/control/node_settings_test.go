@@ -6,13 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/ygelfand/echolocal/internal/board"
-	"github.com/ygelfand/echolocal/internal/component"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+
+	"github.com/ygelfand/echolocal/internal/board"
+	"github.com/ygelfand/echolocal/internal/component"
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 func TestNodeSettingsDiscoveryAndParserBoundaries(t *testing.T) {
@@ -29,26 +31,109 @@ func TestNodeSettingsDiscoveryAndParserBoundaries(t *testing.T) {
 	at := config{Level: 25, Mode: "wire"}
 	saves, reads, secretReads := 0, 0, 0
 	makeBound := func(domain string, rows []setting.Setting[config]) *setting.Controls[config] {
-		return &setting.Controls[config]{Table: setting.NewTable(domain, []setting.Group{"test"}, rows, setting.Messages{}), Read: func() config { reads++; return at }, Save: func(s setting.Setting[config], v string) error { saves++; return s.Write(&at, v) }}
+		return &setting.Controls[config]{
+			Table: setting.NewTable(domain, []setting.Group{"test"}, rows, setting.Messages{}),
+			Read:  func() config { reads++; return at },
+			Save:  func(s setting.Setting[config], v string) error { saves++; return s.Write(&at, v) },
+		}
 	}
 	toggle := func(name string) setting.Setting[config] {
-		return setting.Setting[config]{Name: name, Kind: setting.Toggle, Group: "test", NoEntity: true, Read: func(c *config) string { return setting.OnOff(c.On) }, Write: func(c *config, v string) error {
-			on, ok := setting.Boolean(v)
-			if !ok {
-				return errors.New("synthetic sensitive input " + v)
-			}
-			c.On = on
-			return nil
-		}}
+		return setting.Setting[config]{
+			Name:     name,
+			Kind:     setting.Toggle,
+			Group:    "test",
+			NoEntity: true,
+			Read:     func(c *config) string { return setting.OnOff(c.On) },
+			Write: func(c *config, v string) error {
+				on, ok := setting.Boolean(v)
+				if !ok {
+					return errors.New("synthetic sensitive input " + v)
+				}
+				c.On = on
+				return nil
+			},
+		}
 	}
-	cast := makeBound("cast", []setting.Setting[config]{toggle("receiver"), {Name: "private", Kind: setting.Credential, Read: func(*config) string { secretReads++; return "synthetic-secret" }}})
+	cast := makeBound(
+		"cast",
+		[]setting.Setting[config]{
+			toggle("receiver"),
+			{
+				Name: "private",
+				Kind: setting.Credential,
+				Read: func(*config) string { secretReads++; return "synthetic-secret" },
+			},
+		},
+	)
 	// These tables deliberately share the media domain.
-	component.Settings.Add(cast, makeBound("media", []setting.Setting[config]{{Name: "duck", Kind: setting.Number, Group: "test", NoEntity: true, Min: 0, Max: 100, Read: func(c *config) string { return "25" }, Write: func(c *config, v string) error { c.Level = 42; return nil }}}), makeBound("media", []setting.Setting[config]{toggle("sendspin")}))
-	component.Settings.Add(makeBound("screen", []setting.Setting[config]{{Name: "style", Kind: setting.Choice, Group: "test", NoEntity: true, Options: []setting.Option{{Value: "wire", Label: "Localized label"}}, Read: func(c *config) string { return c.Mode }, Write: func(c *config, v string) error { c.Mode = v; return nil }}}))
-	component.Settings.Add(makeBound("clock", []setting.Setting[config]{{Name: "date_pattern", Kind: setting.Text, Group: "test", NoEntity: true, Read: func(c *config) string { return c.Text }, Write: func(c *config, v string) error { c.Text = v; return nil }}}))
+	component.Settings.Add(
+		cast,
+		makeBound(
+			"media",
+			[]setting.Setting[config]{
+				{
+					Name:     "duck",
+					Kind:     setting.Number,
+					Group:    "test",
+					NoEntity: true,
+					Min:      0,
+					Max:      100,
+					Read:     func(c *config) string { return "25" },
+					Write:    func(c *config, v string) error { c.Level = 42; return nil },
+				},
+			},
+		),
+		makeBound("media", []setting.Setting[config]{toggle("sendspin")}),
+	)
+	component.Settings.Add(
+		makeBound(
+			"screen",
+			[]setting.Setting[config]{
+				{
+					Name:     "style",
+					Kind:     setting.Choice,
+					Group:    "test",
+					NoEntity: true,
+					Options:  []setting.Option{{Value: "wire", Label: "Localized label"}},
+					Read:     func(c *config) string { return c.Mode },
+					Write:    func(c *config, v string) error { c.Mode = v; return nil },
+				},
+			},
+		),
+	)
+	component.Settings.Add(
+		makeBound(
+			"clock",
+			[]setting.Setting[config]{
+				{
+					Name:     "date_pattern",
+					Kind:     setting.Text,
+					Group:    "test",
+					NoEntity: true,
+					Read:     func(c *config) string { return c.Text },
+					Write:    func(c *config, v string) error { c.Text = v; return nil },
+				},
+			},
+		),
+	)
 	// The real Apps table uses app_order, not apps_order. Authorization must
 	// follow bound Domain/Name, never infer it from this different entity ID.
-	component.Settings.Add(makeBound("apps", []setting.Setting[config]{{Name: "order", ID: "app_order", Kind: setting.Text, Group: "test", NoEntity: true, Read: func(c *config) string { return c.Text }, Write: func(c *config, v string) error { c.Text = v; return nil }}}))
+	component.Settings.Add(
+		makeBound(
+			"apps",
+			[]setting.Setting[config]{
+				{
+					Name:     "order",
+					ID:       "app_order",
+					Kind:     setting.Text,
+					Group:    "test",
+					NoEntity: true,
+					Read:     func(c *config) string { return c.Text },
+					Write:    func(c *config, v string) error { c.Text = v; return nil },
+				},
+			},
+		),
+	)
 	a := connection.NewNodeAccess(filepath.Join(t.TempDir(), "permissions"))
 	registerNodeSettings(a)
 	invoke := func(command, raw string) (any, error) {
@@ -65,7 +150,10 @@ func TestNodeSettingsDiscoveryAndParserBoundaries(t *testing.T) {
 		t.Fatal("existing get discovery fallback differs")
 	}
 	data, _ := json.Marshal(out)
-	if reads != 0 || saves != 0 || secretReads != 0 || strings.Contains(string(data), "private") || strings.Contains(string(data), "synthetic-secret") || strings.Contains(string(data), "wire") || strings.Contains(string(data), "\"choices\":") {
+	if reads != 0 || saves != 0 || secretReads != 0 || strings.Contains(string(data), "private") ||
+		strings.Contains(string(data), "synthetic-secret") ||
+		strings.Contains(string(data), "wire") ||
+		strings.Contains(string(data), "\"choices\":") {
 		t.Fatal("root index collected values or bulky choice metadata")
 	}
 	if len(data) > 4096 {
@@ -81,7 +169,8 @@ func TestNodeSettingsDiscoveryAndParserBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ = json.Marshal(castDetails)
-	if !strings.Contains(string(data), "on | off") || !strings.Contains(string(data), "requiredGrants") {
+	if !strings.Contains(string(data), "on | off") ||
+		!strings.Contains(string(data), "requiredGrants") {
 		t.Fatal("domain details omitted value formats or grants")
 	}
 	screenDetails, err := invoke("discover", `{"domain":"screen"}`)
@@ -102,14 +191,16 @@ func TestNodeSettingsDiscoveryAndParserBoundaries(t *testing.T) {
 		if err == nil || !strings.HasPrefix(err.Error(), tc.want) {
 			t.Fatal(tc.want, err)
 		}
-		if (tc.want == "unsupported_domain:" || tc.want == "unknown_setting:") && !strings.Contains(err.Error(), "settings.get with domain=\"\" and name=\"\"") {
+		if (tc.want == "unsupported_domain:" || tc.want == "unknown_setting:") &&
+			!strings.Contains(err.Error(), "settings.get with domain=\"\" and name=\"\"") {
 			t.Fatal("recovery hint omitted existing get route")
 		}
 
 	}
 	for _, raw := range []string{`{"domain":"cast","name":"receiver","value":"synthetic-secret"}`, `{"domain":"media","name":"duck","value":"101"}`, `{"domain":"screen","name":"style","value":"Localized label"}`} {
 		_, err := invoke("set", raw)
-		if err == nil || !strings.HasPrefix(err.Error(), "invalid_value:") || strings.Contains(err.Error(), "synthetic-secret") {
+		if err == nil || !strings.HasPrefix(err.Error(), "invalid_value:") ||
+			strings.Contains(err.Error(), "synthetic-secret") {
 			t.Fatal("bad parser diagnostic", err)
 		}
 	}
@@ -128,7 +219,10 @@ func TestNodeSettingsDiscoveryAndParserBoundaries(t *testing.T) {
 	if err != nil || out.(map[string]any)["value"] != "wire" {
 		t.Fatal("localized wire value", err)
 	}
-	if _, err := invoke("set", `{"domain":"apps","name":"order","value":"weather,clock"}`); err != nil {
+	if _, err := invoke(
+		"set",
+		`{"domain":"apps","name":"order","value":"weather,clock"}`,
+	); err != nil {
 		t.Fatal("entity ID mismatch blocked bound setting", err)
 	}
 	before := saves
@@ -136,7 +230,10 @@ func TestNodeSettingsDiscoveryAndParserBoundaries(t *testing.T) {
 	if err == nil || saves != before {
 		t.Fatal("import did not prevalidate all values")
 	}
-	if _, err := invoke("import", `{"values":{"media":{"duck":"40","sendspin":"on"}}}`); err != nil {
+	if _, err := invoke(
+		"import",
+		`{"values":{"media":{"duck":"40","sendspin":"on"}}}`,
+	); err != nil {
 		t.Fatal("duplicate-domain import failed", err)
 	}
 	if _, err := invoke("export", "{}"); err != nil || secretReads != 0 {
@@ -145,7 +242,11 @@ func TestNodeSettingsDiscoveryAndParserBoundaries(t *testing.T) {
 	if err := a.SetGrants(map[string]bool{"audio": false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := invoke("get", `{"domain":"cast","name":"receiver"}`); err == nil || err.Error() != "permission_denied" {
+	if _, err := invoke(
+		"get",
+		`{"domain":"cast","name":"receiver"}`,
+	); err == nil ||
+		err.Error() != "permission_denied" {
 		t.Fatal("audio grant bypass", err)
 	}
 	out, err = invoke("discover", "{}")
@@ -183,7 +284,8 @@ func TestNodeSettingHardwareAvailability(t *testing.T) {
 func TestNodeSettingDiscoveryNumericBounds(t *testing.T) {
 	for _, f := range []setting.Field{{Name: "interval", Kind: "number", Min: 0, Max: 100, Unit: "s"}, {Name: "seed", Kind: "number"}} {
 		s := nodeSettingDescription("diag", f)
-		if f.Max == 100 && (s.Min == nil || *s.Min != 0 || s.Max == nil || *s.Max != 100 || s.Unit != "s") {
+		if f.Max == 100 &&
+			(s.Min == nil || *s.Min != 0 || s.Max == nil || *s.Max != 100 || s.Unit != "s") {
 			t.Fatal("declared zero lower bound or unit lost")
 		}
 		if f.Max == 0 && (s.Min != nil || s.Max != nil) {

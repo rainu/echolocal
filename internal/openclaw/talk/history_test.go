@@ -9,7 +9,13 @@ import (
 func TestHistoryKeepsSixContentFreeIndependentSnapshots(t *testing.T) {
 	var h History
 	for i := 0; i < 10; i++ {
-		h.Add(ActivationReport{EndedAtMS: int64(i), State: Ended, Transport: Diagnostics{Sent: uint64(i)}})
+		h.Add(
+			ActivationReport{
+				EndedAtMS: int64(i),
+				State:     Ended,
+				Transport: Diagnostics{Sent: uint64(i)},
+			},
+		)
 	}
 	got := h.Snapshot()
 	if len(got) != 6 || got[0].EndedAtMS != 4 || got[5].Transport.Sent != 9 {

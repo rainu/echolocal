@@ -212,7 +212,9 @@ func TestPassiveFilterFooterAndAutomaticDirectoryReload(t *testing.T) {
 					t.Fatal("missing passive filter status", p.Status())
 				}
 				for _, r := range rows {
-					if r.Label == "Refresh" || r.Label == "Aktualisieren" || r.Label == "File types" || r.Label == "Dateitypen" {
+					if r.Label == "Refresh" || r.Label == "Aktualisieren" ||
+						r.Label == "File types" ||
+						r.Label == "Dateitypen" {
 						t.Fatal("status or refresh competes with directory entries")
 					}
 				}

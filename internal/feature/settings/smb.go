@@ -7,11 +7,12 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/ygelfand/libcountertop/pkg/display/menu"
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+
 	"github.com/ygelfand/echolocal/internal/feature/localvideo"
 	"github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/networkmedia"
-	"github.com/ygelfand/libcountertop/pkg/display/menu"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 )
 
 func smbPage() *sharedshell.Page { return smbPageFor(localvideo.Source(), shell.Get().Redraw) }
@@ -35,16 +36,35 @@ func smbPageFor(source *networkmedia.Store, redraw func()) *sharedshell.Page {
 			}
 			draft = latest
 		}
-		rows := []menu.Row{{Label: labels["help"], Kind: menu.Plain}, {Label: labels["enabled"], Kind: menu.Toggle, On: draft.Enabled}}
+		rows := []menu.Row{
+			{Label: labels["help"], Kind: menu.Plain},
+			{Label: labels["enabled"], Kind: menu.Toggle, On: draft.Enabled},
+		}
 		edit := func(k, value string, set func(string)) {
-			rows = append(rows, menu.Row{Label: labels[k], Value: value, Kind: menu.Field, Save: func(v string) { mu.Lock(); set(v); dirty = true; notice = ""; mu.Unlock() }})
+			rows = append(
+				rows,
+				menu.Row{
+					Label: labels[k],
+					Value: value,
+					Kind:  menu.Field,
+					Save:  func(v string) { mu.Lock(); set(v); dirty = true; notice = ""; mu.Unlock() },
+				},
+			)
 		}
 		edit("host", draft.Host, func(v string) { draft.Host = v })
 		edit("port", strconv.Itoa(draft.Port), func(v string) { draft.Port, _ = strconv.Atoi(v) })
 		edit("share", draft.Share, func(v string) { draft.Share = v })
 		edit("username", draft.Username, func(v string) { draft.Username = v })
 		edit("domain", draft.Domain, func(v string) { draft.Domain = v })
-		rows = append(rows, menu.Row{Label: labels["password"], Value: password, Kind: menu.Password, Save: func(v string) { mu.Lock(); password = v; dirty = true; notice = ""; mu.Unlock() }})
+		rows = append(
+			rows,
+			menu.Row{
+				Label: labels["password"],
+				Value: password,
+				Kind:  menu.Password,
+				Save:  func(v string) { mu.Lock(); password = v; dirty = true; notice = ""; mu.Unlock() },
+			},
+		)
 		key := "password_unset"
 		if source.View().PasswordSet {
 			key = "password_set"
@@ -87,14 +107,20 @@ func smbPageFor(source *networkmedia.Store, redraw func()) *sharedshell.Page {
 	page.Busy = func() (sharedshell.Busy, bool) {
 		mu.Lock()
 		defer mu.Unlock()
-		return sharedshell.Busy{Text: labels["testing"], Outcome: sharedshell.Working, Buttons: []sharedshell.BusyButton{{ID: "cancel", Label: labels["test_cancel"], Do: func() {
-			mu.Lock()
-			cancel := cancelTest
-			mu.Unlock()
-			if cancel != nil {
-				cancel()
-			}
-		}}}}, testing
+		return sharedshell.Busy{
+			Text:    labels["testing"],
+			Outcome: sharedshell.Working,
+			Buttons: []sharedshell.BusyButton{
+				{ID: "cancel", Label: labels["test_cancel"], Do: func() {
+					mu.Lock()
+					cancel := cancelTest
+					mu.Unlock()
+					if cancel != nil {
+						cancel()
+					}
+				}},
+			},
+		}, testing
 	}
 	test := func() {
 		mu.Lock()
@@ -125,9 +151,19 @@ func smbPageFor(source *networkmedia.Store, redraw func()) *sharedshell.Page {
 		}()
 	}
 	page.Actions = []sharedshell.Action{
-		{Label: labels["save"], MinHeight: 64, Role: sharedshell.Primary, Do: func() { save(false) }},
+		{
+			Label:     labels["save"],
+			MinHeight: 64,
+			Role:      sharedshell.Primary,
+			Do:        func() { save(false) },
+		},
 		{Label: labels["test"], MinHeight: 64, Role: sharedshell.Plain, Do: test},
-		{Label: labels["clear"], MinHeight: 64, Role: sharedshell.Danger, Do: func() { save(true) }},
+		{
+			Label:     labels["clear"],
+			MinHeight: 64,
+			Role:      sharedshell.Danger,
+			Do:        func() { save(true) },
+		},
 	}
 	return page
 }

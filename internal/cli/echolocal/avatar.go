@@ -3,12 +3,14 @@ package echolocal
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/spf13/cobra"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/echolocal/internal/layout"
 	"io"
 	"os"
 	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	"github.com/ygelfand/echolocal/internal/layout"
 )
 
 func avatarRead(path string, limit int) ([]byte, error) {
@@ -29,35 +31,44 @@ func avatarRead(path string, limit int) ([]byte, error) {
 func newAvatarCmd() *cobra.Command {
 	var serial, modelPath, motionPath string
 	cmd := &cobra.Command{Use: "avatar", Short: "Manage local avatar assets"}
-	install := &cobra.Command{Use: "import", Short: "Validate and atomically select a local VRM and optional VRMA", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		model, err := avatarRead(modelPath, avatar.MaxModelBytes)
-		if err != nil {
-			return err
-		}
-		var motion []byte
-		if motionPath != "" {
-			motion, err = avatarRead(motionPath, avatar.MaxMotionBytes)
+	install := &cobra.Command{
+		Use:   "import",
+		Short: "Validate and atomically select a local VRM and optional VRMA",
+		Args:  cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			model, err := avatarRead(modelPath, avatar.MaxModelBytes)
 			if err != nil {
 				return err
 			}
-		}
-		a, err := avatar.PrepareAssets(model, motion)
-		if err != nil {
+			var motion []byte
+			if motionPath != "" {
+				motion, err = avatarRead(motionPath, avatar.MaxMotionBytes)
+				if err != nil {
+					return err
+				}
+			}
+			a, err := avatar.PrepareAssets(model, motion)
+			if err != nil {
+				return err
+			}
+			d, err := connect(c.Context(), c.OutOrStdout(), serial)
+			if err != nil {
+				return err
+			}
+			err = installAvatarAssets(d, a, model, motion)
+			if err == nil {
+				fmt.Fprintln(
+					c.OutOrStdout(),
+					"Avatar assets selected. Stop and start Avatar Lab to use them.",
+				)
+			}
 			return err
-		}
-		d, err := connect(c.Context(), c.OutOrStdout(), serial)
-		if err != nil {
-			return err
-		}
-		err = installAvatarAssets(d, a, model, motion)
-		if err == nil {
-			fmt.Fprintln(c.OutOrStdout(), "Avatar assets selected. Stop and start Avatar Lab to use them.")
-		}
-		return err
-	}}
+		},
+	}
 	install.Flags().StringVar(&serial, "serial", "", "device to act on")
 	install.Flags().StringVar(&modelPath, "model", "", "local self-contained VRM file")
-	install.Flags().StringVar(&motionPath, "animation", "", "optional local self-contained VRMA file")
+	install.Flags().
+		StringVar(&motionPath, "animation", "", "optional local self-contained VRMA file")
 	_ = install.MarkFlagRequired("model")
 	cmd.AddCommand(install)
 	return cmd
@@ -77,7 +88,9 @@ func installAvatarAssets(d avatarDevice, a avatar.AssetSet, model, motion []byte
 	if device != "athena" {
 		return fmt.Errorf("native avatar rendering is supported on Athena only")
 	}
-	if _, err = d.Shell("mkdir -p " + layout.AvatarDir + " && chmod 700 " + layout.AvatarDir); err != nil {
+	if _, err = d.Shell(
+		"mkdir -p " + layout.AvatarDir + " && chmod 700 " + layout.AvatarDir,
+	); err != nil {
 		return err
 	}
 	write := func(hash, suffix string, b []byte) error {
@@ -110,6 +123,8 @@ func installAvatarAssets(d avatarDevice, a avatar.AssetSet, model, motion []byte
 	if err = d.WriteFile(layout.AvatarDir+"/current.new.json", raw, 0o600); err != nil {
 		return err
 	}
-	_, err = d.Shell("cd " + layout.AvatarDir + " && if [ -f current.json ]; then cp current.json previous.json || exit 1; fi; mv current.new.json current.json")
+	_, err = d.Shell(
+		"cd " + layout.AvatarDir + " && if [ -f current.json ]; then cp current.json previous.json || exit 1; fi; mv current.new.json current.json",
+	)
 	return err
 }

@@ -41,7 +41,21 @@ func TestRendererHelper(t *testing.T) {
 		}
 		var i, b, a, m int
 		var f, l, yaw, pitch, zoom, panX, panY float64
-		if _, e := fmt.Sscanf(scan.Text(), "S %d %d %d %d %f %f %f %f %f %f %f", &i, &b, &a, &m, &f, &l, &yaw, &pitch, &zoom, &panX, &panY); e == nil {
+		if _, e := fmt.Sscanf(
+			scan.Text(),
+			"S %d %d %d %d %f %f %f %f %f %f %f",
+			&i,
+			&b,
+			&a,
+			&m,
+			&f,
+			&l,
+			&yaw,
+			&pitch,
+			&zoom,
+			&panX,
+			&panY,
+		); e == nil {
 			mouth := 0.
 			if m == 1 {
 				mouth = f
@@ -83,7 +97,10 @@ func eventually(t *testing.T, condition func() bool) {
 func helper(c *Controller, mode string, starts *atomic.Int32) {
 	c.resolve = fakeAssets
 	c.command = func(ctx context.Context, path string, args ...string) *exec.Cmd {
-		if !strings.HasSuffix(path, "/echolocal-avatar") || (len(args) != 9 && len(args) != 10 && len(args) != 11 && len(args) != 12) || args[4] != "--control" || args[6] != "5" {
+		if !strings.HasSuffix(path, "/echolocal-avatar") ||
+			(len(args) != 9 && len(args) != 10 && len(args) != 11 && len(args) != 12) ||
+			args[4] != "--control" ||
+			args[6] != "5" {
 			panic(fmt.Sprintf("unexpected command %s %v", path, args))
 		}
 		if d, ok := ctx.Deadline(); !ok || time.Until(d) > 301*time.Second {
@@ -97,7 +114,12 @@ func helper(c *Controller, mode string, starts *atomic.Int32) {
 }
 func TestLifecycleAndScalarControls(t *testing.T) {
 	var starts atomic.Int32
-	c := New(t.TempDir(), func() (<-chan []int16, func()) { t.Error("unexpected mic subscription"); return nil, func() {} }, func() bool { return false }, func() {})
+	c := New(
+		t.TempDir(),
+		func() (<-chan []int16, func()) { t.Error("unexpected mic subscription"); return nil, func() {} },
+		func() bool { return false },
+		func() {},
+	)
 	helper(c, "normal", &starts)
 	c.Configure(Options{Mouth: 1, Fixed: .7})
 	c.Start()
@@ -120,7 +142,12 @@ func TestMicrophoneMuteAndRelease(t *testing.T) {
 	var starts, listens, releases atomic.Int32
 	var muted atomic.Bool
 	audio := make(chan []int16, 8)
-	c := New(t.TempDir(), func() (<-chan []int16, func()) { listens.Add(1); return audio, func() { releases.Add(1) } }, muted.Load, func() {})
+	c := New(
+		t.TempDir(),
+		func() (<-chan []int16, func()) { listens.Add(1); return audio, func() { releases.Add(1) } },
+		muted.Load,
+		func() {},
+	)
 	helper(c, "normal", &starts)
 	c.Configure(Options{Mouth: 3})
 	c.Start()
@@ -139,7 +166,10 @@ func TestMicrophoneMuteAndRelease(t *testing.T) {
 	audio <- speech
 	eventually(t, func() bool { return c.Snapshot().Mouth > .9 })
 	muted.Store(true)
-	eventually(t, func() bool { return c.Snapshot().Muted && c.Snapshot().Mouth == 0 && releases.Load() == 1 })
+	eventually(
+		t,
+		func() bool { return c.Snapshot().Muted && c.Snapshot().Mouth == 0 && releases.Load() == 1 },
+	)
 	c.Configure(Options{})
 	muted.Store(false)
 	time.Sleep(80 * time.Millisecond)
@@ -333,7 +363,11 @@ func TestPanValidationAndScalarDelivery(t *testing.T) {
 func TestCustomControllerReloadReleasesSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	source := dir + "/custom.vrm"
-	os.WriteFile(source, glb(`{"extensions":{"VRM":{"specVersion":"0.0","meta":{"title":"Custom"}}}}`), 0600)
+	os.WriteFile(
+		source,
+		glb(`{"extensions":{"VRM":{"specVersion":"0.0","meta":{"title":"Custom"}}}}`),
+		0600,
+	)
 	var starts atomic.Int32
 	c := New(dir, nil, func() bool { return false }, func() {})
 	helper(c, "normal", &starts)
@@ -370,7 +404,12 @@ func TestPlaybackScalarNeverListensToMicrophone(t *testing.T) {
 	var starts, listens atomic.Int32
 	var level atomic.Uint64
 	level.Store(math.Float64bits(.75))
-	c := New(t.TempDir(), func() (<-chan []int16, func()) { listens.Add(1); return nil, func() {} }, func() bool { return false }, func() {})
+	c := New(
+		t.TempDir(),
+		func() (<-chan []int16, func()) { listens.Add(1); return nil, func() {} },
+		func() bool { return false },
+		func() {},
+	)
 	helper(c, "normal", &starts)
 	c.SetOutput(func() float64 { return math.Float64frombits(level.Load()) }, 2*time.Minute)
 	// Even selecting the old microphone mode must not attach capture in Talk.

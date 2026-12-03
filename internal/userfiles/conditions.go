@@ -2,12 +2,13 @@ package userfiles
 
 import (
 	"fmt"
-	"golang.org/x/net/webdav"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
 	"time"
+
+	"golang.org/x/net/webdav"
 )
 
 type ifGroup struct {
@@ -137,7 +138,10 @@ func (s *Store) checkDAVIf(r *http.Request, n string) (int, error) {
 		name := "/" + n
 		if g.resource != "" {
 			u, e := url.Parse(g.resource)
-			if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !(u.Host == r.Host || s.canonicalHook != nil && sameHTTPSAuthority(u.Host, r.Host)) || u.Scheme != "https" || !strings.HasPrefix(u.Path, DAVPrefix+"/") {
+			if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+				!(u.Host == r.Host || s.canonicalHook != nil && sameHTTPSAuthority(u.Host, r.Host)) ||
+				u.Scheme != "https" ||
+				!strings.HasPrefix(u.Path, DAVPrefix+"/") {
 				return 412, ErrName
 			}
 			name = strings.TrimPrefix(u.Path, DAVPrefix)
@@ -189,7 +193,8 @@ func (s *Store) checkDAVIf(r *http.Request, n string) (int, error) {
 					}
 				}
 				if c.ETag != "" {
-					truth = g.etag != "" && strings.TrimPrefix(c.ETag, "W/") == strings.TrimPrefix(g.etag, "W/")
+					truth = g.etag != "" &&
+						strings.TrimPrefix(c.ETag, "W/") == strings.TrimPrefix(g.etag, "W/")
 				}
 				if c.Not {
 					truth = !truth
@@ -228,7 +233,8 @@ func (s *Store) checkDAVIf(r *http.Request, n string) (int, error) {
 			}
 		}
 		for token, v := range l.active {
-			relevant := lockCovers(v.details, target) || (recursive && strings.HasPrefix(v.details.Root, strings.TrimSuffix(target, "/")+"/"))
+			relevant := lockCovers(v.details, target) ||
+				(recursive && strings.HasPrefix(v.details.Root, strings.TrimSuffix(target, "/")+"/"))
 			if !relevant {
 				continue
 			}
@@ -262,7 +268,8 @@ func (l *davLocks) deleteUnder(n string) {
 	defer l.mu.Unlock()
 	n = path.Clean("/" + n)
 	for t, v := range l.active {
-		if v.details.Root == n || strings.HasPrefix(v.details.Root, strings.TrimSuffix(n, "/")+"/") {
+		if v.details.Root == n ||
+			strings.HasPrefix(v.details.Root, strings.TrimSuffix(n, "/")+"/") {
 			delete(l.active, t)
 		}
 	}

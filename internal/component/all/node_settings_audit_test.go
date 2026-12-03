@@ -2,12 +2,14 @@ package all
 
 import (
 	"encoding/json"
+	"os"
+	"testing"
+
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+
 	"github.com/ygelfand/echolocal/internal/board"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/feature/control"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
-	"os"
-	"testing"
 )
 
 // Run in a fresh process per board; feature registries contain OnceValues.
@@ -16,7 +18,16 @@ func TestNodeSettingsCoverageAudit(t *testing.T) {
 	if target == "" {
 		t.Skip("explicit isolated all-board metadata audit")
 	}
-	boards := map[string]board.Board{"athena": board.Athena, "checkers": board.Checkers, "cronos": board.Cronos, "crown": board.Crown, "biscuit": board.Biscuit, "donut": board.Donut, "radar": board.Radar, "rook": board.Rook}
+	boards := map[string]board.Board{
+		"athena":   board.Athena,
+		"checkers": board.Checkers,
+		"cronos":   board.Cronos,
+		"crown":    board.Crown,
+		"biscuit":  board.Biscuit,
+		"donut":    board.Donut,
+		"radar":    board.Radar,
+		"rook":     board.Rook,
+	}
 	b, ok := boards[target]
 	if !ok {
 		t.Fatal("unknown board")
@@ -46,7 +57,13 @@ func TestNodeSettingsCoverageAudit(t *testing.T) {
 				continue
 			}
 			// Never inspect private fields or invoke their dynamic choice providers.
-			r := row{Domain: bound.Domain(), Name: name, Group: group, Excluded: reason, Available: control.NodeSettingAvailable(bound.Domain(), name)}
+			r := row{
+				Domain:    bound.Domain(),
+				Name:      name,
+				Group:     group,
+				Excluded:  reason,
+				Available: control.NodeSettingAvailable(bound.Domain(), name),
+			}
 			if reason == "" {
 				f, ok := d.Metadata(name)
 				if !ok {

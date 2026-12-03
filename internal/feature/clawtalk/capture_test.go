@@ -21,7 +21,10 @@ func TestCaptureMuteDiscardsInputAndClocksSilenceWithoutSource(t *testing.T) {
 	go func() {
 		defer close(done)
 		runCapture(ctx, source, out, captureHooks{
-			muted: muted.Load, ready: ready.Load, captured: func() { captured.Add(1) }, dropped: func() {},
+			muted:    muted.Load,
+			ready:    ready.Load,
+			captured: func() { captured.Add(1) },
+			dropped:  func() {},
 		})
 	}()
 	receive := func() []int16 {
@@ -119,7 +122,17 @@ func TestCaptureCancellationAndClosedSourceDoNotLeak(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			runCapture(ctx, source, out, captureHooks{muted: func() bool { return true }, ready: func() bool { return true }, captured: func() { t.Error("captured while muted") }, dropped: func() {}})
+			runCapture(
+				ctx,
+				source,
+				out,
+				captureHooks{
+					muted:    func() bool { return true },
+					ready:    func() bool { return true },
+					captured: func() { t.Error("captured while muted") },
+					dropped:  func() {},
+				},
+			)
 		}()
 		if closed {
 			close(source)

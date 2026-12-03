@@ -2,6 +2,9 @@
 
 package playout
 
-import "github.com/ygelfand/libcountertop/pkg/media/playout"
+import (
+	"github.com/ygelfand/libcountertop/pkg/media/playback"
+	"github.com/ygelfand/libcountertop/pkg/media/playout"
+)
 
-func screen() playout.Screen { return nil }
+func screen(_ ...*playback.Navigation) playout.Screen { return nil }

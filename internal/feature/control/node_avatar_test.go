@@ -5,14 +5,16 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/avatarlab"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
-	"path/filepath"
-	"strings"
-	"testing"
 )
 
 func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
@@ -21,7 +23,11 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 	}
 	component.Settings = setting.Registry{}
 	value := config.Avatar{}
-	c := &setting.Controls[config.Avatar]{Table: avatarlab.NewTable(), Read: func() config.Avatar { return value }, Save: func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) }}
+	c := &setting.Controls[config.Avatar]{
+		Table: avatarlab.NewTable(),
+		Read:  func() config.Avatar { return value },
+		Save:  func(s setting.Setting[config.Avatar], v string) error { return s.Write(&value, v) },
+	}
 	component.Settings.Add(c)
 	a := connection.NewNodeAccess(filepath.Join(t.TempDir(), "permissions"))
 	registerNodeSettings(a)
@@ -81,7 +87,9 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 	}
 
 	for _, value := range []string{"0", "50", "100"} {
-		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "mouth_intensity", "value": value})
+		raw, _ := json.Marshal(
+			map[string]string{"domain": "avatar", "name": "mouth_intensity", "value": value},
+		)
 		if _, e = call("set", string(raw)); e != nil {
 			t.Fatal(e)
 		}
@@ -95,16 +103,22 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"-1", "101", "0.5", "NaN"} {
-		raw, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "mouth_intensity", "value": bad})
+		raw, _ := json.Marshal(
+			map[string]string{"domain": "avatar", "name": "mouth_intensity", "value": bad},
+		)
 		if _, e = call("set", string(raw)); e == nil {
 			t.Fatal("invalid mouth intensity", bad)
 		}
 	}
-	rawBackground, _ := json.Marshal(map[string]string{"domain": "avatar", "name": "background", "value": ""})
+	rawBackground, _ := json.Marshal(
+		map[string]string{"domain": "avatar", "name": "background", "value": ""},
+	)
 	if _, e = call("set", string(rawBackground)); e != nil {
 		t.Fatal(e)
 	}
-	rawBackground, _ = json.Marshal(map[string]string{"domain": "avatar", "name": "background", "value": "/missing.png"})
+	rawBackground, _ = json.Marshal(
+		map[string]string{"domain": "avatar", "name": "background", "value": "/missing.png"},
+	)
 	if _, e = call("set", string(rawBackground)); e == nil {
 		t.Fatal("missing background accepted")
 	}
@@ -121,14 +135,20 @@ func TestNodeAvatarSharedRegistryAndPermission(t *testing.T) {
 		if !strings.Contains(string(data), `"value":""`) {
 			t.Fatal(name, string(data))
 		}
-		raw, _ = json.Marshal(map[string]string{"domain": "avatar", "name": name, "value": "/missing.png"})
+		raw, _ = json.Marshal(
+			map[string]string{"domain": "avatar", "name": name, "value": "/missing.png"},
+		)
 		if _, e = call("set", string(raw)); e == nil {
 			t.Fatal("invalid foreground", name)
 		}
 	}
 	a.SetGrants(map[string]bool{"settings": false})
 	for _, cmd := range []string{"get", "set", "discover"} {
-		if _, e = call(cmd, `{"domain":"avatar","name":"path","value":"/custom.vrm"}`); e == nil || e.Error() != "permission_denied" {
+		if _, e = call(
+			cmd,
+			`{"domain":"avatar","name":"path","value":"/custom.vrm"}`,
+		); e == nil ||
+			e.Error() != "permission_denied" {
 			t.Fatal(cmd, e)
 		}
 	}

@@ -20,11 +20,12 @@ import (
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/fmp4"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/fmp4/seekablebuffer"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/mp4/codecs"
-	"github.com/ygelfand/echolocal/internal/hardware/display"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"github.com/ygelfand/libcountertop/pkg/display/surface"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/screencmd"
 	"golang.org/x/image/draw"
+
+	"github.com/ygelfand/echolocal/internal/hardware/display"
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 var nodeCaptureGate = make(chan struct{}, 1)
@@ -38,14 +39,19 @@ type nodeSnapshotParams struct {
 }
 
 func encodeNodeSnapshot(img image.Image, p nodeSnapshotParams) (any, error) {
-	if (p.ExecutionID != "" && !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(p.ExecutionID)) || p.ScreenIndex != 0 || p.MaxWidth < 0 || (p.Format != "" && p.Format != "jpeg" && p.Format != "png") ||
+	if (p.ExecutionID != "" && !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(p.ExecutionID)) ||
+		p.ScreenIndex != 0 ||
+		p.MaxWidth < 0 ||
+		(p.Format != "" && p.Format != "jpeg" && p.Format != "png") ||
 		(p.Quality != nil && (math.IsNaN(*p.Quality) || *p.Quality < 0 || *p.Quality > 1)) {
 		return nil, errors.New("invalid_params")
 	}
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 	if p.MaxWidth > 0 && (w > p.MaxWidth || h > p.MaxWidth) {
 		scale := float64(p.MaxWidth) / float64(max(w, h))
-		dst := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))))
+		dst := image.NewRGBA(
+			image.Rect(0, 0, max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))),
+		)
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Src, nil)
 		img = dst
 		w, h = dst.Bounds().Dx(), dst.Bounds().Dy()
@@ -68,76 +74,105 @@ func encodeNodeSnapshot(img image.Image, p nodeSnapshotParams) (any, error) {
 	if err != nil || b.Len() > 5<<20 {
 		return nil, errors.New("capture_unavailable")
 	}
-	return map[string]any{"format": format, "base64": base64.StdEncoding.EncodeToString(b.Bytes()), "width": w, "height": h, "screenIndex": 0, "capturedAtMs": time.Now().UnixMilli()}, nil
+	return map[string]any{
+		"format":       format,
+		"base64":       base64.StdEncoding.EncodeToString(b.Bytes()),
+		"width":        w,
+		"height":       h,
+		"screenIndex":  0,
+		"capturedAtMs": time.Now().UnixMilli(),
+	}, nil
 }
 func registerNodeScreen(a *connection.NodeAccess) {
-	_ = nodeRegister(a, connection.NodeOperation{Command: "screen.snapshot", Group: "screen", Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
-		var p nodeSnapshotParams
-		if decodeNode(raw, &p) != nil {
-			return nil, errors.New("invalid_params")
-		}
-		// Validate before attempting any hardware capture.
-		if (p.ExecutionID != "" && !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(p.ExecutionID)) || p.ScreenIndex != 0 || p.MaxWidth < 0 || (p.Format != "" && p.Format != "png" && p.Format != "jpeg") || (p.Quality != nil && (*p.Quality < 0 || *p.Quality > 1)) {
-			return nil, errors.New("invalid_params")
-		}
-		img, err := screencmd.Composed(display.Get())
-		if err != nil {
-			return nil, errors.New("capture_unavailable")
-		}
-		return encodeNodeSnapshot(img, p)
-	}})
-	_ = nodeRegister(a, connection.NodeOperation{Command: "screen.record", Group: "screen", Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
-		var p struct {
-			DurationMS   int     `json:"durationMs"`
-			ScreenIndex  int     `json:"screenIndex"`
-			FPS          float64 `json:"fps"`
-			Format       string  `json:"format"`
-			IncludeAudio bool    `json:"includeAudio"`
-		}
-		if decodeNode(raw, &p) != nil || p.ScreenIndex != 0 || p.DurationMS < 0 || p.DurationMS > 10000 ||
-			(p.Format != "" && p.Format != "mp4") {
-			return nil, errors.New("invalid_params")
-		}
-		if p.IncludeAudio {
-			return nil, errors.New("audio_recording_unsupported")
-		}
-		// The existing Android helper produces 15fps H.264. Dropping dependent
-		// frames would corrupt the stream; never pretend to honor a different rate.
-		if p.FPS != 0 && p.FPS != 15 {
-			return nil, errors.New("unsupported_fps")
-		}
-		if p.DurationMS == 0 {
-			p.DurationMS = 3000
-		}
-		select {
-		case nodeCaptureGate <- struct{}{}:
-			defer func() { <-nodeCaptureGate }()
-		default:
-			return nil, errors.New("busy")
-		}
-		d := display.Get()
-		helper := d.Helper()
-		if helper == nil {
-			return nil, errors.New("capture_unavailable")
-		}
-		w, h := d.Native()
-		stream, err := helper.Record(w, h, int(d.Orientation())/90)
-		if err != nil {
-			return nil, errors.New("capture_unavailable")
-		}
-		recordCtx, cancel := context.WithTimeout(ctx, time.Duration(p.DurationMS)*time.Millisecond)
-		defer cancel()
-		var once sync.Once
-		closeStream := func() { once.Do(func() { _ = stream.Close() }) }
-		stop := context.AfterFunc(recordCtx, closeStream)
-		defer stop()
-		defer closeStream()
-		result, err := nodeRecordMP4(recordCtx, stream)
-		if ctx.Err() != nil {
-			return nil, errors.New("cancelled")
-		}
-		return result, err
-	}})
+	_ = nodeRegister(
+		a,
+		connection.NodeOperation{
+			Command: "screen.snapshot",
+			Group:   "screen",
+			Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+				var p nodeSnapshotParams
+				if decodeNode(raw, &p) != nil {
+					return nil, errors.New("invalid_params")
+				}
+				// Validate before attempting any hardware capture.
+				if (p.ExecutionID != "" && !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(p.ExecutionID)) ||
+					p.ScreenIndex != 0 ||
+					p.MaxWidth < 0 ||
+					(p.Format != "" && p.Format != "png" && p.Format != "jpeg") ||
+					(p.Quality != nil && (*p.Quality < 0 || *p.Quality > 1)) {
+					return nil, errors.New("invalid_params")
+				}
+				img, err := screencmd.Composed(display.Get())
+				if err != nil {
+					return nil, errors.New("capture_unavailable")
+				}
+				return encodeNodeSnapshot(img, p)
+			},
+		},
+	)
+	_ = nodeRegister(
+		a,
+		connection.NodeOperation{
+			Command: "screen.record",
+			Group:   "screen",
+			Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+				var p struct {
+					DurationMS   int     `json:"durationMs"`
+					ScreenIndex  int     `json:"screenIndex"`
+					FPS          float64 `json:"fps"`
+					Format       string  `json:"format"`
+					IncludeAudio bool    `json:"includeAudio"`
+				}
+				if decodeNode(raw, &p) != nil || p.ScreenIndex != 0 || p.DurationMS < 0 ||
+					p.DurationMS > 10000 ||
+					(p.Format != "" && p.Format != "mp4") {
+					return nil, errors.New("invalid_params")
+				}
+				if p.IncludeAudio {
+					return nil, errors.New("audio_recording_unsupported")
+				}
+				// The existing Android helper produces 15fps H.264. Dropping dependent
+				// frames would corrupt the stream; never pretend to honor a different rate.
+				if p.FPS != 0 && p.FPS != 15 {
+					return nil, errors.New("unsupported_fps")
+				}
+				if p.DurationMS == 0 {
+					p.DurationMS = 3000
+				}
+				select {
+				case nodeCaptureGate <- struct{}{}:
+					defer func() { <-nodeCaptureGate }()
+				default:
+					return nil, errors.New("busy")
+				}
+				d := display.Get()
+				helper := d.Helper()
+				if helper == nil {
+					return nil, errors.New("capture_unavailable")
+				}
+				w, h := d.Native()
+				stream, err := helper.Record(w, h, int(d.Orientation())/90)
+				if err != nil {
+					return nil, errors.New("capture_unavailable")
+				}
+				recordCtx, cancel := context.WithTimeout(
+					ctx,
+					time.Duration(p.DurationMS)*time.Millisecond,
+				)
+				defer cancel()
+				var once sync.Once
+				closeStream := func() { once.Do(func() { _ = stream.Close() }) }
+				stop := context.AfterFunc(recordCtx, closeStream)
+				defer stop()
+				defer closeStream()
+				result, err := nodeRecordMP4(recordCtx, stream)
+				if ctx.Err() != nil {
+					return nil, errors.New("cancelled")
+				}
+				return result, err
+			},
+		},
+	)
 }
 
 type nodeRecording interface {
@@ -215,10 +250,21 @@ func nodeRecordMP4(ctx context.Context, stream nodeRecording) (any, error) {
 		duration += uint64(s.Duration)
 	}
 	var b seekablebuffer.Buffer
-	init := fmp4.Init{Tracks: []*fmp4.InitTrack{{ID: 1, TimeScale: 1000000, Codec: &codecs.H264{SPS: sps, PPS: pps}}}}
+	init := fmp4.Init{
+		Tracks: []*fmp4.InitTrack{
+			{ID: 1, TimeScale: 1000000, Codec: &codecs.H264{SPS: sps, PPS: pps}},
+		},
+	}
 	part := fmp4.Part{SequenceNumber: 1, Tracks: []*fmp4.PartTrack{{ID: 1, Samples: samples}}}
 	if init.Marshal(&b) != nil || part.Marshal(&b) != nil || b.Len() > 5<<20 {
 		return nil, errors.New("capture_unavailable")
 	}
-	return map[string]any{"format": "mp4", "base64": base64.StdEncoding.EncodeToString(b.Bytes()), "durationMs": duration / 1000, "fps": 15, "screenIndex": 0, "hasAudio": false}, nil
+	return map[string]any{
+		"format":      "mp4",
+		"base64":      base64.StdEncoding.EncodeToString(b.Bytes()),
+		"durationMs":  duration / 1000,
+		"fps":         15,
+		"screenIndex": 0,
+		"hasAudio":    false,
+	}, nil
 }

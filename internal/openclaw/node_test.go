@@ -16,7 +16,11 @@ import (
 )
 
 func TestNodeSignedLeastPrivilegeAndIsolation(t *testing.T) {
-	c := NewNode(filepath.Join(t.TempDir(), "node.json"), "node-test", NodeMetadata{"EchoLocal Test", "Athena"})
+	c := NewNode(
+		filepath.Join(t.TempDir(), "node.json"),
+		"node-test",
+		NodeMetadata{"EchoLocal Test", "Athena"},
+	)
 	if err := c.ConfigureBootstrap("wss://example.test", "synthetic-node-bootstrap"); err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +29,9 @@ func TestNodeSignedLeastPrivilegeAndIsolation(t *testing.T) {
 	}
 	p := c.connectParams(c.saved, "nonce", 123)
 	meta := p["client"].(map[string]any)
-	if p["role"] != "node" || meta["mode"] != "node" || meta["id"] != "openclaw-android" || meta["modelIdentifier"] != "Athena" || meta["version"] != "node-test" {
+	if p["role"] != "node" || meta["mode"] != "node" || meta["id"] != "openclaw-android" ||
+		meta["modelIdentifier"] != "Athena" ||
+		meta["version"] != "node-test" {
 		t.Fatal("incorrect metadata")
 	}
 	for _, k := range []string{"scopes", "caps", "commands"} {
@@ -36,7 +42,22 @@ func TestNodeSignedLeastPrivilegeAndIsolation(t *testing.T) {
 	d := p["device"].(map[string]any)
 	pub, _ := base64.RawURLEncoding.DecodeString(d["publicKey"].(string))
 	sig, _ := base64.RawURLEncoding.DecodeString(d["signature"].(string))
-	payload := strings.Join([]string{"v3", d["id"].(string), "openclaw-android", "node", "node", "", "123", "synthetic-node-bootstrap", "nonce", "android", "tablet"}, "|")
+	payload := strings.Join(
+		[]string{
+			"v3",
+			d["id"].(string),
+			"openclaw-android",
+			"node",
+			"node",
+			"",
+			"123",
+			"synthetic-node-bootstrap",
+			"nonce",
+			"android",
+			"tablet",
+		},
+		"|",
+	)
 	if !ed25519.Verify(pub, []byte(payload), sig) {
 		t.Fatal("invalid role signature")
 	}
@@ -73,7 +94,8 @@ func TestNodePairReconnectRestartAndDisconnect(t *testing.T) {
 		if n == 1 {
 			original.Store(id)
 		}
-		if id != original.Load() || p["role"] != "node" || len(p["commands"].([]any)) != 0 || len(p["caps"].([]any)) != 0 {
+		if id != original.Load() || p["role"] != "node" || len(p["commands"].([]any)) != 0 ||
+			len(p["caps"].([]any)) != 0 {
 			valid.Store(false)
 		}
 		if n > 1 && p["auth"].(map[string]any)["token"] != "synthetic-device-token" {
@@ -133,7 +155,14 @@ func TestNodePairReconnectRestartAndDisconnect(t *testing.T) {
 func TestNodePairingRequiresExplicitRetry(t *testing.T) {
 	srv, endpoint := server(t, func(conn *websocket.Conn) {
 		req := challenge(conn)
-		conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": false, "error": map[string]any{"details": map[string]any{"code": "PAIRING_REQUIRED"}}})
+		conn.WriteJSON(
+			map[string]any{
+				"type":  "res",
+				"id":    req["id"],
+				"ok":    false,
+				"error": map[string]any{"details": map[string]any{"code": "PAIRING_REQUIRED"}},
+			},
+		)
 	})
 	c := NewNode(filepath.Join(t.TempDir(), "node.json"), "test", NodeMetadata{})
 	c.dialer.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
@@ -152,12 +181,36 @@ func TestNodePairingRequiresExplicitRetry(t *testing.T) {
 }
 
 func nodeHello(conn *websocket.Conn, req map[string]any) {
-	conn.WriteJSON(map[string]any{"type": "event", "event": "node.pair.resolved", "payload": map[string]any{"decision": "approved"}})
+	conn.WriteJSON(
+		map[string]any{
+			"type":    "event",
+			"event":   "node.pair.resolved",
+			"payload": map[string]any{"decision": "approved"},
+		},
+	)
 
-	conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": true, "payload": map[string]any{"type": "hello-ok", "protocol": Protocol, "auth": map[string]any{"deviceToken": "synthetic-device-token", "role": "node", "scopes": []string{}}}})
+	conn.WriteJSON(
+		map[string]any{
+			"type": "res",
+			"id":   req["id"],
+			"ok":   true,
+			"payload": map[string]any{
+				"type":     "hello-ok",
+				"protocol": Protocol,
+				"auth": map[string]any{
+					"deviceToken": "synthetic-device-token",
+					"role":        "node",
+					"scopes":      []string{},
+				},
+			},
+		},
+	)
 }
 func TestNodeRejectsUnexpectedHelloAuthority(t *testing.T) {
-	srv, endpoint := server(t, func(conn *websocket.Conn) { req := challenge(conn); hello(conn, req) })
+	srv, endpoint := server(
+		t,
+		func(conn *websocket.Conn) { req := challenge(conn); hello(conn, req) },
+	)
 	c := NewNode(filepath.Join(t.TempDir(), "node.json"), "test", NodeMetadata{})
 	c.dialer.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
 	c.ConfigureBootstrap(endpoint, "synthetic-bootstrap")

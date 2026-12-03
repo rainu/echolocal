@@ -15,7 +15,18 @@ func configured(t *testing.T) *Store {
 	t.Helper()
 	s := fixture(t)
 	pw := "synthetic-password"
-	if e := s.Save(Update{Settings: Settings{Enabled: true, Host: "server.example", Port: 445, Share: "videos", Username: "reader"}, Password: &pw}); e != nil {
+	if e := s.Save(
+		Update{
+			Settings: Settings{
+				Enabled:  true,
+				Host:     "server.example",
+				Port:     445,
+				Share:    "videos",
+				Username: "reader",
+			},
+			Password: &pw,
+		},
+	); e != nil {
 		t.Fatal(e)
 	}
 	return s
@@ -76,13 +87,15 @@ func TestHTTPDoesNotEchoRequestsOrSecrets(t *testing.T) {
 	for _, body := range []string{`{"enabled":true,"host":"bad-secret-value@host"}`, `{"password":"do-not-echo","extra":1}`, `{} {}`} {
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, httptest.NewRequest("PUT", "/", strings.NewReader(body)))
-		if w.Code != 400 || strings.Contains(w.Body.String(), "do-not-echo") || strings.Contains(w.Body.String(), "bad-secret-value") {
+		if w.Code != 400 || strings.Contains(w.Body.String(), "do-not-echo") ||
+			strings.Contains(w.Body.String(), "bad-secret-value") {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
-	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "synthetic-password") {
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" ||
+		strings.Contains(w.Body.String(), "synthetic-password") {
 		t.Fatal("unsafe GET")
 	}
 }

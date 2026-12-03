@@ -43,7 +43,8 @@ func TestRFBCursorNegotiation(t *testing.T) {
 				if offer {
 					want = 2
 				}
-				if binary.BigEndian.Uint16(header[2:]) != want || binary.BigEndian.Uint32(header[12:]) != 0 {
+				if binary.BigEndian.Uint16(header[2:]) != want ||
+					binary.BigEndian.Uint32(header[12:]) != 0 {
 					t.Fatal("frame/cursor rectangle negotiation")
 				}
 				if _, err = rfbRead(client, 4*2*4); err != nil {
@@ -56,8 +57,10 @@ func TestRFBCursorNegotiation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if binary.BigEndian.Uint16(cursor) != 0 || binary.BigEndian.Uint16(cursor[2:]) != 0 ||
-					binary.BigEndian.Uint16(cursor[4:]) != 16 || binary.BigEndian.Uint16(cursor[6:]) != 18 ||
+				if binary.BigEndian.Uint16(cursor) != 0 ||
+					binary.BigEndian.Uint16(cursor[2:]) != 0 ||
+					binary.BigEndian.Uint16(cursor[4:]) != 16 ||
+					binary.BigEndian.Uint16(cursor[6:]) != 18 ||
 					int32(binary.BigEndian.Uint32(cursor[8:])) != -239 {
 					t.Fatal("RichCursor rectangle/hotspot")
 				}

@@ -10,15 +10,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ygelfand/libcountertop/pkg/display/menu"
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/say"
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/microphone"
 	test "github.com/ygelfand/echolocal/internal/feature/mictest"
 	"github.com/ygelfand/echolocal/internal/feature/shell"
 	core "github.com/ygelfand/echolocal/internal/mictest"
-	"github.com/ygelfand/libcountertop/pkg/display/menu"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
-	"github.com/ygelfand/libcountertop/pkg/say"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
 )
 
 func micText(en, de string) string {
@@ -63,15 +64,20 @@ func microphoneRows(sh *sharedshell.Shell, active func() bool) ([]menu.Row, []fu
 				if active() {
 					return
 				}
-				sh.Push(&sharedshell.Page{Title: s.Title(), Build: func() ([]menu.Row, []func(int)) {
-					var rs []menu.Row
-					var ts []func(int)
-					for _, c := range choices {
-						rs = append(rs, menu.Row{Label: s.Label(c), Chosen: c.Value == s.Read(&at)})
-						ts = append(ts, func(int) { save(c.Value); sh.Pop() })
-					}
-					return rs, ts
-				}})
+				sh.Push(
+					&sharedshell.Page{Title: s.Title(), Build: func() ([]menu.Row, []func(int)) {
+						var rs []menu.Row
+						var ts []func(int)
+						for _, c := range choices {
+							rs = append(
+								rs,
+								menu.Row{Label: s.Label(c), Chosen: c.Value == s.Read(&at)},
+							)
+							ts = append(ts, func(int) { save(c.Value); sh.Pop() })
+						}
+						return rs, ts
+					}},
+				)
 			}
 		}
 		rows = append(rows, row)
@@ -129,9 +135,29 @@ func microphonePageWith(m microphoneTestControl, sh *sharedshell.Shell) *shareds
 		}
 		return rows, taps
 	}, Actions: []sharedshell.Action{
-		{Label: micText("Start recording", "Starten"), Glyph: "mdi:microphone", MinHeight: 64, Enabled: canRecord, Do: func() { command("record") }},
-		{Label: micText("Play", "Abspielen"), Glyph: "mdi:play", MinHeight: 64, Role: sharedshell.Plain, Enabled: canPlay, Do: func() { command("play") }},
-		{Label: micText("Stop", "Stoppen"), Glyph: "mdi:stop", MinHeight: 64, Role: sharedshell.Plain, Enabled: canStop, Do: func() { command("stop") }},
+		{
+			Label:     micText("Start recording", "Starten"),
+			Glyph:     "mdi:microphone",
+			MinHeight: 64,
+			Enabled:   canRecord,
+			Do:        func() { command("record") },
+		},
+		{
+			Label:     micText("Play", "Abspielen"),
+			Glyph:     "mdi:play",
+			MinHeight: 64,
+			Role:      sharedshell.Plain,
+			Enabled:   canPlay,
+			Do:        func() { command("play") },
+		},
+		{
+			Label:     micText("Stop", "Stoppen"),
+			Glyph:     "mdi:stop",
+			MinHeight: 64,
+			Role:      sharedshell.Plain,
+			Enabled:   canStop,
+			Do:        func() { command("stop") },
+		},
 	}}
 	p.OnOpen = func() {
 		if stop != nil {

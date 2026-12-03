@@ -29,7 +29,14 @@ func sameOrigin(r *http.Request) bool {
 	site := r.Header.Get("Sec-Fetch-Site")
 	return site == "" || site == "same-origin" || site == "none"
 }
-func serveFile(w http.ResponseWriter, r *http.Request, root, name string, uploads *sync.Mutex, guards ...func(string) (func(), error)) {
+
+func serveFile(
+	w http.ResponseWriter,
+	r *http.Request,
+	root, name string,
+	uploads *sync.Mutex,
+	guards ...func(string) (func(), error),
+) {
 	if name == "/" {
 		failure(w, 400, "invalid_path")
 		return
@@ -52,7 +59,8 @@ func serveFile(w http.ResponseWriter, r *http.Request, root, name string, upload
 			return
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(name)}))
+		w.Header().
+			Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(name)}))
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 		releaseNamespace(r)
 		// No managed-area or download-size restriction: the owner can download any
@@ -117,7 +125,10 @@ func capacity(d *os.File) (int64, error) {
 	if st.Flags&unix.ST_RDONLY != 0 {
 		return 0, unix.EROFS
 	}
-	return max(int64(0), min(int64(st.Bavail)*int64(st.Bsize), int64(st.Bfree)*int64(st.Bsize)-ReserveBytes)), nil
+	return max(
+		int64(0),
+		min(int64(st.Bavail)*int64(st.Bsize), int64(st.Bfree)*int64(st.Bsize)-ReserveBytes),
+	), nil
 }
 
 var errExists = errors.New("already_exists")

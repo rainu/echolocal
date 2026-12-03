@@ -121,7 +121,8 @@ func TestSetupDeadlineStopsProgressAndEmitsFailure(t *testing.T) {
 	<-ctx.Done()
 	f.Finish(true)
 	events := sink.snapshot()
-	if len(events) < 4 || events[0] != "ack" || events[len(events)-2] != "clear" || events[len(events)-1] != "failure" {
+	if len(events) < 4 || events[0] != "ack" || events[len(events)-2] != "clear" ||
+		events[len(events)-1] != "failure" {
 		t.Fatal("timeout ordering", events)
 	}
 	time.Sleep(5 * time.Millisecond)

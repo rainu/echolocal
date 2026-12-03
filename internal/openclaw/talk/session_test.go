@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	"github.com/ygelfand/libcountertop/pkg/media/rtc"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/media/rtc"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 type fakeDevice struct {
@@ -56,7 +58,22 @@ func (f *fakeControl) CallTalk(ctx context.Context, method string, params, resul
 		if !f.created {
 			return errors.New("synthetic context does not exist before creation")
 		}
-		b, _ := json.Marshal(map[string]any{"realtime": map[string]any{"ready": f.capable, "activeProvider": "synthetic", "providers": []any{map[string]any{"id": "synthetic", "configured": true, "transports": []string{"webrtc"}, "brains": []string{"agent-consult"}}}}})
+		b, _ := json.Marshal(
+			map[string]any{
+				"realtime": map[string]any{
+					"ready":          f.capable,
+					"activeProvider": "synthetic",
+					"providers": []any{
+						map[string]any{
+							"id":         "synthetic",
+							"configured": true,
+							"transports": []string{"webrtc"},
+							"brains":     []string{"agent-consult"},
+						},
+					},
+				},
+			},
+		)
 		return json.Unmarshal(b, result)
 	case "talk.client.create":
 		f.createParams = params.(map[string]any)
@@ -74,7 +91,12 @@ func (f *fakeControl) CallTalk(ctx context.Context, method string, params, resul
 	}
 	return nil
 }
-func (f *fakeControl) ExchangeOffer(ctx context.Context, _ connection.TalkLaunch, offer string) (string, error) {
+
+func (f *fakeControl) ExchangeOffer(
+	ctx context.Context,
+	_ connection.TalkLaunch,
+	offer string,
+) (string, error) {
 	answer, err := f.peer.Accept(ctx, offer)
 	if err == nil {
 		var event connection.TalkEvent
@@ -162,7 +184,9 @@ func TestPlaybackCompletionCannotExpireAnActiveOrNewerResponse(t *testing.T) {
 }
 
 func TestSafeReasonNeverIncludesProviderOrContextDetails(t *testing.T) {
-	if got := safeReason(errors.New("synthetic-private-context synthetic-secret")); got != "talk_failed" {
+	if got := safeReason(
+		errors.New("synthetic-private-context synthetic-secret"),
+	); got != "talk_failed" {
 		t.Fatal("raw error leaked")
 	}
 	if got := safeReason(errors.New("rpc_rejected")); got != "rpc_rejected" {
@@ -179,7 +203,8 @@ func TestCatalogWarmingRetriesOnlyTheReadNotSessionCreation(t *testing.T) {
 		t.Fatal("unready provider accepted")
 	}
 	session.Close()
-	if control.catalogCalls != 2 || control.createCalls != 1 || !control.created || d.started.Load() != 0 {
+	if control.catalogCalls != 2 || control.createCalls != 1 || !control.created ||
+		d.started.Load() != 0 {
 		t.Fatal("warming retry or capture gate failed")
 	}
 }
@@ -187,7 +212,11 @@ func TestCatalogWarmingRetriesOnlyTheReadNotSessionCreation(t *testing.T) {
 func TestModelSelectionUsesGatewayDefaultOrExplicitCatalogueChoice(t *testing.T) {
 	for _, model := range []string{"", "synthetic-future-live-model"} {
 		control := &fakeControl{event: make(chan connection.TalkEvent, 8)}
-		session := NewSession(control, "agent:synthetic:context", &fakeDevice{frames: make(chan []int16)})
+		session := NewSession(
+			control,
+			"agent:synthetic:context",
+			&fakeDevice{frames: make(chan []int16)},
+		)
 		session.nativeMedia = false
 		session.Model = model
 		if model != "" {
@@ -203,7 +232,8 @@ func TestModelSelectionUsesGatewayDefaultOrExplicitCatalogueChoice(t *testing.T)
 				t.Fatal("default provider overridden")
 			}
 		} else {
-			if control.createParams["model"] != model || control.catalogParams["model"] != model || control.createParams["provider"] != session.Provider {
+			if control.createParams["model"] != model || control.catalogParams["model"] != model ||
+				control.createParams["provider"] != session.Provider {
 				t.Fatal("model/catalogue selection mismatch")
 			}
 		}
@@ -234,13 +264,21 @@ func TestProviderReadinessGatesCueAndMicrophoneDuringSlowSetup(t *testing.T) {
 	for _, abort := range []bool{false, true} {
 		t.Run(fmt.Sprint("cancel=", abort), func(t *testing.T) {
 			d := &fakeDevice{frames: make(chan []int16)}
-			peer, err := rtc.NewAudioOnly(rtc.Media{Audio: &fakeDevice{frames: make(chan []int16)}}, nil)
+			peer, err := rtc.NewAudioOnly(
+				rtc.Media{Audio: &fakeDevice{frames: make(chan []int16)}},
+				nil,
+			)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer peer.Close()
 			ready := make(chan struct{})
-			c := &fakeControl{event: make(chan connection.TalkEvent, 8), peer: peer, capable: true, holdReady: ready}
+			c := &fakeControl{
+				event:     make(chan connection.TalkEvent, 8),
+				peer:      peer,
+				capable:   true,
+				holdReady: ready,
+			}
 			s := NewSession(c, "synthetic-readiness", d)
 			s.nativeMedia = false
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -365,10 +403,14 @@ func TestSessionMuteKeepsBidirectionalTransportAndSameSession(t *testing.T) {
 		await(t, func() bool { return remote.level.Load() < 300 })
 		before := local.packets.Load()
 		time.Sleep(period)
-		if !link.Muted() || local.packets.Load() <= before || local.level.Load() < 1000 || remote.level.Load() >= 300 {
+		if !link.Muted() || local.packets.Load() <= before || local.level.Load() < 1000 ||
+			remote.level.Load() >= 300 {
 			t.Fatal("mute stopped output or forwarded microphone")
 		}
-		if session.statsLink.Load() != link || session.id != id || session.Target != "agent:synthetic:kept" || control.createCalls != 1 || device.closed.Load() != 0 {
+		if session.statsLink.Load() != link || session.id != id ||
+			session.Target != "agent:synthetic:kept" ||
+			control.createCalls != 1 ||
+			device.closed.Load() != 0 {
 			t.Fatal("mute replaced session")
 		}
 		session.SetInputMuted(false)
@@ -424,7 +466,11 @@ func TestReadinessDrainIsCancelledWhenProviderFails(t *testing.T) {
 
 func TestSessionRealWebRTCFailureDuringReadinessNeverOpensGate(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	d := &readinessDrainDevice{fakeDevice: fakeDevice{frames: make(chan []int16)}, entered: make(chan struct{}), release: make(chan struct{})}
+	d := &readinessDrainDevice{
+		fakeDevice: fakeDevice{frames: make(chan []int16)},
+		entered:    make(chan struct{}),
+		release:    make(chan struct{}),
+	}
 	peer, err := rtc.NewAudioOnly(rtc.Media{Audio: &fakeDevice{frames: make(chan []int16)}}, nil)
 	if err != nil {
 		cancel()
@@ -441,7 +487,12 @@ func TestSessionRealWebRTCFailureDuringReadinessNeverOpensGate(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("session never reached readiness")
 	}
-	wire, _ := json.Marshal(map[string]any{"voiceSessionId": s.id, "talkEvent": map[string]any{"type": "session.closed"}})
+	wire, _ := json.Marshal(
+		map[string]any{
+			"voiceSessionId": s.id,
+			"talkEvent":      map[string]any{"type": "session.closed"},
+		},
+	)
 	event, ok := connection.DecodeTalkEvent(wire)
 	if !ok {
 		t.Fatal("wire event rejected")

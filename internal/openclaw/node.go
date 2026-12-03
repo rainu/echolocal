@@ -56,7 +56,24 @@ func (c *Client) connectParams(s credentials, nonce string, at int64) map[string
 	if token == "" {
 		token = s.Bootstrap
 	}
-	payload := strings.Join([]string{"v3", device["id"].(string), "openclaw-android", "node", "node", "", fmt.Sprint(at), token, nonce, "android", "tablet"}, "|")
-	device["signature"] = base64.RawURLEncoding.EncodeToString(ed25519.Sign(ed25519.PrivateKey(s.Private), []byte(payload)))
+	payload := strings.Join(
+		[]string{
+			"v3",
+			device["id"].(string),
+			"openclaw-android",
+			"node",
+			"node",
+			"",
+			fmt.Sprint(at),
+			token,
+			nonce,
+			"android",
+			"tablet",
+		},
+		"|",
+	)
+	device["signature"] = base64.RawURLEncoding.EncodeToString(
+		ed25519.Sign(ed25519.PrivateKey(s.Private), []byte(payload)),
+	)
 	return p
 }

@@ -7,18 +7,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"sync/atomic"
+	"testing"
+	"time"
+
 	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/display/screens"
+	"github.com/ygelfand/libcountertop/pkg/display/widgets"
+
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
-	"github.com/ygelfand/libcountertop/pkg/display/screens"
-	"github.com/ygelfand/libcountertop/pkg/display/widgets"
-	"math"
-	"sync/atomic"
-	"testing"
-	"time"
 )
 
 type conversationTestRPC struct{}
@@ -30,7 +32,10 @@ func (conversationTestRPC) Call(_ context.Context, method string, params, result
 	raw := map[string]any{}
 	switch method {
 	case "sessions.list":
-		raw["sessions"] = []chatapp.Session{{Key: "agent:test:bound", SessionID: "incarnation", Label: "Bound talk"}, {Key: "agent:test:unrelated", SessionID: "other", Label: "Unrelated"}}
+		raw["sessions"] = []chatapp.Session{
+			{Key: "agent:test:bound", SessionID: "incarnation", Label: "Bound talk"},
+			{Key: "agent:test:unrelated", SessionID: "other", Label: "Unrelated"},
+		}
 	case "chat.history":
 		if params.(map[string]any)["sessionKey"] != "agent:test:bound" {
 			return fmt.Errorf("unrelated transcript")
@@ -38,7 +43,15 @@ func (conversationTestRPC) Call(_ context.Context, method string, params, result
 		raw["sessionId"] = "incarnation"
 		messages := []chatapp.Message{}
 		for i := 0; i < 30; i++ {
-			messages = append(messages, chatapp.Message{Role: "assistant", Content: json.RawMessage(fmt.Sprintf("%q", fmt.Sprintf("Synthetic transcript message %d", i)))})
+			messages = append(
+				messages,
+				chatapp.Message{
+					Role: "assistant",
+					Content: json.RawMessage(
+						fmt.Sprintf("%q", fmt.Sprintf("Synthetic transcript message %d", i)),
+					),
+				},
+			)
 		}
 		raw["messages"] = messages
 	}
@@ -82,7 +95,8 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 				}
 				root = w.TestRender(nil)
 				state := v.app.Snapshot()
-				if state.Selected.Key != "agent:test:bound" || len(state.Messages) != 30 || state.TalkGeneration != 7 {
+				if state.Selected.Key != "agent:test:bound" || len(state.Messages) != 30 ||
+					state.TalkGeneration != 7 {
 					t.Fatal("not exact current transcript", state.Selected, len(state.Messages))
 				}
 				for _, id := range []string{"claw-app", "claw-sidebar", "claw-title", "claw-avatar", "claw-talk", "claw-talk-state"} {
@@ -94,7 +108,8 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 					}
 				}
 				back := avatarCaptionShape(t, root, "claw-avatar")
-				if math.Abs(float64(back.X+back.Width/2-float32(size[0])/2)) > 1 || back.Y < float32(size[1])-100 {
+				if math.Abs(float64(back.X+back.Width/2-float32(size[0])/2)) > 1 ||
+					back.Y < float32(size[1])-100 {
 					t.Fatal("return button is not bottom center", back)
 				}
 				if avatarCaptionFind(root, "talk-avatar-canvas") != nil {
@@ -102,7 +117,8 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 				}
 				for _, id := range []string{"claw-avatar", "claw-talk"} {
 					s := avatarCaptionShape(t, root, id)
-					if s.Y < 0 || s.Y+s.Height > float32(size[1])+.5 || s.X < 0 || s.X+s.Width > float32(size[0])+.5 {
+					if s.Y < 0 || s.Y+s.Height > float32(size[1])+.5 || s.X < 0 ||
+						s.X+s.Width > float32(size[0])+.5 {
 						t.Fatal("control unreachable", id, s)
 					}
 				}
@@ -135,16 +151,26 @@ func TestTalkUsesExistingAppAndRoundTripsWithoutCallOwnership(t *testing.T) {
 func TestUnifiedTalkButtonBrowsesWithoutMovingVoiceAndPassesSelectedTarget(t *testing.T) {
 	for _, size := range [][2]int{{1280, 800}, {800, 480}, {640, 480}} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			live := chatapp.LiveTalk{Session: chatapp.Session{Key: "agent:test:bound", SessionID: "incarnation"}, Generation: 7, Active: true}
-			v := newClawAppView(widgets.NewUI(config.ScreenSection), func() (chatapp.RPC, error) { return conversationTestRPC{}, nil })
+			live := chatapp.LiveTalk{
+				Session:    chatapp.Session{Key: "agent:test:bound", SessionID: "incarnation"},
+				Generation: 7,
+				Active:     true,
+			}
+			v := newClawAppView(
+				widgets.NewUI(config.ScreenSection),
+				func() (chatapp.RPC, error) { return conversationTestRPC{}, nil },
+			)
 			calls := make(chan chatapp.Session, 1)
-			v.app.SessionTalk(func() chatapp.LiveTalk { return live }, func(_ context.Context, s chatapp.Session, observed chatapp.LiveTalk) (string, error) {
-				if observed.Generation != 7 {
-					return "", errors.New("wrong_call")
-				}
-				calls <- s
-				return "", errors.New("rejected_without_teardown")
-			})
+			v.app.SessionTalk(
+				func() chatapp.LiveTalk { return live },
+				func(_ context.Context, s chatapp.Session, observed chatapp.LiveTalk) (string, error) {
+					if observed.Generation != 7 {
+						return "", errors.New("wrong_call")
+					}
+					calls <- s
+					return "", errors.New("rejected_without_teardown")
+				},
+			)
 			v.app.Open()
 			defer v.app.Close()
 			deadline := time.Now().Add(time.Second)
@@ -169,12 +195,15 @@ func TestUnifiedTalkButtonBrowsesWithoutMovingVoiceAndPassesSelectedTarget(t *te
 			}
 			root := w.TestRender(nil)
 			state = v.app.Snapshot()
-			if state.Selected.Key != "agent:test:unrelated" || state.Live.Session.Key != "agent:test:bound" || state.Talk {
+			if state.Selected.Key != "agent:test:unrelated" ||
+				state.Live.Session.Key != "agent:test:bound" ||
+				state.Talk {
 				t.Fatal(state)
 			}
 			for _, id := range []string{"claw-talk", "claw-stop", "claw-avatar"} {
 				s := avatarCaptionShape(t, root, id)
-				if s.Y < 0 || s.Y+s.Height > float32(size[1])+.5 || s.X < 0 || s.X+s.Width > float32(size[0])+.5 {
+				if s.Y < 0 || s.Y+s.Height > float32(size[1])+.5 || s.X < 0 ||
+					s.X+s.Width > float32(size[0])+.5 {
 					t.Fatal("unreachable control", id, s)
 				}
 			}

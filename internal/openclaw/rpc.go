@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/gorilla/websocket"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // rpcLink belongs to one authenticated socket. Lost or uncertain requests are
@@ -27,7 +28,11 @@ type rpcLink struct {
 }
 
 func newRPCLink(conn *websocket.Conn) *rpcLink {
-	return &rpcLink{conn: conn, pending: make(map[string]chan frame), subs: make(map[*eventSubscription]bool)}
+	return &rpcLink{
+		conn:    conn,
+		pending: make(map[string]chan frame),
+		subs:    make(map[*eventSubscription]bool),
+	}
 }
 func (r *rpcLink) close() {
 	r.mu.Lock()
@@ -62,7 +67,14 @@ func (r *rpcLink) deliver(f frame) {
 }
 func talkMethodAllowed(method string) bool {
 	switch method {
-	case "talk.catalog", "agents.list", "sessions.list", "talk.client.create", "talk.client.close", "talk.client.toolCall", "talk.client.steer", "talk.client.transcript":
+	case "talk.catalog",
+		"agents.list",
+		"sessions.list",
+		"talk.client.create",
+		"talk.client.close",
+		"talk.client.toolCall",
+		"talk.client.steer",
+		"talk.client.transcript":
 		return true
 	}
 	return false
@@ -99,7 +111,14 @@ func (r *rpcLink) call(ctx context.Context, method string, params any, result an
 func (r *rpcLink) nodeResult(ctx context.Context, reply any) error {
 	return r.callBounded(ctx, "node.invoke.result", reply, nil, 9*1024*1024)
 }
-func (r *rpcLink) callBounded(ctx context.Context, method string, params any, result any, limit int) error {
+
+func (r *rpcLink) callBounded(
+	ctx context.Context,
+	method string,
+	params any,
+	result any,
+	limit int,
+) error {
 	if ctx.Err() != nil {
 		return errors.New("rpc_cancelled")
 	}
@@ -128,7 +147,9 @@ func (r *rpcLink) callBounded(ctx context.Context, method string, params any, re
 		deadline = d
 	}
 	r.conn.SetWriteDeadline(deadline)
-	err = r.conn.WriteJSON(map[string]any{"type": "req", "id": id, "method": method, "params": json.RawMessage(data)})
+	err = r.conn.WriteJSON(
+		map[string]any{"type": "req", "id": id, "method": method, "params": json.RawMessage(data)},
+	)
 	r.write.Unlock()
 	if err != nil {
 		r.conn.Close()

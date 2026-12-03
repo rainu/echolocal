@@ -3,9 +3,11 @@
 package settings
 
 import (
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 )
 
 func TestConnectionToneHasIndependentLocalizedSelection(t *testing.T) {
@@ -13,7 +15,10 @@ func TestConnectionToneHasIndependentLocalizedSelection(t *testing.T) {
 	defer say.Use(old)
 	for _, lang := range []string{"en", "de", "it", "vi"} {
 		say.Use(lang)
-		rows, acts, _ := talkOptionsRowsFor(0, clawtalk.Slot{OpenClaw: true, ProgressTone: "none", StartTone: "ding"})
+		rows, acts, _ := talkOptionsRowsFor(
+			0,
+			clawtalk.Slot{OpenClaw: true, ProgressTone: "none", StartTone: "ding"},
+		)
 		found := false
 		if len(rows) != len(acts) {
 			t.Fatal("row/action mismatch")

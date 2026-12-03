@@ -400,7 +400,11 @@ func (p *Player) Run(ctx context.Context) error {
 		p.written.Add(period)
 		delay, err := pb.Delay()
 		if err == nil && delay >= 0 && delay <= Rate {
-			p.voiceMeter.offer(epoch, time.Now().Add(time.Duration(max(0, delay-period))*time.Second/Rate), p.voicePeriod)
+			p.voiceMeter.offer(
+				epoch,
+				time.Now().Add(time.Duration(max(0, delay-period))*time.Second/Rate),
+				p.voicePeriod,
+			)
 		} else {
 			p.voiceMeter.reset()
 		}

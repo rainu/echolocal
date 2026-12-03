@@ -24,6 +24,7 @@ import (
 	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
 
 	"github.com/ygelfand/libcountertop/pkg/fetch"
+	"github.com/ygelfand/libcountertop/pkg/runtime/safe"
 
 	"github.com/ygelfand/libcountertop/pkg/media/photos"
 
@@ -57,19 +58,43 @@ type Volume interface {
 }
 
 type Receiver struct {
-	player   shared.Player
-	direct   *urlplayer.Player
-	ownsPage func(any) bool
-	entity   *esphome.MediaPlayer
-	volume   Volume
-	handler  http.Handler
-	youtube  *webreceiver.YouTube
-	network  *networkmedia.Player
-	feed     *feedvideo.Transport
+	player                     shared.Player
+	playlist                   *shared.Playlist
+	direct                     *urlplayer.Player
+	ownsPage                   func(any) bool
+	entity                     *esphome.MediaPlayer
+	nextButton, previousButton *esphome.Button
+	volume                     Volume
+	handler                    http.Handler
+	youtube                    *webreceiver.YouTube
+	network                    *networkmedia.Player
+	feed                       *feedvideo.Transport
 }
 
 var Get = sync.OnceValue(func() *Receiver {
-	output := playout.New()
+	var queue *shared.Playlist
+	output := playout.New(&playback.Navigation{
+		State: func() (bool, bool) {
+			if queue == nil {
+				return false, false
+			}
+			return queue.Bounds()
+		},
+		Next: func() {
+			safe.Go("video next", func() {
+				if queue != nil {
+					_ = queue.Next()
+				}
+			})
+		},
+		Previous: func() {
+			safe.Go("video previous", func() {
+				if queue != nil {
+					_ = queue.Previous()
+				}
+			})
+		},
+	})
 	client := fetch.Client(0)
 	transport := networkmedia.NewTransport(Source(), client.Transport)
 	feed := feedvideo.New(transport)
@@ -93,6 +118,7 @@ var Get = sync.OnceValue(func() *Receiver {
 	}, webreceiver.Options{Engine: chromecast.Engine()})
 	network := networkmedia.Wrap(shared.Route(p, y), Source(), transport)
 	r := newReceiver(network, mediaVolume{})
+	queue = r.playlist
 	r.ownsPage = output.OwnsPage
 	r.direct = p
 	r.network = network
@@ -104,7 +130,8 @@ var Get = sync.OnceValue(func() *Receiver {
 })
 
 func newReceiver(p shared.Player, volume Volume) *Receiver {
-	r := &Receiver{player: p, volume: volume, handler: shared.New(p)}
+	q := shared.NewPlaylist(p)
+	r := &Receiver{player: q, playlist: q, volume: volume, handler: shared.New(q)}
 	r.entity = &esphome.MediaPlayer{
 		Base: esphome.Base{
 			ObjectID: "video",
@@ -119,16 +146,37 @@ func newReceiver(p shared.Player, volume Volume) *Receiver {
 			esphome.MediaPlayerFeatureVolumeSet | esphome.MediaPlayerFeatureVolumeMute,
 		OnCommand: r.command,
 	}
+	r.nextButton = &esphome.Button{
+		Base: esphome.Base{
+			ObjectID: "video_next",
+			Name:     "Video next",
+			Icon:     "mdi:skip-next",
+			DeviceID: component.DevicePlayback,
+		},
+		OnPress: func() { r.navigationCommand(false) },
+	}
+	r.previousButton = &esphome.Button{
+		Base: esphome.Base{
+			ObjectID: "video_previous",
+			Name:     "Video previous",
+			Icon:     "mdi:skip-previous",
+			DeviceID: component.DevicePlayback,
+		},
+		OnPress: func() { r.navigationCommand(true) },
+	}
 	r.syncState()
 	return r
 }
 
 func Account() *webreceiver.YouTubeAccount { return Get().youtube.Account() }
 
-func Handler() http.Handler                    { return Get().handler }
-func (r *Receiver) Name() string               { return "video player" }
-func (r *Receiver) Entities() []esphome.Entity { return []esphome.Entity{r.entity} }
+func Handler() http.Handler      { return Get().handler }
+func (r *Receiver) Name() string { return "video player" }
+func (r *Receiver) Entities() []esphome.Entity {
+	return []esphome.Entity{r.entity, r.nextButton, r.previousButton}
+}
 func (r *Receiver) Run(ctx context.Context) error {
+	defer r.player.Stop()
 	if r.youtube != nil {
 		go func() { _ = r.youtube.Run(ctx) }()
 	}
@@ -139,6 +187,7 @@ func (r *Receiver) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+			r.playlist.Tick()
 			r.syncState()
 		}
 	}
@@ -172,13 +221,14 @@ func (r *Receiver) command(c esphome.MediaCommand) {
 }
 
 func (r *Receiver) Command(c esphome.MediaCommand) error {
-	if c.HasMediaURL && c.MediaURL != "" {
-		if c.Announcement || !shared.ValidURL(c.MediaURL) {
-			return errors.New(
-				"use an HTTP(S) media URL or smb://media/path; video announcements are not supported",
-			)
+	var links []string
+	if c.HasMediaURL {
+		if c.Announcement {
+			return errors.New("video announcements are not supported")
 		}
-		if _, _, err := youtubeurl.Parse(c.MediaURL); err != nil {
+		var err error
+		links, err = shared.ParseLinks(c.MediaURL)
+		if err != nil {
 			return err
 		}
 	}
@@ -187,16 +237,8 @@ func (r *Receiver) Command(c esphome.MediaCommand) error {
 		r.volume.SetLevel(int(math.Round(float64(c.Volume) * 100)))
 	}
 	var err error
-	if c.HasMediaURL && c.MediaURL != "" {
-		err = r.player.Load(
-			cast.Media{
-				ContentID:  c.MediaURL,
-				StreamType: cast.StreamBuffered,
-				Metadata:   cast.Metadata{Title: "Video"},
-			},
-			0,
-			true,
-		)
+	if c.HasMediaURL {
+		err = r.playlist.LoadLinks(links)
 	}
 	if err != nil {
 		return err
@@ -304,4 +346,13 @@ func (r *Receiver) PlayFeed(p photos.Picture) error {
 		0,
 		true,
 	)
+}
+
+// ESPHome's media command enum has no next/previous values. Expose actual HA
+// button entities rather than advertising unsupported media-player features.
+func (r *Receiver) Navigate(previous bool) error { return shared.Navigate(r.player, previous) }
+func (r *Receiver) navigationCommand(previous bool) {
+	if err := r.Navigate(previous); err != nil {
+		slog.Warn("video playlist navigation unavailable", "reason", err)
+	}
 }

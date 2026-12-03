@@ -3,13 +3,15 @@
 package gui
 
 import (
+	"testing"
+
 	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/say"
-	"testing"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 )
 
 type captionTestAvatar struct{ state avatar.State }
@@ -65,7 +67,12 @@ func avatarCaptionID(t *testing.T, w *gogui.Window, leaf string) string {
 	}
 	return ids[0]
 }
-func captionTestPage(build func() ([]menu.Row, []func(int)), history, stop func(), state avatar.State) *clawtalk.AvatarPage {
+
+func captionTestPage(
+	build func() ([]menu.Row, []func(int)),
+	history, stop func(),
+	state avatar.State,
+) *clawtalk.AvatarPage {
 	p := &clawtalk.AvatarPage{CaptionPage: &clawtalk.CaptionPage{Page: &sharedshell.Page{
 		Title: "OpenClaw", Build: build, Actions: []sharedshell.Action{
 			{Label: say.T("clawtalk.history"), Do: history},
@@ -77,7 +84,12 @@ func captionTestPage(build func() ([]menu.Row, []func(int)), history, stop func(
 	return p
 }
 func TestTalkAvatarOnlyFullscreenChrome(t *testing.T) {
-	p := captionTestPage(func() ([]menu.Row, []func(int)) { return nil, nil }, func() {}, func() {}, avatar.State{})
+	p := captionTestPage(
+		func() ([]menu.Row, []func(int)) { return nil, nil },
+		func() {},
+		func() {},
+		avatar.State{},
+	)
 	p.Fullscreen = true
 	w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
 	root := w.TestRender(func(w *gogui.Window) gogui.View { return talkAvatarView(w, p) })

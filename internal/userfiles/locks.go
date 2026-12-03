@@ -1,11 +1,12 @@
 package userfiles
 
 import (
-	"golang.org/x/net/webdav"
 	"path"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/webdav"
 )
 
 // x/net's MemLS does not implement Not/ETag conditions or shared locks. Keep
@@ -30,9 +31,15 @@ func (l *davLocks) prune(now time.Time) {
 	}
 }
 func lockCovers(d webdav.LockDetails, n string) bool {
-	return d.Root == n || (!d.ZeroDepth && strings.HasPrefix(n, strings.TrimSuffix(d.Root, "/")+"/"))
+	return d.Root == n ||
+		(!d.ZeroDepth && strings.HasPrefix(n, strings.TrimSuffix(d.Root, "/")+"/"))
 }
-func lockOverlap(a, b webdav.LockDetails) bool { return lockCovers(a, b.Root) || lockCovers(b, a.Root) }
+
+func lockOverlap(
+	a, b webdav.LockDetails,
+) bool {
+	return lockCovers(a, b.Root) || lockCovers(b, a.Root)
+}
 func boundedDuration(d time.Duration) time.Duration {
 	if d < 0 || d > time.Hour {
 		return time.Hour

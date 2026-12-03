@@ -1,10 +1,11 @@
 package clawtalk
 
 import (
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/say"
 )
 
 func TestSlotRoutingDefaultsAndContextPolicy(t *testing.T) {
@@ -13,7 +14,10 @@ func TestSlotRoutingDefaultsAndContextPolicy(t *testing.T) {
 	if s.Get(0).OpenClaw || s.Get(1).OpenClaw {
 		t.Fatal("HA must remain the default")
 	}
-	if e := s.Update(0, func(v *Slot) { v.OpenClaw = true; v.Agent = "synthetic"; v.Resume = true; v.Timeout = 30 }); e != nil {
+	if e := s.Update(
+		0,
+		func(v *Slot) { v.OpenClaw = true; v.Agent = "synthetic"; v.Resume = true; v.Timeout = 30 },
+	); e != nil {
 		t.Fatal(e)
 	}
 	a, e := s.Target(0)
@@ -63,7 +67,10 @@ func TestCorruptRoutingFailsClosedWithoutHAFallback(t *testing.T) {
 func TestVoiceModelChoicePersistsIndependentlyPerSlot(t *testing.T) {
 	path := t.TempDir() + "/routing.json"
 	s := load(path)
-	if e := s.Update(0, func(v *Slot) { v.Provider = "synthetic-provider"; v.Model = "future-model-2099" }); e != nil {
+	if e := s.Update(
+		0,
+		func(v *Slot) { v.Provider = "synthetic-provider"; v.Model = "future-model-2099" },
+	); e != nil {
 		t.Fatal(e)
 	}
 	again := load(path)
@@ -75,11 +82,18 @@ func TestVoiceModelChoicePersistsIndependentlyPerSlot(t *testing.T) {
 func TestTalkFeedbackPersistsWithoutChangingOtherSlot(t *testing.T) {
 	path := t.TempDir() + "/routing.json"
 	s := load(path)
-	if e := s.Update(0, func(v *Slot) { v.StartTone = "none"; v.EndTone = "ding"; v.ProgressTone = "custom:synthetic" }); e != nil {
+	if e := s.Update(
+		0,
+		func(v *Slot) { v.StartTone = "none"; v.EndTone = "ding"; v.ProgressTone = "custom:synthetic" },
+	); e != nil {
 		t.Fatal(e)
 	}
 	again := load(path)
-	if again.Get(0).ProgressTone != "custom:synthetic" || again.Get(1).ProgressTone != "" || again.Get(0).StartTone != "none" || again.Get(0).EndTone != "ding" || again.Get(1).StartTone != "" || again.Get(1).EndTone != "" {
+	if again.Get(0).ProgressTone != "custom:synthetic" || again.Get(1).ProgressTone != "" ||
+		again.Get(0).StartTone != "none" ||
+		again.Get(0).EndTone != "ding" ||
+		again.Get(1).StartTone != "" ||
+		again.Get(1).EndTone != "" {
 		t.Fatal("feedback lost or changed another slot")
 	}
 }
@@ -94,7 +108,8 @@ func TestDeviceContextTemplateIsAtomicPersistentAndPerSlot(t *testing.T) {
 	if err := s.Update(0, func(v *Slot) { v.DeviceContextTemplate = template }); err != nil {
 		t.Fatal(err)
 	}
-	if load(path).Get(0).DeviceContextTemplate != template || load(path).Get(1).DeviceContextTemplate != "" {
+	if load(path).Get(0).DeviceContextTemplate != template ||
+		load(path).Get(1).DeviceContextTemplate != "" {
 		t.Fatal("template lost or sibling changed")
 	}
 	if err := s.Update(0, func(v *Slot) { v.DeviceContextTemplate = "{{unknown}}" }); err == nil {
@@ -103,7 +118,11 @@ func TestDeviceContextTemplateIsAtomicPersistentAndPerSlot(t *testing.T) {
 	if load(path).Get(0).DeviceContextTemplate != template {
 		t.Fatal("failed save changed previous template")
 	}
-	if err := s.Update(0, func(v *Slot) { v.DeviceContextTemplate = "" }); err != nil || load(path).Get(0).DeviceContextTemplate != "" {
+	if err := s.Update(
+		0,
+		func(v *Slot) { v.DeviceContextTemplate = "" },
+	); err != nil ||
+		load(path).Get(0).DeviceContextTemplate != "" {
 		t.Fatal("reset did not persist")
 	}
 }
@@ -124,11 +143,14 @@ func TestEndSettingsMigrationPersistenceAndValidation(t *testing.T) {
 	}
 	again := load(path)
 	end := again.Get(0).Ending
-	if end.Phrase != "My stop phrase" || end.Position != "end" || end.Timing != "immediate" || again.Get(0).Agent != "synthetic" || again.Get(1).Ending.Phrase != "" {
+	if end.Phrase != "My stop phrase" || end.Position != "end" || end.Timing != "immediate" ||
+		again.Get(0).Agent != "synthetic" ||
+		again.Get(1).Ending.Phrase != "" {
 		t.Fatal("settings lost/route or sibling changed")
 	}
 	for _, change := range []func(*Slot){func(v *Slot) { v.Ending.Phrase = "!!!" }, func(v *Slot) { v.Ending.Position = "middle" }, func(v *Slot) { v.Ending.Timing = "later" }} {
-		if again.Update(0, change) == nil || again.Get(0).Ending != end || load(path).Get(0).Ending != end {
+		if again.Update(0, change) == nil || again.Get(0).Ending != end ||
+			load(path).Get(0).Ending != end {
 			t.Fatal("invalid change persisted")
 		}
 	}
@@ -144,7 +166,11 @@ func TestEndDefaultIsPinnedAfterFirstSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	say.Use("en")
-	if end := load(path).Get(0).Ending; end.Phrase != "Gespräch beenden" || end.Position != "exact" || end.Timing != "turn_end" {
+	if end := load(
+		path,
+	).Get(0).
+		Ending; end.Phrase != "Gespräch beenden" || end.Position != "exact" ||
+		end.Timing != "turn_end" {
 		t.Fatal("saved default followed later language change")
 	}
 }

@@ -4,12 +4,14 @@ package gui
 
 import (
 	"fmt"
+
 	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 	"github.com/ygelfand/libcountertop/pkg/display/screens"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/display/widgets"
 	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 )
 
 // Explicit foreground/background pairs keep transcripts readable in both themes.
@@ -32,16 +34,29 @@ func extendTalkCaptions(look *widgets.UI, o *screens.Options, _ func() *screens.
 			for i, r := range rows {
 				user := r.Label == say.T("clawtalk.caption_user")
 				if r.Hint != "" && (user || r.Label == say.T("clawtalk.caption_assistant")) {
-					body = append(body, captionCard(fmt.Sprintf("talk-caption-%d", i), r.Hint, user))
+					body = append(
+						body,
+						captionCard(fmt.Sprintf("talk-caption-%d", i), r.Hint, user),
+					)
 				} else {
 					var tap func(int)
 					if i < len(taps) {
 						tap = taps[i]
 					}
-					body = append(body, look.Row(fmt.Sprintf("talk-status-%d", i), p.Title, r, tap, false))
+					body = append(
+						body,
+						look.Row(fmt.Sprintf("talk-status-%d", i), p.Title, r, tap, false),
+					)
 				}
 			}
-			return gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: body})
+			return gogui.Column(
+				gogui.ContainerCfg{
+					Sizing:  gogui.FillFit,
+					Padding: gogui.NoPadding,
+					Spacing: gogui.SpacingSmall,
+					Content: body,
+				},
+			)
 		}, Foot: func(w *gogui.Window) gogui.View { return look.Toolkit.ActionBar(w, p.Actions, p.Busy, look.Palette()) }}
 	})
 }
@@ -52,8 +67,13 @@ func captionCard(id, text string, user bool) gogui.View {
 	st := gogui.CurrentTheme().TextStyleDef
 	st.Color = gogui.White
 	return gogui.Column(gogui.ContainerCfg{
-		ID: id, Sizing: gogui.FillFit,
-		Padding: gogui.PaddingMedium, Radius: gogui.RadiusMedium, Color: captionColor(user),
-		Content: []gogui.View{gogui.Text(gogui.TextCfg{Text: text, TextStyle: st, Mode: gogui.TextModeWrap})},
+		ID:      id,
+		Sizing:  gogui.FillFit,
+		Padding: gogui.PaddingMedium,
+		Radius:  gogui.RadiusMedium,
+		Color:   captionColor(user),
+		Content: []gogui.View{
+			gogui.Text(gogui.TextCfg{Text: text, TextStyle: st, Mode: gogui.TextModeWrap}),
+		},
 	})
 }

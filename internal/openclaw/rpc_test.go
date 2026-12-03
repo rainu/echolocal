@@ -5,10 +5,11 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"fmt"
-	"github.com/gorilla/websocket"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestTalkScopesAreExplicitAndSigned(t *testing.T) {
@@ -27,7 +28,22 @@ func TestTalkScopesAreExplicitAndSigned(t *testing.T) {
 	d := p["device"].(map[string]any)
 	sig, _ := base64.RawURLEncoding.DecodeString(d["signature"].(string))
 	pub, _ := base64.RawURLEncoding.DecodeString(d["publicKey"].(string))
-	text := strings.Join([]string{"v3", d["id"].(string), "openclaw-linux", "ui", "operator", strings.Join(scopes, ","), "123", "synthetic-token", "synthetic-nonce", "android", "tablet"}, "|")
+	text := strings.Join(
+		[]string{
+			"v3",
+			d["id"].(string),
+			"openclaw-linux",
+			"ui",
+			"operator",
+			strings.Join(scopes, ","),
+			"123",
+			"synthetic-token",
+			"synthetic-nonce",
+			"android",
+			"tablet",
+		},
+		"|",
+	)
 	if !ed25519.Verify(pub, []byte(text), sig) {
 		t.Fatal("scope signature missing")
 	}
@@ -43,13 +59,34 @@ func TestRPCCorrelationRedactionAndLoss(t *testing.T) {
 		if conn.ReadJSON(&a) != nil || conn.ReadJSON(&b) != nil {
 			return
 		}
-		conn.WriteJSON(map[string]any{"type": "res", "id": b["id"], "ok": true, "payload": map[string]any{"number": 2}})
-		conn.WriteJSON(map[string]any{"type": "res", "id": a["id"], "ok": true, "payload": map[string]any{"number": 1}})
+		conn.WriteJSON(
+			map[string]any{
+				"type":    "res",
+				"id":      b["id"],
+				"ok":      true,
+				"payload": map[string]any{"number": 2},
+			},
+		)
+		conn.WriteJSON(
+			map[string]any{
+				"type":    "res",
+				"id":      a["id"],
+				"ok":      true,
+				"payload": map[string]any{"number": 1},
+			},
+		)
 		var rejected map[string]any
 		if conn.ReadJSON(&rejected) != nil {
 			return
 		}
-		conn.WriteJSON(map[string]any{"type": "res", "id": rejected["id"], "ok": false, "error": map[string]any{"message": "synthetic-sensitive-error"}})
+		conn.WriteJSON(
+			map[string]any{
+				"type":  "res",
+				"id":    rejected["id"],
+				"ok":    false,
+				"error": map[string]any{"message": "synthetic-sensitive-error"},
+			},
+		)
 		var last map[string]any
 		conn.ReadJSON(&last)
 	})
@@ -81,10 +118,22 @@ func TestRPCCorrelationRedactionAndLoss(t *testing.T) {
 	if !seen[1] || !seen[2] {
 		t.Fatal("responses not correlated")
 	}
-	if e := c.CallTalk(context.Background(), "talk.catalog", map[string]any{}, nil); e == nil || e.Error() != "rpc_rejected" {
+	if e := c.CallTalk(
+		context.Background(),
+		"talk.catalog",
+		map[string]any{},
+		nil,
+	); e == nil ||
+		e.Error() != "rpc_rejected" {
 		t.Fatal("raw error leaked")
 	}
-	if e := c.CallTalk(context.Background(), "talk.catalog", map[string]any{}, nil); e == nil || e.Error() != "rpc_delivery_uncertain" {
+	if e := c.CallTalk(
+		context.Background(),
+		"talk.catalog",
+		map[string]any{},
+		nil,
+	); e == nil ||
+		e.Error() != "rpc_delivery_uncertain" {
 		t.Fatalf("loss: %v", e)
 	}
 	for _, event := range c.Events() {
@@ -95,10 +144,22 @@ func TestRPCCorrelationRedactionAndLoss(t *testing.T) {
 }
 func TestRPCAllowlistCancellationAndOptIn(t *testing.T) {
 	c := New(t.TempDir()+"/connection.json", "test")
-	if e := c.CallTalk(context.Background(), "config.set", nil, nil); e == nil || e.Error() != "rpc_method_not_allowed" {
+	if e := c.CallTalk(
+		context.Background(),
+		"config.set",
+		nil,
+		nil,
+	); e == nil ||
+		e.Error() != "rpc_method_not_allowed" {
 		t.Fatal("method admitted")
 	}
-	if e := c.CallTalk(context.Background(), "talk.catalog", nil, nil); e == nil || e.Error() != "talk_authorization_required" {
+	if e := c.CallTalk(
+		context.Background(),
+		"talk.catalog",
+		nil,
+		nil,
+	); e == nil ||
+		e.Error() != "talk_authorization_required" {
 		t.Fatal("implicit scope upgrade")
 	}
 	srv, endpoint := server(t, func(conn *websocket.Conn) {
@@ -114,7 +175,13 @@ func TestRPCAllowlistCancellationAndOptIn(t *testing.T) {
 	waitState(t, c, "connected")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if e := c.CallTalk(ctx, "talk.catalog", map[string]any{}, nil); e == nil || e.Error() != "rpc_cancelled" {
+	if e := c.CallTalk(
+		ctx,
+		"talk.catalog",
+		map[string]any{},
+		nil,
+	); e == nil ||
+		e.Error() != "rpc_cancelled" {
 		t.Fatal("cancel failed")
 	}
 	c.mu.Lock()

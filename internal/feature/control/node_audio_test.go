@@ -4,9 +4,10 @@ package control
 
 import (
 	"encoding/json"
-	esphome "github.com/ygelfand/go-esphome-device"
 	"strings"
 	"testing"
+
+	esphome "github.com/ygelfand/go-esphome-device"
 )
 
 func TestMediaURLReceiptIsNotPlaybackSuccess(t *testing.T) {
@@ -17,7 +18,14 @@ func TestMediaURLReceiptIsNotPlaybackSuccess(t *testing.T) {
 		{"regular", "test-request", false}, {"video", "", false}, {"announcement", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := nodeMediaReceipt(esphome.MediaCommand{HasMediaURL: true, MediaURL: "https://example.invalid/private?token=secret", Announcement: tc.announcement}, tc.id)
+			r := nodeMediaReceipt(
+				esphome.MediaCommand{
+					HasMediaURL:  true,
+					MediaURL:     "https://example.invalid/private?token=secret",
+					Announcement: tc.announcement,
+				},
+				tc.id,
+			)
 			if r["accepted"] != true || r["done"] != nil {
 				t.Fatal(r)
 			}

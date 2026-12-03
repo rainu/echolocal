@@ -17,9 +17,18 @@ func TestFilesMetadataSortHiddenAndPrivatePolicy(t *testing.T) {
 	os.Mkdir(filepath.Join(root, "folder"), 0700)
 	now := time.Now().Add(-time.Hour)
 	os.Chtimes(filepath.Join(root, "large.png"), now, now)
-	b := New(Options{Locations: []Location{{"root", root}}, ShowHidden: true, Metadata: true, Sort: "size", Descending: true})
+	b := New(
+		Options{
+			Locations:  []Location{{"root", root}},
+			ShowHidden: true,
+			Metadata:   true,
+			Sort:       "size",
+			Descending: true,
+		},
+	)
 	requireNoError(t, b.Navigate(root))
-	if len(b.Entries) != 4 || b.Entries[0].Name != "folder" || b.Entries[1].Name != "large.png" || b.Entries[1].Size != 5 {
+	if len(b.Entries) != 4 || b.Entries[0].Name != "folder" || b.Entries[1].Name != "large.png" ||
+		b.Entries[1].Size != 5 {
 		t.Fatalf("metadata/order: %+v", b.Entries)
 	}
 	for _, key := range []string{"name", "modified", "type"} {

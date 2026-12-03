@@ -25,14 +25,22 @@ func TestTalkBindingFencesReconnectAndSecrets(t *testing.T) {
 	defer stop()
 	var f frame
 	f.Event = "talk.event"
-	f.Payload = json.RawMessage(`{"voiceSessionId":"synthetic","talkEvent":{"type":"tool.call","payload":{"args":"synthetic-secret"}}}`)
+	f.Payload = json.RawMessage(
+		`{"voiceSessionId":"synthetic","talkEvent":{"type":"tool.call","payload":{"args":"synthetic-secret"}}}`,
+	)
 	old.event(f)
 	e := <-events
 	if len(e.Event.Payload) != 0 {
 		t.Fatal("tool payload forwarded")
 	}
 	c.rpc = newRPCLink(nil)
-	if err = binding.CallTalk(context.Background(), "talk.catalog", map[string]any{}, nil); err == nil || err.Error() != "talk_connection_changed" {
+	if err = binding.CallTalk(
+		context.Background(),
+		"talk.catalog",
+		map[string]any{},
+		nil,
+	); err == nil ||
+		err.Error() != "talk_connection_changed" {
 		t.Fatal("RPC transferred to another connection")
 	}
 	launch := TalkLaunch{origin: old.origin, owner: old}
@@ -40,7 +48,12 @@ func TestTalkBindingFencesReconnectAndSecrets(t *testing.T) {
 	launch.ClientControl.Owner = "gateway"
 	launch.ClientSecret = "synthetic-secret"
 	launch.OfferURL = "/plugins/test"
-	if _, err = binding.ExchangeOffer(context.Background(), launch, "synthetic-sdp"); err == nil || err.Error() != "talk_connection_changed" {
+	if _, err = binding.ExchangeOffer(
+		context.Background(),
+		launch,
+		"synthetic-sdp",
+	); err == nil ||
+		err.Error() != "talk_connection_changed" {
 		t.Fatal("offer authorization crossed connections")
 	}
 	old.close()
@@ -61,7 +74,9 @@ func TestTalkEventOverflowClosesInsteadOfDroppingLifecycle(t *testing.T) {
 	}
 	var f frame
 	f.Event = "talk.event"
-	f.Payload = json.RawMessage(`{"voiceSessionId":"synthetic","talkEvent":{"type":"session.ready"}}`)
+	f.Payload = json.RawMessage(
+		`{"voiceSessionId":"synthetic","talkEvent":{"type":"session.ready"}}`,
+	)
 	for i := 0; i < 65; i++ {
 		r.event(f)
 	}
@@ -76,11 +91,19 @@ func TestClientMediaContractRequiresExplicitOptInOnExactConnection(t *testing.T)
 	r := newRPCLink(nil)
 	r.origin = "wss://synthetic.example"
 	var launch TalkLaunch
-	captureLaunch(r, map[string]any{"capabilities": []string{"voice-transcript", "voice-selection"}}, &launch)
+	captureLaunch(
+		r,
+		map[string]any{"capabilities": []string{"voice-transcript", "voice-selection"}},
+		&launch,
+	)
 	if !launch.ClientOwned() || launch.owner != r || launch.origin != r.origin {
 		t.Fatal("client media was not fenced to requested connection")
 	}
-	captureLaunch(r, map[string]any{"capabilities": []string{"voice-transcript", "gateway-control-v1"}}, &launch)
+	captureLaunch(
+		r,
+		map[string]any{"capabilities": []string{"voice-transcript", "gateway-control-v1"}},
+		&launch,
+	)
 	if launch.ClientOwned() {
 		t.Fatal("gateway-owned contract accepted as client media")
 	}
@@ -111,7 +134,21 @@ func TestTalkInputUnconfirmedCrossesRPCPrivacyBoundaryWithoutPayload(t *testing.
 		{"tool", "tool.result", message, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			body, _ := json.Marshal(map[string]any{"voiceSessionId": "synthetic", "FailureReason": tc.claimed, "failureReason": tc.claimed, "talkEvent": map[string]any{"type": tc.kind, "payload": map[string]any{"message": tc.message, "arguments": "synthetic-private-arguments", "token": "synthetic-private-token"}}})
+			body, _ := json.Marshal(
+				map[string]any{
+					"voiceSessionId": "synthetic",
+					"FailureReason":  tc.claimed,
+					"failureReason":  tc.claimed,
+					"talkEvent": map[string]any{
+						"type": tc.kind,
+						"payload": map[string]any{
+							"message":   tc.message,
+							"arguments": "synthetic-private-arguments",
+							"token":     "synthetic-private-token",
+						},
+					},
+				},
+			)
 			r.event(frame{Event: "talk.event", Payload: body})
 			e := <-ch
 			if e.FailureReason != tc.want {

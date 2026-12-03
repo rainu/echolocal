@@ -3,8 +3,6 @@ package devicefs
 import (
 	"bytes"
 	"encoding/xml"
-	"github.com/ygelfand/echolocal/internal/userfiles"
-	"golang.org/x/sys/unix"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,9 +12,19 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/ygelfand/echolocal/internal/userfiles"
 )
 
-func davReq(t *testing.T, s *Service, m, n, b string, h map[string]string, want int) *httptest.ResponseRecorder {
+func davReq(
+	t *testing.T,
+	s *Service,
+	m, n, b string,
+	h map[string]string,
+	want int,
+) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(m, "https://device.example"+n, strings.NewReader(b))
 	for k, v := range h {
@@ -76,16 +84,51 @@ func TestDeviceDAVWritesPropertiesCopyAndRestart(t *testing.T) {
 	if b := davReq(t, s, "GET", "/Folder/x", "", nil, 200).Body.String(); b != "old" {
 		t.Fatal("metadata truncated bytes", b)
 	}
-	davReq(t, s, "COPY", "/Folder", "", map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/Copy"}, 201)
-	davReq(t, s, "MOVE", "/Copy/x", "", map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/moved"}, 201)
+	davReq(
+		t,
+		s,
+		"COPY",
+		"/Folder",
+		"",
+		map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/Copy"},
+		201,
+	)
+	davReq(
+		t,
+		s,
+		"MOVE",
+		"/Copy/x",
+		"",
+		map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/moved"},
+		201,
+	)
 	s = NewService(root, meta)
 	w := davReq(t, s, "PROPFIND", "/moved", "", map[string]string{"Depth": "0"}, 207)
 	if !strings.Contains(w.Body.String(), "value") {
 		t.Fatal(w.Body)
 	}
 	davReq(t, s, "PUT", "/moved", "new", nil, 204)
-	davReq(t, s, "COPY", "/Folder/x", "", map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/moved"}, 204)
-	davReq(t, s, "MOVE", "/Folder/x", "", map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/moved", "Overwrite": "T"}, 204)
+	davReq(
+		t,
+		s,
+		"COPY",
+		"/Folder/x",
+		"",
+		map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/moved"},
+		204,
+	)
+	davReq(
+		t,
+		s,
+		"MOVE",
+		"/Folder/x",
+		"",
+		map[string]string{
+			"Destination": "https://device.example" + userfiles.DAVPrefix + "/moved",
+			"Overwrite":   "T",
+		},
+		204,
+	)
 	davReq(t, s, "PUT", "/moved", "new", nil, 204)
 	davReq(t, s, "PUT", "/missing/child", "x", nil, 409)
 	davReq(t, s, "MKCOL", "/missing/child/", "", nil, 409)
@@ -129,7 +172,15 @@ func TestDeviceDAVFailedReplacePreservesOldFile(t *testing.T) {
 	}
 	// A failed COPY must undo its destination removal, not destroy the old file.
 	unix.Mkfifo(filepath.Join(root, "pipe"), 0600)
-	w = davReq(t, s, "COPY", "/pipe", "", map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/x"}, 403)
+	w = davReq(
+		t,
+		s,
+		"COPY",
+		"/pipe",
+		"",
+		map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/x"},
+		403,
+	)
 	if b := davReq(t, s, "GET", "/x", "", nil, 200).Body.String(); b != "old" {
 		t.Fatal(b)
 	}
@@ -153,7 +204,15 @@ func TestDeviceDAVBoundsAndSpecialFiles(t *testing.T) {
 	davReq(t, s, "GET", "/outside", "", nil, 403)
 	davReq(t, s, "PROPFIND", "/", "", map[string]string{"Depth": "infinity"}, 403)
 	davReq(t, s, "DELETE", "/", "", nil, 403)
-	davReq(t, s, "COPY", "/", "", map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/copy"}, 403)
+	davReq(
+		t,
+		s,
+		"COPY",
+		"/",
+		"",
+		map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/copy"},
+		403,
+	)
 }
 func TestDeviceDAVOptimizedCopyDoesNotBypassAccounting(t *testing.T) {
 	root := t.TempDir()
@@ -165,7 +224,15 @@ func TestDeviceDAVOptimizedCopyDoesNotBypassAccounting(t *testing.T) {
 	if w.Code != 201 {
 		t.Fatal(w.Code, w.Body)
 	}
-	davReq(t, s, "COPY", "/source", "", map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/copy"}, 201)
+	davReq(
+		t,
+		s,
+		"COPY",
+		"/source",
+		"",
+		map[string]string{"Destination": "https://device.example" + userfiles.DAVPrefix + "/copy"},
+		201,
+	)
 	r = httptest.NewRequest("GET", "https://device.example/copy", nil)
 	w = httptest.NewRecorder()
 	s.DAVHandler().ServeHTTP(w, r)
@@ -179,7 +246,17 @@ func TestDeviceDAVOptimizedCopyDoesNotBypassAccounting(t *testing.T) {
 func TestDeviceDAVDefaultHTTPSPortAndHostnameCase(t *testing.T) {
 	s := NewService(t.TempDir(), "")
 	davReq(t, s, "PUT", "/source", "bytes", nil, 201)
-	davReq(t, s, "COPY", "/source", "", map[string]string{"Destination": "https://DEVICE.example:443" + userfiles.DAVPrefix + "/target"}, 201)
+	davReq(
+		t,
+		s,
+		"COPY",
+		"/source",
+		"",
+		map[string]string{
+			"Destination": "https://DEVICE.example:443" + userfiles.DAVPrefix + "/target",
+		},
+		201,
+	)
 }
 
 type stalledDownload struct {
@@ -200,7 +277,11 @@ func TestDeviceDAVOpenDownloadsDoNotBlockWriters(t *testing.T) {
 		root := t.TempDir()
 		os.WriteFile(filepath.Join(root, "download"), bytes.Repeat([]byte("a"), 65536), 0600)
 		s := NewService(root, "")
-		w := &stalledDownload{h: http.Header{}, start: make(chan struct{}), release: make(chan struct{})}
+		w := &stalledDownload{
+			h:       http.Header{},
+			start:   make(chan struct{}),
+			release: make(chan struct{}),
+		}
 		done := make(chan struct{})
 		uri := "https://device.example/file?path=/download"
 		handler := s.Handler()

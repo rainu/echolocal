@@ -14,11 +14,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
 	setting "github.com/ygelfand/libcountertop/pkg/settings"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	"github.com/ygelfand/echolocal/internal/config"
 )
 
 type zoomOwnerSettings struct{ value schema.Frontend }
@@ -30,11 +31,20 @@ func TestOwnerWebZoomContractPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "avatar.json")
 	config.Use(path)
 	registry := &setting.Registry{}
-	c := &setting.Controls[config.Avatar]{Table: NewTable(), Read: config.AvatarSection.Read, Save: func(row setting.Setting[config.Avatar], v string) error {
-		return setting.Store(config.AvatarSection, row, v)
-	}}
+	c := &setting.Controls[config.Avatar]{
+		Table: NewTable(),
+		Read:  config.AvatarSection.Read,
+		Save: func(row setting.Setting[config.Avatar], v string) error {
+			return setting.Store(config.AvatarSection, row, v)
+		},
+	}
 	registry.Add(c)
-	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
+	api := webapi.New(
+		webapi.Options{
+			Registry: registry,
+			Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}},
+		},
+	)
 	request := func(method, name, body string, auth bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/api/v1/settings/avatar/"+name, strings.NewReader(body))
 		req.TLS = &tls.ConnectionState{}
@@ -61,13 +71,23 @@ func TestOwnerWebZoomContractPersists(t *testing.T) {
 		config.Use(path)
 		w = request(http.MethodGet, "zoom", "", true)
 		var field setting.Field
-		if err := json.Unmarshal(w.Body.Bytes(), &field); err != nil || w.Code != 200 || field.Min != 50 || field.Max != 999 || field.Value != strconv.Itoa(zoom) {
+		if err := json.Unmarshal(
+			w.Body.Bytes(),
+			&field,
+		); err != nil || w.Code != 200 || field.Min != 50 || field.Max != 999 ||
+			field.Value != strconv.Itoa(zoom) {
 			t.Fatal("restored web metadata", field, w.Code, err)
 		}
 	}
 	before := config.AvatarSection.Read()
 	for _, bad := range []string{"49", "1000", "999.1", "NaN"} {
-		if w := request(http.MethodPut, "zoom", `{"value":"`+bad+`"}`, true); w.Code != 422 || !reflect.DeepEqual(config.AvatarSection.Read(), before) {
+		if w := request(
+			http.MethodPut,
+			"zoom",
+			`{"value":"`+bad+`"}`,
+			true,
+		); w.Code != 422 ||
+			!reflect.DeepEqual(config.AvatarSection.Read(), before) {
 			t.Fatal("invalid web write", bad, w.Code)
 		}
 	}
@@ -92,14 +112,27 @@ func TestOwnerBackgroundWebContract(t *testing.T) {
 	png.Encode(f, image.NewGray(image.Rect(0, 0, 8, 4)))
 	f.Close()
 	registry := &setting.Registry{}
-	c := &setting.Controls[config.Avatar]{Table: NewTable(), Read: config.AvatarSection.Read, Save: func(row setting.Setting[config.Avatar], v string) error {
-		return setting.Store(config.AvatarSection, row, v)
-	}}
+	c := &setting.Controls[config.Avatar]{
+		Table: NewTable(),
+		Read:  config.AvatarSection.Read,
+		Save: func(row setting.Setting[config.Avatar], v string) error {
+			return setting.Store(config.AvatarSection, row, v)
+		},
+	}
 	registry.Add(c)
-	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
+	api := webapi.New(
+		webapi.Options{
+			Registry: registry,
+			Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}},
+		},
+	)
 	request := func(method, value string, auth bool) *httptest.ResponseRecorder {
 		data, _ := json.Marshal(map[string]string{"value": value})
-		req := httptest.NewRequest(method, "/api/v1/settings/avatar/background", strings.NewReader(string(data)))
+		req := httptest.NewRequest(
+			method,
+			"/api/v1/settings/avatar/background",
+			strings.NewReader(string(data)),
+		)
 		req.TLS = &tls.ConnectionState{}
 		if auth {
 			req.SetBasicAuth("admin", "synthetic-owner")
@@ -118,14 +151,16 @@ func TestOwnerBackgroundWebContract(t *testing.T) {
 		config.Use(state)
 		w := request(http.MethodGet, "", true)
 		var field setting.Field
-		if json.Unmarshal(w.Body.Bytes(), &field) != nil || field.Value != v || !strings.Contains(field.Help, "WebP") {
+		if json.Unmarshal(w.Body.Bytes(), &field) != nil || field.Value != v ||
+			!strings.Contains(field.Help, "WebP") {
 			t.Fatal("web metadata/read", w.Body.String())
 		}
 	}
 	if request(http.MethodPut, p, true).Code != 200 {
 		t.Fatal("write")
 	}
-	if request(http.MethodPut, "/missing.png", true).Code == 200 || config.AvatarSection.Read().Background != p {
+	if request(http.MethodPut, "/missing.png", true).Code == 200 ||
+		config.AvatarSection.Read().Background != p {
 		t.Fatal("invalid changed selection")
 	}
 }
@@ -134,11 +169,20 @@ func TestOwnerWebMouthIntensityContractPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "avatar.json")
 	config.Use(path)
 	registry := &setting.Registry{}
-	c := &setting.Controls[config.Avatar]{Table: NewTable(), Read: config.AvatarSection.Read, Save: func(row setting.Setting[config.Avatar], v string) error {
-		return setting.Store(config.AvatarSection, row, v)
-	}}
+	c := &setting.Controls[config.Avatar]{
+		Table: NewTable(),
+		Read:  config.AvatarSection.Read,
+		Save: func(row setting.Setting[config.Avatar], v string) error {
+			return setting.Store(config.AvatarSection, row, v)
+		},
+	}
 	registry.Add(c)
-	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
+	api := webapi.New(
+		webapi.Options{
+			Registry: registry,
+			Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}},
+		},
+	)
 	request := func(method, name, body string, auth bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, "/api/v1/settings/avatar/"+name, strings.NewReader(body))
 		req.TLS = &tls.ConnectionState{}
@@ -149,7 +193,12 @@ func TestOwnerWebMouthIntensityContractPersists(t *testing.T) {
 		api.Handler().ServeHTTP(w, req)
 		return w
 	}
-	if got := request(http.MethodPut, "mouth_intensity", `{"value":"100"}`, false).Code; got != 401 {
+	if got := request(
+		http.MethodPut,
+		"mouth_intensity",
+		`{"value":"100"}`,
+		false,
+	).Code; got != 401 {
 		t.Fatal("unauthenticated", got)
 	}
 	for _, lang := range []string{"en", "de", "it", "vi"} {
@@ -165,13 +214,23 @@ func TestOwnerWebMouthIntensityContractPersists(t *testing.T) {
 		config.Use(path)
 		w = request(http.MethodGet, "mouth_intensity", "", true)
 		var field setting.Field
-		if err := json.Unmarshal(w.Body.Bytes(), &field); err != nil || w.Code != 200 || field.Min != 0 || field.Max != 100 || field.Value != strconv.Itoa(zoom) {
+		if err := json.Unmarshal(
+			w.Body.Bytes(),
+			&field,
+		); err != nil || w.Code != 200 || field.Min != 0 || field.Max != 100 ||
+			field.Value != strconv.Itoa(zoom) {
 			t.Fatal("restored web metadata", field, w.Code, err)
 		}
 	}
 	before := config.AvatarSection.Read()
 	for _, bad := range []string{"-1", "101", "50.5", "NaN"} {
-		if w := request(http.MethodPut, "mouth_intensity", `{"value":"`+bad+`"}`, true); w.Code != 422 || !reflect.DeepEqual(config.AvatarSection.Read(), before) {
+		if w := request(
+			http.MethodPut,
+			"mouth_intensity",
+			`{"value":"`+bad+`"}`,
+			true,
+		); w.Code != 422 ||
+			!reflect.DeepEqual(config.AvatarSection.Read(), before) {
 			t.Fatal("invalid web write", bad, w.Code)
 		}
 	}
@@ -191,14 +250,27 @@ func TestPresentationOwnerWebPersistenceAndValidation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	config.Use(path)
 	registry := &setting.Registry{}
-	c := &setting.Controls[config.Avatar]{Table: NewTable(), Read: config.AvatarSection.Read, Save: func(row setting.Setting[config.Avatar], v string) error {
-		return setting.Store(config.AvatarSection, row, v)
-	}}
+	c := &setting.Controls[config.Avatar]{
+		Table: NewTable(),
+		Read:  config.AvatarSection.Read,
+		Save: func(row setting.Setting[config.Avatar], v string) error {
+			return setting.Store(config.AvatarSection, row, v)
+		},
+	}
 	registry.Add(c)
-	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
+	api := webapi.New(
+		webapi.Options{
+			Registry: registry,
+			Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}},
+		},
+	)
 	request := func(name, value string, auth bool) *httptest.ResponseRecorder {
 		b, _ := json.Marshal(map[string]string{"value": value})
-		req := httptest.NewRequest(http.MethodPut, "/api/v1/settings/avatar/"+name, strings.NewReader(string(b)))
+		req := httptest.NewRequest(
+			http.MethodPut,
+			"/api/v1/settings/avatar/"+name,
+			strings.NewReader(string(b)),
+		)
 		req.TLS = &tls.ConnectionState{}
 		if auth {
 			req.SetBasicAuth("admin", "synthetic-owner")

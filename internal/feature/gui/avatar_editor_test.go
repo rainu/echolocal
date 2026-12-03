@@ -4,18 +4,20 @@ package gui
 
 import (
 	"fmt"
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/echolocal/internal/config"
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
-	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"image"
 	"math"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	"github.com/ygelfand/echolocal/internal/config"
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
+	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 )
 
 func previewEditFixture(t *testing.T, wid, hei int) (*gogui.Window, *avatarPreview) {
@@ -24,7 +26,13 @@ func previewEditFixture(t *testing.T, wid, hei int) (*gogui.Window, *avatarPrevi
 	lab := &avatarGestureController{state: avatar.State{Running: true, Ready: true}}
 	v := &avatarView{app: lab}
 	c := avatar.New(t.TempDir(), nil, func() bool { return false }, func() {})
-	p := &avatarPreview{lab: v, renderer: c, lifecycle: &clawtalk.AvatarPage{Renderer: c}, controls: true, options: avatar.Options{Zoom: 1, PanX: .1, Mouth: avatar.MouthMicrophone}}
+	p := &avatarPreview{
+		lab:       v,
+		renderer:  c,
+		lifecycle: &clawtalk.AvatarPage{Renderer: c},
+		controls:  true,
+		options:   avatar.Options{Zoom: 1, PanX: .1, Mouth: avatar.MouthMicrophone},
+	}
 	p.initEditor()
 	featureshell.Get().Push(v)
 	featureshell.Get().Push(p)
@@ -58,7 +66,8 @@ func TestCanvasEditorControlsLanguagesAndAperture(t *testing.T) {
 				}
 				for _, id := range []string{"background", "foreground", "save", "reset", "exit", "zoom-in", "zoom-out", "left", "right", "hide"} {
 					s := avatarCaptionShape(t, root, "avatar-preview-"+id)
-					if s.Height < 48 || s.Y < bar.Y || s.Y+s.Height > float32(size[1]) || s.X < 0 || s.X+s.Width > float32(size[0]) {
+					if s.Height < 48 || s.Y < bar.Y || s.Y+s.Height > float32(size[1]) || s.X < 0 ||
+						s.X+s.Width > float32(size[0]) {
 						t.Fatal("unreachable control", id, s)
 					}
 				}
@@ -67,7 +76,8 @@ func TestCanvasEditorControlsLanguagesAndAperture(t *testing.T) {
 					t.Fatal("help clipped", hint)
 				}
 				texts := strings.Join(avatarCaptionTexts(root), " ")
-				if !strings.Contains(texts, avatar.Text(lang, "placement_pending")) || !strings.Contains(texts, avatar.Text(lang, "placement_help")) {
+				if !strings.Contains(texts, avatar.Text(lang, "placement_pending")) ||
+					!strings.Contains(texts, avatar.Text(lang, "placement_help")) {
 					t.Fatal("missing localized help", texts)
 				}
 				if err := w.TestClick(avatarCaptionID(t, w, "avatar-preview-hide")); err != nil {
@@ -129,7 +139,10 @@ func TestCanvasEditorSharedDraftSaveResetAndExit(t *testing.T) {
 	if err := w.TestClick(avatarCaptionID(t, w, "avatar-preview-reset")); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(config.AvatarSection.Read(), got) || p.options.Zoom != 1 || p.options.PanX != 0 || p.options.PanY != 0 || p.options.Yaw != 0 {
+	if !reflect.DeepEqual(config.AvatarSection.Read(), got) || p.options.Zoom != 1 ||
+		p.options.PanX != 0 ||
+		p.options.PanY != 0 ||
+		p.options.Yaw != 0 {
 		t.Fatal("reset saved or failed", p.options, config.AvatarSection.Read(), got)
 	}
 	p.Close()
@@ -144,11 +157,14 @@ func TestCanvasEditorRealEventPathAndControlExclusion(t *testing.T) {
 	w, p := previewEditFixture(t, 1280, 800)
 	// The real renderer is never launched in host tests. Substitute only its
 	// ready/running state while retaining the actual editor and widget callbacks.
-	c := &avatarGestureController{state: avatar.State{Running: true, Ready: true, Options: avatar.Options{Zoom: 1}}}
+	c := &avatarGestureController{
+		state: avatar.State{Running: true, Ready: true, Options: avatar.Options{Zoom: 1}},
+	}
 	p.editor.app = c
 	avatarPairXY(w, gogui.EventTouchesBegan, 900, 300, 1100, 300)
 	avatarPairXY(w, gogui.EventTouchesMoved, 980, 340, 1180, 340)
-	if math.Abs(c.state.Options.PanX-.1) > .0001 || math.Abs(c.state.Options.PanY-.05) > .0001 || c.state.Options.Zoom != 1 {
+	if math.Abs(c.state.Options.PanX-.1) > .0001 || math.Abs(c.state.Options.PanY-.05) > .0001 ||
+		c.state.Options.Zoom != 1 {
 		t.Fatal("fullscreen pan uses wrong reference", c.state.Options)
 	}
 	avatarPairXY(w, gogui.EventTouchesEnded, 980, 340, 1180, 340)
@@ -194,18 +210,29 @@ func TestCachedEditorReturnKeepsLifecycleAndFinalLabExitReleasesIt(t *testing.T)
 		if p.lab.preview != p {
 			t.Fatal("editor cache discarded")
 		}
-		if p.lifecycle.OpenConversation(func() clawtalk.ConversationView { return editorTestObserver{} }) == nil {
+		if p.lifecycle.OpenConversation(
+			func() clawtalk.ConversationView { return editorTestObserver{} },
+		) == nil {
 			t.Fatal("return finished reusable renderer lifecycle")
 		}
 	}
 	p.lab.Close()
-	if p.lab.preview != nil || p.lifecycle.OpenConversation(func() clawtalk.ConversationView { return editorTestObserver{} }) != nil {
+	if p.lab.preview != nil ||
+		p.lifecycle.OpenConversation(
+			func() clawtalk.ConversationView { return editorTestObserver{} },
+		) != nil {
 		t.Fatal("Lab exit retained cached renderer")
 	}
 }
 
 func TestLabPreviewHandoffKeepsRendererButSilencesLocalCapture(t *testing.T) {
-	c := &avatarGestureController{state: avatar.State{Running: true, Ready: true, Options: avatar.Options{Mouth: avatar.MouthMicrophone, Zoom: 2}}}
+	c := &avatarGestureController{
+		state: avatar.State{
+			Running: true,
+			Ready:   true,
+			Options: avatar.Options{Mouth: avatar.MouthMicrophone, Zoom: 2},
+		},
+	}
 	v := &avatarView{app: c, previewHandoff: true}
 	v.Close()
 	if !c.state.Running || c.state.Options.Mouth != avatar.MouthClosed || v.previewHandoff {

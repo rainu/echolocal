@@ -5,12 +5,14 @@ package assistantconfig
 
 import (
 	"errors"
+
+	"github.com/ygelfand/libcountertop/pkg/say"
+
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 	"github.com/ygelfand/echolocal/internal/feature/detect"
 	"github.com/ygelfand/echolocal/internal/feature/voice"
 	"github.com/ygelfand/echolocal/internal/lib/wake"
-	"github.com/ygelfand/libcountertop/pkg/say"
 )
 
 func WakeChoices() []clawtalk.Choice {
@@ -20,6 +22,7 @@ func WakeChoices() []clawtalk.Choice {
 	}
 	return out
 }
+
 func WakeIDs() []string { return []string{config.Get().Wake.Slot(0).ID, config.Get().Wake.Slot(1).ID} }
 func SetWakeWord(slot int, id string) error {
 	if slot < 0 || slot > 1 {

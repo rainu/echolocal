@@ -242,7 +242,12 @@ func TestCompositionPageTitleIsNeutralAndTranslated(t *testing.T) {
 	defer say.Use(old)
 	for _, lang := range []string{"en", "de", "it", "vi"} {
 		say.Use(lang)
-		p := avatarCompositionPageFor(&setting.Controls[config.Avatar]{Table: avatarlab.NewTable(), Read: func() config.Avatar { return config.Avatar{} }})
+		p := avatarCompositionPageFor(
+			&setting.Controls[config.Avatar]{
+				Table: avatarlab.NewTable(),
+				Read:  func() config.Avatar { return config.Avatar{} },
+			},
+		)
 		if p.Title == "" || p.Title != avatar.Text(lang, "composition") {
 			t.Fatal("composition title", lang, p.Title)
 		}

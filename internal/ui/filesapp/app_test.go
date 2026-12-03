@@ -5,11 +5,6 @@ package filesapp
 import (
 	"context"
 	"fmt"
-	gui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/config"
-	browser "github.com/ygelfand/echolocal/internal/filepicker"
-	"github.com/ygelfand/libcountertop/pkg/display/shell"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"io"
 	"os"
 	"path/filepath"
@@ -17,6 +12,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	gui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/config"
+	browser "github.com/ygelfand/echolocal/internal/filepicker"
 )
 
 type preferences struct {
@@ -66,16 +68,31 @@ func TestFilesLayoutsControlsPagingAndPersistence(t *testing.T) {
 				t.Run(fmt.Sprintf("%s-%dx%d-%s", lang, size[0], size[1], view), func(t *testing.T) {
 					root := t.TempDir()
 					for i := 0; i < 90; i++ {
-						os.WriteFile(filepath.Join(root, fmt.Sprintf("%03d-%s.txt", i, strings.Repeat("long name ", 18))), nil, 0600)
+						os.WriteFile(
+							filepath.Join(
+								root,
+								fmt.Sprintf("%03d-%s.txt", i, strings.Repeat("long name ", 18)),
+							),
+							nil,
+							0600,
+						)
 					}
 					stack := shell.New()
 					defer stack.Close()
 					prefs := &preferences{p: config.Files{View: view, Tile: 192, Sort: "name"}}
-					a := New(Options{Shell: stack, Locations: []browser.Location{{Label: "User files", Path: root}}, Preferences: prefs})
+					a := New(
+						Options{
+							Shell:       stack,
+							Locations:   []browser.Location{{Label: "User files", Path: root}},
+							Preferences: prefs,
+						},
+					)
 					stack.Push(a)
 					a.Navigate(root)
 					settled(t, a)
-					w := gui.NewWindow(gui.WindowCfg{State: new(int), Width: size[0], Height: size[1]})
+					w := gui.NewWindow(
+						gui.WindowCfg{State: new(int), Width: size[0], Height: size[1]},
+					)
 					w.SetView(a.Build)
 					tree := w.TestRender(nil)
 					get := func(id string) *gui.Shape {
@@ -87,7 +104,9 @@ func TestFilesLayoutsControlsPagingAndPersistence(t *testing.T) {
 					}
 					for _, id := range []string{"files-parent", "files-refresh", "files-view", "files-size", "files-close", "files-sort", "files-direction", "files-hidden", "files-previous", "files-next"} {
 						s := get(id)
-						if s.X < 0 || s.Y < 0 || s.X+s.Width > float32(size[0])+.5 || s.Y+s.Height > float32(size[1])+.5 || s.Height < 48 {
+						if s.X < 0 || s.Y < 0 || s.X+s.Width > float32(size[0])+.5 ||
+							s.Y+s.Height > float32(size[1])+.5 ||
+							s.Height < 48 {
 							t.Fatal("inaccessible", id, s)
 						}
 					}
@@ -103,7 +122,8 @@ func TestFilesLayoutsControlsPagingAndPersistence(t *testing.T) {
 						t.Fatal("fallback artwork too small", fallback.Height)
 					}
 					indicator := get("files-page-indicator")
-					if center := indicator.X + indicator.Width/2; center < float32(size[0])/2-10 || center > float32(size[0])/2+10 {
+					if center := indicator.X + indicator.Width/2; center < float32(size[0])/2-10 ||
+						center > float32(size[0])/2+10 {
 						t.Fatal("page indicator not centered", center)
 					}
 					a.mu.Lock()
@@ -144,9 +164,12 @@ func TestFilesLayoutsControlsPagingAndPersistence(t *testing.T) {
 						t.Fatal("paging")
 					}
 					a.mu.Unlock()
-					a.preference(func(p *config.Files) { p.Hidden = true; p.Descending = true; p.Sort = "type"; p.Tile = 256 })
+					a.preference(
+						func(p *config.Files) { p.Hidden = true; p.Descending = true; p.Sort = "type"; p.Tile = 256 },
+					)
 					settled(t, a)
-					if got := prefs.Read(); !got.Hidden || !got.Descending || got.Sort != "type" || got.Tile != 256 {
+					if got := prefs.Read(); !got.Hidden || !got.Descending || got.Sort != "type" ||
+						got.Tile != 256 {
 						t.Fatal("preferences", got)
 					}
 					a.Parent()
@@ -177,7 +200,13 @@ func TestUnsupportedOpenAndBackNeverChangesPickerSettings(t *testing.T) {
 	stack := shell.New()
 	defer stack.Close()
 	prefs := &preferences{}
-	a := New(Options{Shell: stack, Locations: []browser.Location{{Label: "files", Path: root}}, Preferences: prefs})
+	a := New(
+		Options{
+			Shell:       stack,
+			Locations:   []browser.Location{{Label: "files", Path: root}},
+			Preferences: prefs,
+		},
+	)
 	stack.Push(a)
 	a.Navigate(root)
 	settled(t, a)
@@ -205,7 +234,13 @@ func TestHiddenFolderVisibilityAndCoveredViewerLifecycle(t *testing.T) {
 	os.Mkdir(hidden, 0700)
 	stack := shell.New()
 	prefs := &preferences{p: config.Files{Hidden: true}}
-	a := New(Options{Shell: stack, Locations: []browser.Location{{Label: "files", Path: root}}, Preferences: prefs})
+	a := New(
+		Options{
+			Shell:       stack,
+			Locations:   []browser.Location{{Label: "files", Path: root}},
+			Preferences: prefs,
+		},
+	)
 	stack.Push(a)
 	a.Navigate(hidden)
 	settled(t, a)
@@ -245,18 +280,25 @@ func TestMediaHandoffReturnsToSameFolderAndPage(t *testing.T) {
 	defer stack.Close()
 	cover := &shell.Page{Title: "existing media app"}
 	closed := make(chan struct{}, 1)
-	a := New(Options{Shell: stack, Locations: []browser.Location{{Label: "files", Path: root}}, Preferences: &preferences{}, Open: func(ctx context.Context, f *os.File, name string) (io.Closer, error) {
-		defer f.Close()
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		data, err := io.ReadAll(f)
-		if err != nil || string(data) != "fixture" {
-			return nil, fmt.Errorf("not pinned fixture")
-		}
-		stack.Push(cover)
-		return closeFunc(func() error { closed <- struct{}{}; return nil }), nil
-	}})
+	a := New(
+		Options{
+			Shell:       stack,
+			Locations:   []browser.Location{{Label: "files", Path: root}},
+			Preferences: &preferences{},
+			Open: func(ctx context.Context, f *os.File, name string) (io.Closer, error) {
+				defer f.Close()
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				data, err := io.ReadAll(f)
+				if err != nil || string(data) != "fixture" {
+					return nil, fmt.Errorf("not pinned fixture")
+				}
+				stack.Push(cover)
+				return closeFunc(func() error { closed <- struct{}{}; return nil }), nil
+			},
+		},
+	)
 	stack.Push(a)
 	a.Navigate(root)
 	settled(t, a)

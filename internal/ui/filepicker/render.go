@@ -22,8 +22,13 @@ func (p *Page) Screen(look *widgets.UI) *screens.Screen {
 				ID:     "picker-footer",
 				Sizing: gui.FillFit, Padding: gui.NoPadding, Spacing: gui.SpacingSmall,
 				Content: []gui.View{
-					gui.Text(gui.TextCfg{ID: "picker-filter", Text: p.Status(),
-						TextStyle: widgets.Secondary(), Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
+					gui.Text(gui.TextCfg{
+						ID:        "picker-filter",
+						Text:      p.Status(),
+						TextStyle: widgets.Secondary(),
+						Mode:      gui.TextModeWrap,
+						Sizing:    gui.FillFit,
+					}),
 					look.Toolkit.ActionBar(w, p.Actions, p.Busy, look.Palette()),
 				},
 			})

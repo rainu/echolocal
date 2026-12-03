@@ -40,7 +40,8 @@ func TestLiveSMBLowCreditMetadataAndLargeRanges(t *testing.T) {
 	}
 	defer r.Body.Close()
 	b, e := io.ReadAll(r.Body)
-	if e != nil || r.StatusCode != 206 || r.ContentLength != 32 || string(b) != "0123456789ABCDEF0123456789ABCDEF" {
+	if e != nil || r.StatusCode != 206 || r.ContentLength != 32 ||
+		string(b) != "0123456789ABCDEF0123456789ABCDEF" {
 		t.Fatal("64-bit range body mismatch", e)
 	}
 	want := fmt.Sprintf("bytes %d-%d/%d", size-32, size-1, size)

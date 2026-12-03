@@ -3,8 +3,9 @@
 package media
 
 import (
-	"github.com/ygelfand/echolocal/internal/layout"
 	"testing"
+
+	"github.com/ygelfand/echolocal/internal/layout"
 )
 
 func TestAthenaAudioUsesInstalledMediaDecoder(t *testing.T) {

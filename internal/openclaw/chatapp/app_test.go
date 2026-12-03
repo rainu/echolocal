@@ -61,7 +61,13 @@ func (f *fakeRPC) Call(ctx context.Context, method string, params, result any) e
 	return nil
 }
 func fixture(f *fakeRPC) *App {
-	a := New(func() (RPC, error) { return f, nil }, func() {}, func(Session) (uint64, error) { return 1, nil }, func(uint64) bool { return true }, func() bool { return false })
+	a := New(
+		func() (RPC, error) { return f, nil },
+		func() {},
+		func(Session) (uint64, error) { return 1, nil },
+		func(uint64) bool { return true },
+		func() bool { return false },
+	)
 	a.ctx = context.Background()
 	a.rpc = f
 	a.state.Connected = true
@@ -145,7 +151,8 @@ func TestGroupsHistoryAndSessionReset(t *testing.T) {
 	a := fixture(f)
 	a.reload(context.Background(), 0, f)
 	s := a.Snapshot()
-	if len(s.Groups) != 1 || s.Groups[0] != "Project" || len(s.Messages) != 1 || s.Messages[0].Text() != "**Hello**" {
+	if len(s.Groups) != 1 || s.Groups[0] != "Project" || len(s.Messages) != 1 ||
+		s.Messages[0].Text() != "**Hello**" {
 		t.Fatal("wire contract mismatch")
 	}
 	a.mu.Lock()
@@ -170,7 +177,11 @@ func TestDraftsStayWithTheirSession(t *testing.T) {
 	}
 }
 func TestOnlyTextContentIsRendered(t *testing.T) {
-	m := Message{Content: json.RawMessage(`[{"type":"thinking","text":"private reasoning"},{"type":"text","text":"visible"},{"type":"toolCall","text":"private args"}]`)}
+	m := Message{
+		Content: json.RawMessage(
+			`[{"type":"thinking","text":"private reasoning"},{"type":"text","text":"visible"},{"type":"toolCall","text":"private args"}]`,
+		),
+	}
 	if m.Text() != "visible" {
 		t.Fatal("non-text block rendered")
 	}
@@ -216,10 +227,16 @@ func TestMessageTime(t *testing.T) {
 
 func TestUnreadWireFlags(t *testing.T) {
 	var s Session
-	if err := json.Unmarshal([]byte(`{"key":"a","sessionId":"one","unread":true,"hasActiveRun":true,"updatedAt":123,"markedUnreadAt":120}`), &s); err != nil {
+	if err := json.Unmarshal(
+		[]byte(
+			`{"key":"a","sessionId":"one","unread":true,"hasActiveRun":true,"updatedAt":123,"markedUnreadAt":120}`,
+		),
+		&s,
+	); err != nil {
 		t.Fatal(err)
 	}
-	if !s.Unread || !s.HasActiveRun || s.UpdatedAt != 123 || s.MarkedUnreadAt == nil || *s.MarkedUnreadAt != 120 {
+	if !s.Unread || !s.HasActiveRun || s.UpdatedAt != 123 || s.MarkedUnreadAt == nil ||
+		*s.MarkedUnreadAt != 120 {
 		t.Fatal(s)
 	}
 }
@@ -252,7 +269,9 @@ func TestReadAckOnlyForDisplayedLoadedSelectionAndOncePerRevision(t *testing.T) 
 		t.Fatal("duplicate ack")
 	}
 	p := f.readPatches[0]
-	if p["unread"] != false || p["expectedSessionId"] != "existing-id" || p["key"] != "agent:test:a" || *(p["expectedMarkedUnreadAt"].(*int64)) != 50 {
+	if p["unread"] != false || p["expectedSessionId"] != "existing-id" ||
+		p["key"] != "agent:test:a" ||
+		*(p["expectedMarkedUnreadAt"].(*int64)) != 50 {
 		t.Fatal(p)
 	}
 	if !a.Snapshot().Selected.Unread {

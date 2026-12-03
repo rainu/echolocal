@@ -4,13 +4,14 @@ package openclawconfig
 
 import (
 	"encoding/json"
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
-	"github.com/ygelfand/echolocal/internal/openclaw"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
+	"github.com/ygelfand/echolocal/internal/openclaw"
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestOwnerCoverageManifest(t *testing.T) {
@@ -34,7 +35,11 @@ func TestOwnerCoverageManifest(t *testing.T) {
 			expected[key] = true
 			row, ok := manifest.Stores[name][key]
 			if !ok || row.Device == "" || row.Web == "" || row.API == "" {
-				t.Errorf("unreviewed owner setting %s.%s; update device/web/API coverage", name, key)
+				t.Errorf(
+					"unreviewed owner setting %s.%s; update device/web/API coverage",
+					name,
+					key,
+				)
 			}
 		}
 		for key := range manifest.Stores[name] {
@@ -52,7 +57,8 @@ func TestOwnerCoverageManifest(t *testing.T) {
 			t.Error("missing action coverage", action)
 		}
 	}
-	if len(manifest.Exceptions) != 1 || manifest.Exceptions[0].ID != "experimental-avatar-lab" || manifest.Exceptions[0].Reason == "" {
+	if len(manifest.Exceptions) != 1 || manifest.Exceptions[0].ID != "experimental-avatar-lab" ||
+		manifest.Exceptions[0].Reason == "" {
 		t.Fatal("exception must remain explicit and narrow")
 	}
 }

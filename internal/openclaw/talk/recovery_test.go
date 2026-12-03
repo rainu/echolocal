@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	"github.com/ygelfand/libcountertop/pkg/media/rtc"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/media/rtc"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 type recoveryFake struct {
@@ -138,7 +140,10 @@ func TestRecoveryDeliberateEndAndPermanentFailureAreFinal(t *testing.T) {
 		t.Run(map[bool]string{false: "permanent", true: "end"}[intentional], func(t *testing.T) {
 			made := make(chan *recoveryFake, 1)
 			ended, failed := make(chan struct{}, 1), make(chan struct{}, 1)
-			r := &Recovery{Ended: func() { ended <- struct{}{} }, Failed: func() { failed <- struct{}{} }}
+			r := &Recovery{
+				Ended:  func() { ended <- struct{}{} },
+				Failed: func() { failed <- struct{}{} },
+			}
 			r.Factory = func(ctx context.Context, retry bool, fail, end func()) (RecoveryBackend, error) {
 				b := &recoveryFake{fail: fail, end: end}
 				made <- b
@@ -190,7 +195,10 @@ func TestRecoveryInitialSetupFailureDoesNotAutoReplay(t *testing.T) {
 	r := &Recovery{}
 	r.Factory = func(context.Context, bool, func(), func()) (RecoveryBackend, error) {
 		count.Add(1)
-		return &recoveryFake{retryable: true, open: func(context.Context) error { return errors.New("setup") }}, nil
+		return &recoveryFake{
+			retryable: true,
+			open:      func(context.Context) error { return errors.New("setup") },
+		}, nil
 	}
 	if err := r.Open(context.Background()); err == nil {
 		t.Fatal("setup succeeded")
@@ -203,7 +211,10 @@ func TestRecoveryInitialSetupFailureDoesNotAutoReplay(t *testing.T) {
 func TestRecoveryIntentionalEndWinsBufferedFailureDuringOpen(t *testing.T) {
 	r := &Recovery{Ended: func() {}}
 	r.Factory = func(ctx context.Context, retry bool, fail, end func()) (RecoveryBackend, error) {
-		return &recoveryFake{retryable: true, open: func(context.Context) error { fail(); end(); return nil }}, nil
+		return &recoveryFake{
+			retryable: true,
+			open:      func(context.Context) error { fail(); end(); return nil },
+		}, nil
 	}
 	if err := r.Open(context.Background()); err == nil {
 		t.Fatal("already ended setup reported ready")
@@ -243,7 +254,10 @@ func TestRecoveryRealWebRTCReopensExactTargetAfterTransportClose(t *testing.T) {
 	peers := make(chan *rtc.Link, 2)
 	r := &Recovery{delays: []time.Duration{time.Millisecond}}
 	r.Factory = func(ctx context.Context, retry bool, fail, end func()) (RecoveryBackend, error) {
-		peer, err := rtc.NewAudioOnly(rtc.Media{Audio: &fakeDevice{frames: make(chan []int16)}}, nil)
+		peer, err := rtc.NewAudioOnly(
+			rtc.Media{Audio: &fakeDevice{frames: make(chan []int16)}},
+			nil,
+		)
 		if err != nil {
 			return nil, err
 		}
@@ -393,7 +407,14 @@ func TestProviderInputUnconfirmedClassification(t *testing.T) {
 			defer cancel()
 			events := make(chan connection.TalkEvent, 2)
 			var e connection.TalkEvent
-			wire := json.RawMessage(fmt.Sprintf(`{"voiceSessionId":%q,"talkEvent":{"type":%q,"payload":%s}}`, s.id, tc.kind, tc.payload))
+			wire := json.RawMessage(
+				fmt.Sprintf(
+					`{"voiceSessionId":%q,"talkEvent":{"type":%q,"payload":%s}}`,
+					s.id,
+					tc.kind,
+					tc.payload,
+				),
+			)
 			var ok bool
 			e, ok = connection.DecodeTalkEvent(wire)
 			if !ok {
@@ -409,7 +430,13 @@ func TestProviderInputUnconfirmedClassification(t *testing.T) {
 			// permanent error into a retryable transport close.
 			s.control(ctx, events)
 			if s.Diagnostics().Reason != tc.want || s.RecoverableFailure() != tc.retry {
-				t.Fatalf("reason=%s retry=%v; want %s/%v", s.Diagnostics().Reason, s.RecoverableFailure(), tc.want, tc.retry)
+				t.Fatalf(
+					"reason=%s retry=%v; want %s/%v",
+					s.Diagnostics().Reason,
+					s.RecoverableFailure(),
+					tc.want,
+					tc.retry,
+				)
 			}
 			select {
 			case <-failed:
@@ -425,7 +452,11 @@ type recoveryNoReplayControl struct {
 	unexpected atomic.Int32
 }
 
-func (c *recoveryNoReplayControl) CallTalk(ctx context.Context, method string, params, result any) error {
+func (c *recoveryNoReplayControl) CallTalk(
+	ctx context.Context,
+	method string,
+	params, result any,
+) error {
 	switch method {
 	case "talk.catalog", "talk.client.create", "talk.client.close":
 	default:
@@ -443,12 +474,21 @@ func TestRecoveryRealWebRTCInputUnconfirmedThenClosedNeverReplays(t *testing.T) 
 	peers := make(chan *rtc.Link, 2)
 	r := &Recovery{delays: []time.Duration{time.Millisecond}}
 	r.Factory = func(ctx context.Context, retry bool, fail, end func()) (RecoveryBackend, error) {
-		peer, err := rtc.NewAudioOnly(rtc.Media{Audio: &fakeDevice{frames: make(chan []int16)}}, nil)
+		peer, err := rtc.NewAudioOnly(
+			rtc.Media{Audio: &fakeDevice{frames: make(chan []int16)}},
+			nil,
+		)
 		if err != nil {
 			return nil, err
 		}
 		t.Cleanup(func() { peer.Close() })
-		c := &recoveryNoReplayControl{fakeControl: &fakeControl{event: make(chan connection.TalkEvent, 8), peer: peer, capable: true}}
+		c := &recoveryNoReplayControl{
+			fakeControl: &fakeControl{
+				event:   make(chan connection.TalkEvent, 8),
+				peer:    peer,
+				capable: true,
+			},
+		}
 		b := NewSession(c, target, &fakeDevice{frames: make(chan []int16)})
 		b.nativeMedia = false
 		b.Failure, b.End = fail, end
@@ -464,7 +504,9 @@ func TestRecoveryRealWebRTCInputUnconfirmedThenClosedNeverReplays(t *testing.T) 
 	first, c1 := <-sessions, <-controls
 	var e connection.TalkEvent
 	e.VoiceSessionID, e.Event.Type = first.id, "session.error"
-	e.Event.Payload, _ = json.Marshal(map[string]string{"message": unconfirmedInputMessage, "token": "synthetic-private-token"})
+	e.Event.Payload, _ = json.Marshal(
+		map[string]string{"message": unconfirmedInputMessage, "token": "synthetic-private-token"},
+	)
 	wire, err := json.Marshal(e)
 	if err != nil {
 		t.Fatal(err)
@@ -540,7 +582,15 @@ func TestRecoveryNativeFailureRetainsSafeClassAndExactTarget(t *testing.T) {
 	}
 	defer r.Close()
 	inject := func(b *nativeRecoveryBackend, code, kind string) {
-		wire, _ := json.Marshal(map[string]any{"voiceSessionId": b.id, "talkEvent": map[string]any{"type": "session.error", "payload": map[string]any{"message": "OpenAI GPT-Live provider error"}}})
+		wire, _ := json.Marshal(
+			map[string]any{
+				"voiceSessionId": b.id,
+				"talkEvent": map[string]any{
+					"type":    "session.error",
+					"payload": map[string]any{"message": "OpenAI GPT-Live provider error"},
+				},
+			},
+		)
 		event, ok := connection.DecodeTalkEvent(wire)
 		if !ok {
 			t.Fatal("RPC wire frame rejected")
@@ -549,7 +599,16 @@ func TestRecoveryNativeFailureRetainsSafeClassAndExactTarget(t *testing.T) {
 		event.Event.Type = "session.closed"
 		b.events <- event
 		eventually(t, func() bool { return len(b.events) < 2 })
-		native, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{"code": code, "type": kind, "message": "synthetic-private-message"}})
+		native, _ := json.Marshal(
+			map[string]any{
+				"type": "error",
+				"error": map[string]any{
+					"code":    code,
+					"type":    kind,
+					"message": "synthetic-private-message",
+				},
+			},
+		)
 		b.controlLink(b.loopCtx).Received(native)
 	}
 	first := <-made

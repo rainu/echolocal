@@ -12,11 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ygelfand/echolocal/internal/component"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
 	setting "github.com/ygelfand/libcountertop/pkg/settings"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/component"
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 type nodeDAVMemory struct{ value schema.Frontend }
@@ -30,9 +31,13 @@ func TestNodeWebDAVUsesSharedAccessControlAndGrant(t *testing.T) {
 	}
 	component.Settings = setting.Registry{}
 	m := &nodeDAVMemory{value: schema.Frontend{Password: "owner-test"}}
-	api := webapi.New(webapi.Options{Settings: m, Registry: &component.Settings, Pages: map[string]http.Handler{
-		"webdav": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(207) }),
-	}})
+	api := webapi.New(
+		webapi.Options{Settings: m, Registry: &component.Settings, Pages: map[string]http.Handler{
+			"webdav": http.HandlerFunc(
+				func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(207) },
+			),
+		}},
+	)
 	component.Settings.Add(api.Controls())
 	a := connection.NewNodeAccess(filepath.Join(t.TempDir(), "permissions"))
 	registerNodeSettings(a)
@@ -54,7 +59,8 @@ func TestNodeWebDAVUsesSharedAccessControlAndGrant(t *testing.T) {
 		}
 		out, err := invoke(cmd, raw)
 		data, _ := json.Marshal(out)
-		if err != nil || !strings.Contains(string(data), "webdav") || strings.Contains(string(data), "password") {
+		if err != nil || !strings.Contains(string(data), "webdav") ||
+			strings.Contains(string(data), "password") {
 			t.Fatal("discovery", cmd, err, string(data))
 		}
 	}
@@ -62,7 +68,10 @@ func TestNodeWebDAVUsesSharedAccessControlAndGrant(t *testing.T) {
 		t.Fatal("default must remain disabled")
 	}
 	for _, v := range []string{"on", "off"} {
-		if _, err := invoke("set", `{"domain":"access","name":"webdav","value":"`+v+`"}`); err != nil {
+		if _, err := invoke(
+			"set",
+			`{"domain":"access","name":"webdav","value":"`+v+`"}`,
+		); err != nil {
 			t.Fatal(err)
 		}
 		out, err := invoke("get", `{"domain":"access","name":"webdav"}`)
@@ -80,12 +89,18 @@ func TestNodeWebDAVUsesSharedAccessControlAndGrant(t *testing.T) {
 	if _, err := invoke("set", `{"domain":"access","name":"webdav","value":"true"}`); err == nil {
 		t.Fatal("invalid toggle accepted")
 	}
-	if _, err := invoke("import", `{"values":{"access":{"webdav":"on"}}}`); err != nil || !api.WebDAVEnabled() {
+	if _, err := invoke(
+		"import",
+		`{"values":{"access":{"webdav":"on"}}}`,
+	); err != nil ||
+		!api.WebDAVEnabled() {
 		t.Fatal("import", err)
 	}
 	out, err := invoke("export", "{}")
 	data, _ := json.Marshal(out)
-	if err != nil || !strings.Contains(string(data), `"webdav":"on"`) || strings.Contains(string(data), "password") || strings.Contains(string(data), "owner-test") {
+	if err != nil || !strings.Contains(string(data), `"webdav":"on"`) ||
+		strings.Contains(string(data), "password") ||
+		strings.Contains(string(data), "owner-test") {
 		t.Fatal("export", err, string(data))
 	}
 	if err := api.SetWebDAV(false); err != nil {
@@ -100,7 +115,11 @@ func TestNodeWebDAVUsesSharedAccessControlAndGrant(t *testing.T) {
 		if cmd == "set" {
 			raw = `{"domain":"access","name":"password","value":"replacement"}`
 		}
-		if _, err := invoke(cmd, raw); err == nil || !strings.HasPrefix(err.Error(), "setting_excluded:") {
+		if _, err := invoke(
+			cmd,
+			raw,
+		); err == nil ||
+			!strings.HasPrefix(err.Error(), "setting_excluded:") {
 			t.Fatal("password boundary", cmd, err)
 		}
 	}

@@ -41,10 +41,14 @@ func TestAutomationSessionsPaginationAndFailure(t *testing.T) {
 		`{"sessions":[{"key":"agent:test:one","label":"Duplicate"},{"key":"invalid","label":"Skip"},{"key":"agent:other:three","derivedTitle":"Third"},{"key":"agent:test:four"}]}`,
 	}}
 	rows, err := AutomationSessions(context.Background(), f)
-	if err != nil || len(rows) != 4 || rows[0].ID != "agent:test:one" || rows[1].Name != "Second" || rows[2].Name != "Third" || rows[3].Name == "" || strings.Contains(rows[3].Name, "agent:") {
+	if err != nil || len(rows) != 4 || rows[0].ID != "agent:test:one" || rows[1].Name != "Second" ||
+		rows[2].Name != "Third" ||
+		rows[3].Name == "" ||
+		strings.Contains(rows[3].Name, "agent:") {
 		t.Fatalf("rows=%+v err=%v", rows, err)
 	}
-	if len(f.calls) != 2 || f.calls[1]["offset"] != 2 || f.calls[0]["includeDerivedTitles"] != true {
+	if len(f.calls) != 2 || f.calls[1]["offset"] != 2 ||
+		f.calls[0]["includeDerivedTitles"] != true {
 		t.Fatal(f.calls)
 	}
 	for _, f := range []*automationRPC{
@@ -61,7 +65,10 @@ func TestAutomationSessionsPaginationAndFailure(t *testing.T) {
 			t.Fatalf("partial success: %+v %v", rows, err)
 		}
 	}
-	rows, err = AutomationSessions(context.Background(), &automationRPC{pages: []string{`{"sessions":[]}`}})
+	rows, err = AutomationSessions(
+		context.Background(),
+		&automationRPC{pages: []string{`{"sessions":[]}`}},
+	)
 	if err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
@@ -89,14 +96,17 @@ func TestAutomationOverridesIndependentAndNeverPersist(t *testing.T) {
 		{"agent:other:chosen", "One call only", "agent:other:chosen", "One call only"},
 	} {
 		v, err := automationTarget(s.Get(0), false, tc.id, tc.prompt)
-		if err != nil || v.Context != tc.wantID || v.GreetingPrompt != tc.wantPrompt || v.Provider != original.Provider || v.Model != original.Model {
+		if err != nil || v.Context != tc.wantID || v.GreetingPrompt != tc.wantPrompt ||
+			v.Provider != original.Provider ||
+			v.Model != original.Model {
 			t.Fatal(v, err)
 		}
 	}
 	fresh := original
 	fresh.Resume = false
 	v, err := automationTarget(fresh, false, "", "Transient")
-	if err != nil || v.Context == original.Context || !strings.HasPrefix(v.Context, "agent:test:echolocal-") {
+	if err != nil || v.Context == original.Context ||
+		!strings.HasPrefix(v.Context, "agent:test:echolocal-") {
 		t.Fatal(v, err)
 	}
 	after, _ := os.ReadFile(p)
@@ -120,7 +130,13 @@ func TestAutomationBusyDoesNotTouchExistingConversation(t *testing.T) {
 	defer cancel()
 	m := &Manager{active: true, generation: 17, cancel: cancel}
 	for i := 0; i < 4; i++ {
-		if err := m.StartAutomation(context.Background(), "invalid", "", false); err == nil || err.Error() != "talk_already_active" {
+		if err := m.StartAutomation(
+			context.Background(),
+			"invalid",
+			"",
+			false,
+		); err == nil ||
+			err.Error() != "talk_already_active" {
 			t.Fatal(err)
 		}
 	}
@@ -128,7 +144,13 @@ func TestAutomationBusyDoesNotTouchExistingConversation(t *testing.T) {
 		t.Fatal("active conversation changed")
 	}
 	m.active = false
-	if err := m.StartAutomation(context.Background(), "", "", true); err == nil || err.Error() != "talk_assistant_busy" {
+	if err := m.StartAutomation(
+		context.Background(),
+		"",
+		"",
+		true,
+	); err == nil ||
+		err.Error() != "talk_assistant_busy" {
 		t.Fatal(err)
 	}
 }

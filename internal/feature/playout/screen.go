@@ -8,6 +8,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/display/geometry"
 	"github.com/ygelfand/libcountertop/pkg/display/playoutscreen"
 	"github.com/ygelfand/libcountertop/pkg/display/video"
+	"github.com/ygelfand/libcountertop/pkg/media/playback"
 	"github.com/ygelfand/libcountertop/pkg/media/playout"
 	"github.com/ygelfand/libcountertop/pkg/media/videostream"
 
@@ -16,9 +17,14 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 )
 
-func screen() playout.Screen {
+func screen(navigation ...*playback.Navigation) playout.Screen {
+	var nav *playback.Navigation
+	if len(navigation) > 0 {
+		nav = navigation[0]
+	}
 	return playoutscreen.New(playoutscreen.Options{
-		NewPage: videoplayer.NewPage,
+		Navigation: nav,
+		NewPage:    videoplayer.NewPage,
 		NewUnder: func() *videostream.Beneath {
 			return &videostream.Beneath{
 				Rotation: func() geometry.Orientation { return display.Get().Orientation() },

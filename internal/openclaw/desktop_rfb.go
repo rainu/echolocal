@@ -97,7 +97,13 @@ func rfbHandshake(p desktopWire, password string, w, h int) error {
 	_, err = p.Write(append(header, name...))
 	return err
 }
-func readRFBEvents(ctx context.Context, p desktopWire, out chan<- rfbEvent, inputs ...DesktopInput) error {
+
+func readRFBEvents(
+	ctx context.Context,
+	p desktopWire,
+	out chan<- rfbEvent,
+	inputs ...DesktopInput,
+) error {
 	send := func(e rfbEvent) error {
 		select {
 		case out <- e:
@@ -152,7 +158,12 @@ func readRFBEvents(ctx context.Context, p desktopWire, out chan<- rfbEvent, inpu
 				inputs[0].Key(ctx, b[0] != 0, binary.BigEndian.Uint32(b[3:]))
 			}
 			if kind[0] == 5 {
-				inputs[0].Pointer(ctx, b[0], int(binary.BigEndian.Uint16(b[1:])), int(binary.BigEndian.Uint16(b[3:])))
+				inputs[0].Pointer(
+					ctx,
+					b[0],
+					int(binary.BigEndian.Uint16(b[1:])),
+					int(binary.BigEndian.Uint16(b[3:])),
+				)
 			}
 		}
 		if kind[0] == 0 || kind[0] == 2 || kind[0] == 3 {
@@ -164,7 +175,9 @@ func readRFBEvents(ctx context.Context, p desktopWire, out chan<- rfbEvent, inpu
 }
 
 func validRFBFormat(f []byte) bool {
-	if len(f) != 16 || (f[0] != 8 && f[0] != 16 && f[0] != 32) || f[1] == 0 || f[1] > f[0] || f[2] > 1 || f[3] != 1 {
+	if len(f) != 16 || (f[0] != 8 && f[0] != 16 && f[0] != 32) || f[1] == 0 || f[1] > f[0] ||
+		f[2] > 1 ||
+		f[3] != 1 {
 		return false
 	}
 	var used uint64
@@ -190,7 +203,9 @@ func rfbRaw(img *image.RGBA, f []byte) []byte {
 			off := img.PixOffset(x, y)
 			var v uint32
 			for c := 0; c < 3; c++ {
-				v |= uint32(uint64(img.Pix[off+c])*uint64(binary.BigEndian.Uint16(f[4+c*2:]))/255) << f[10+c]
+				v |= uint32(
+					uint64(img.Pix[off+c])*uint64(binary.BigEndian.Uint16(f[4+c*2:]))/255,
+				) << f[10+c]
 			}
 			at := (y*img.Bounds().Dx() + x) * bpp
 			for j := 0; j < bpp; j++ {
@@ -252,7 +267,16 @@ func compactLength(n int) []byte {
 	}
 	return b
 }
-func serveDesktop(ctx context.Context, p desktopWire, password string, w, h int, capture func(context.Context) (image.Image, error), frame func(), inputs ...DesktopInput) error {
+
+func serveDesktop(
+	ctx context.Context,
+	p desktopWire,
+	password string,
+	w, h int,
+	capture func(context.Context) (image.Image, error),
+	frame func(),
+	inputs ...DesktopInput,
+) error {
 	if err := rfbHandshake(p, password, w, h); err != nil {
 		return err
 	}
@@ -312,8 +336,16 @@ func serveDesktop(ctx context.Context, p desktopWire, password string, w, h int,
 				}
 				cursorPending = cursor
 			case 3:
-				x, y := int(binary.BigEndian.Uint16(e.data[1:])), int(binary.BigEndian.Uint16(e.data[3:]))
-				rw, rh := int(binary.BigEndian.Uint16(e.data[5:])), int(binary.BigEndian.Uint16(e.data[7:]))
+				x, y := int(
+					binary.BigEndian.Uint16(e.data[1:]),
+				), int(
+					binary.BigEndian.Uint16(e.data[3:]),
+				)
+				rw, rh := int(
+					binary.BigEndian.Uint16(e.data[5:]),
+				), int(
+					binary.BigEndian.Uint16(e.data[7:]),
+				)
 				if x > w || y > h || rw > w-x || rh > h-y {
 					return errors.New("rfb_rectangle")
 				}

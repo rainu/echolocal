@@ -2,26 +2,37 @@ package avatarlab
 
 import (
 	"errors"
+	"math"
+	"strconv"
+	"sync"
+
+	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
+	"github.com/ygelfand/libcountertop/pkg/say"
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/board"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
-	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
-	"github.com/ygelfand/libcountertop/pkg/say"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
-	"math"
-	"strconv"
-	"sync"
 )
 
 func NewTable() *setting.Table[config.Avatar] {
-	rows := []setting.Setting[config.Avatar]{{Name: "path", Kind: setting.Text, Group: "model", Icon: "mdi:account", Read: func(c *config.Avatar) string { return c.Path }, Write: func(c *config.Avatar, v string) error {
-		if err := avatar.ValidatePath(v); err != nil {
-			return errors.New(avatar.Text(say.Chosen(), "invalid_path"))
-		}
-		c.Path = v
-		return nil
-	}}}
+	rows := []setting.Setting[config.Avatar]{
+		{
+			Name:  "path",
+			Kind:  setting.Text,
+			Group: "model",
+			Icon:  "mdi:account",
+			Read:  func(c *config.Avatar) string { return c.Path },
+			Write: func(c *config.Avatar, v string) error {
+				if err := avatar.ValidatePath(v); err != nil {
+					return errors.New(avatar.Text(say.Chosen(), "invalid_path"))
+				}
+				c.Path = v
+				return nil
+			},
+		},
+	}
 
 	for _, f := range []struct {
 		name     string
@@ -31,61 +42,92 @@ func NewTable() *setting.Table[config.Avatar] {
 		{"blink", func(a *config.Avatar) *bool { return &a.BlinkDisabled }},
 		{"animation", func(a *config.Avatar) *bool { return &a.AnimationDisabled }},
 	} {
-		rows = append(rows, setting.Setting[config.Avatar]{Name: f.name, Kind: setting.Toggle, Group: "presentation", Icon: "mdi:account",
-			Read: func(a *config.Avatar) string { return setting.OnOff(!*f.disabled(a)) },
+		rows = append(
+			rows,
+			setting.Setting[config.Avatar]{
+				Name:  f.name,
+				Kind:  setting.Toggle,
+				Group: "presentation",
+				Icon:  "mdi:account",
+				Read:  func(a *config.Avatar) string { return setting.OnOff(!*f.disabled(a)) },
+				Write: func(a *config.Avatar, v string) error {
+					on, ok := setting.Boolean(v)
+					if !ok {
+						return errors.New(avatar.Text(say.Chosen(), "toggle_invalid"))
+					}
+					*f.disabled(a) = !on
+					return nil
+				},
+			},
+		)
+	}
+	rows = append(
+		rows,
+		setting.Setting[config.Avatar]{
+			Name:  "mouth_intensity",
+			Kind:  setting.Number,
+			Group: "presentation",
+			Icon:  "mdi:account-voice",
+			Min:   0,
+			Max:   config.AvatarMouthIntensityMax,
+			Unit:  "%",
+			Read:  func(a *config.Avatar) string { return strconv.Itoa(a.MouthPercent()) },
 			Write: func(a *config.Avatar, v string) error {
-				on, ok := setting.Boolean(v)
-				if !ok {
-					return errors.New(avatar.Text(say.Chosen(), "toggle_invalid"))
+				n, err := strconv.Atoi(v)
+				if err != nil || n < 0 || n > config.AvatarMouthIntensityMax {
+					return errors.New(avatar.Text(say.Chosen(), "mouth_intensity_invalid"))
 				}
-				*f.disabled(a) = !on
+				a.MouthIntensity = &n
 				return nil
 			},
-		})
-	}
-	rows = append(rows, setting.Setting[config.Avatar]{Name: "mouth_intensity", Kind: setting.Number, Group: "presentation", Icon: "mdi:account-voice", Min: 0, Max: config.AvatarMouthIntensityMax, Unit: "%",
-		Read: func(a *config.Avatar) string { return strconv.Itoa(a.MouthPercent()) },
-		Write: func(a *config.Avatar, v string) error {
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 0 || n > config.AvatarMouthIntensityMax {
-				return errors.New(avatar.Text(say.Chosen(), "mouth_intensity_invalid"))
-			}
-			a.MouthIntensity = &n
-			return nil
-		}})
+		},
+	)
 	rows = append(rows, compositionSettings()...)
-	return setting.NewTable("avatar", []setting.Group{"model", "presentation", "composition"}, rows, setting.Messages{
-		Text: func(k string) string {
-			if key, ok := presentationMessage(k); ok {
-				return avatar.Text(say.Chosen(), key)
-			}
-			switch k {
-			case "avatar.group.model":
-				return avatar.Text(say.Chosen(), "title")
-			case "avatar.setting.path", "avatar.entity.path":
-				return avatar.Text(say.Chosen(), "path")
-			case "avatar.help.path":
-				return avatar.Text(say.Chosen(), "help")
-			case "avatar.reset.path":
-				return avatar.Text(say.Chosen(), "default")
-			case "avatar.example.path":
-				return "/data/local/tmp/avatar.vrm"
-			}
-			return k
+	return setting.NewTable(
+		"avatar",
+		[]setting.Group{"model", "presentation", "composition"},
+		rows,
+		setting.Messages{
+			Text: func(k string) string {
+				if key, ok := presentationMessage(k); ok {
+					return avatar.Text(say.Chosen(), key)
+				}
+				switch k {
+				case "avatar.group.model":
+					return avatar.Text(say.Chosen(), "title")
+				case "avatar.setting.path", "avatar.entity.path":
+					return avatar.Text(say.Chosen(), "path")
+				case "avatar.help.path":
+					return avatar.Text(say.Chosen(), "help")
+				case "avatar.reset.path":
+					return avatar.Text(say.Chosen(), "default")
+				case "avatar.example.path":
+					return "/data/local/tmp/avatar.vrm"
+				}
+				return k
+			},
+			Missing: func(k string) bool {
+				if _, ok := presentationMessage(k); ok {
+					return false
+				}
+				return k != "avatar.help.path" && k != "avatar.reset.path" &&
+					k != "avatar.group.model" &&
+					k != "avatar.setting.path" &&
+					k != "avatar.entity.path" &&
+					k != "avatar.example.path"
+			},
 		},
-		Missing: func(k string) bool {
-			if _, ok := presentationMessage(k); ok {
-				return false
-			}
-			return k != "avatar.help.path" && k != "avatar.reset.path" && k != "avatar.group.model" && k != "avatar.setting.path" && k != "avatar.entity.path" && k != "avatar.example.path"
-		},
-	})
+	)
 }
 
 var controls = sync.OnceValue(func() *setting.Controls[config.Avatar] {
-	c := &setting.Controls[config.Avatar]{Table: NewTable(), Read: config.AvatarSection.Read, Save: func(s setting.Setting[config.Avatar], v string) error {
-		return setting.Store(config.AvatarSection, s, v)
-	}}
+	c := &setting.Controls[config.Avatar]{
+		Table: NewTable(),
+		Read:  config.AvatarSection.Read,
+		Save: func(s setting.Setting[config.Avatar], v string) error {
+			return setting.Store(config.AvatarSection, s, v)
+		},
+	}
 	component.Settings.Add(c)
 	return c
 })
@@ -119,7 +161,8 @@ func presentationMessage(k string) (string, bool) {
 			}
 		}
 	}
-	if k == "avatar.group.background" || k == "avatar.setting.background" || k == "avatar.entity.background" {
+	if k == "avatar.group.background" || k == "avatar.setting.background" ||
+		k == "avatar.entity.background" {
 		return "background", true
 	}
 	if k == "avatar.help.background" {
@@ -151,7 +194,17 @@ func presentationMessage(k string) (string, bool) {
 // Options always reads the same presentation used by the owner settings API.
 func Options(a config.Avatar) avatar.Options {
 	a = a.Presentation()
-	return avatar.Options{MouthIntensity: float64(a.MouthPercent()) / 100, Idle: !a.IdleDisabled, Blink: !a.BlinkDisabled, Animation: !a.AnimationDisabled, Zoom: float64(a.Zoom) / 100, Yaw: float64(a.Yaw), Pitch: float64(a.Pitch), PanX: float64(a.X) / 100, PanY: float64(a.Y) / 100}
+	return avatar.Options{
+		MouthIntensity: float64(a.MouthPercent()) / 100,
+		Idle:           !a.IdleDisabled,
+		Blink:          !a.BlinkDisabled,
+		Animation:      !a.AnimationDisabled,
+		Zoom:           float64(a.Zoom) / 100,
+		Yaw:            float64(a.Yaw),
+		Pitch:          float64(a.Pitch),
+		PanX:           float64(a.X) / 100,
+		PanY:           float64(a.Y) / 100,
+	}
 }
 func SavePresentation(o avatar.Options) error {
 	return config.AvatarSection.Update(func(a *config.Avatar) { applyPresentation(a, o) })

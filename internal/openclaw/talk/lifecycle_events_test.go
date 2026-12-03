@@ -36,7 +36,15 @@ func observedController() (*Controller, *lifecycleTrace) {
 
 func TestLifecycleReadinessAndCompletedTeardown(t *testing.T) {
 	c, l := observedController()
-	entered, ready, closing, released := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	entered, ready, closing, released := make(
+		chan struct{},
+	), make(
+		chan struct{},
+	), make(
+		chan struct{},
+	), make(
+		chan struct{},
+	)
 	b := &backend{open: func(ctx context.Context) error { close(entered); <-ready; return nil },
 		close: func() error { close(closing); <-released; return nil }}
 	done := make(chan error, 1)
@@ -180,7 +188,12 @@ func TestLifecycleRecoveryKeepsLogicalTalkUntilFinalEnd(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	made := make(chan *recoveryFake, 2)
-	r := &Recovery{delays: []time.Duration{time.Millisecond}, Ended: cancel, Failed: cancel, State: func(s State) { c.Activity(s) }}
+	r := &Recovery{
+		delays: []time.Duration{time.Millisecond},
+		Ended:  cancel,
+		Failed: cancel,
+		State:  func(s State) { c.Activity(s) },
+	}
 	r.Factory = func(_ context.Context, _ bool, fail, end func()) (RecoveryBackend, error) {
 		b := &recoveryFake{retryable: true, fail: fail, end: end}
 		made <- b
@@ -219,7 +232,15 @@ func TestLifecycleLaterActivationsRemainOrdered(t *testing.T) {
 
 func TestLifecycleCloseDuringOpenFencesLateReadiness(t *testing.T) {
 	c, l := observedController()
-	opening, ready, closing, released := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	opening, ready, closing, released := make(
+		chan struct{},
+	), make(
+		chan struct{},
+	), make(
+		chan struct{},
+	), make(
+		chan struct{},
+	)
 	b := &backend{open: func(context.Context) error { close(opening); <-ready; return nil },
 		close: func() error { close(closing); <-released; return nil }}
 	started := make(chan error, 1)

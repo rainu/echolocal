@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/gen2brain/webp"
+
 	"github.com/ygelfand/echolocal/internal/devicefs"
 )
 
@@ -141,7 +142,8 @@ func webPBudget(data []byte) (w, h, frames, loops int, delays []int, err error) 
 			d := le24(b[12:15])
 			duration += d
 			frames++
-			if d < MinSceneDelayMS || d > 10000 || duration > MaxSceneDurationMS || frames > MaxSceneFrames {
+			if d < MinSceneDelayMS || d > 10000 || duration > MaxSceneDurationMS ||
+				frames > MaxSceneFrames {
 				err = limit
 				return
 			}

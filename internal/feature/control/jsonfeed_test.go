@@ -5,14 +5,16 @@ package control
 import (
 	"context"
 	"encoding/json"
-	"github.com/ygelfand/echolocal/internal/component"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	"github.com/ygelfand/libcountertop/pkg/media/photos"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/media/photos"
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/component"
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 func TestNodeJSONFeedPolicyAllowsURLAndExplicitSelection(t *testing.T) {
@@ -32,14 +34,27 @@ func TestNodeJSONFeedURLReadWriteRoundTrip(t *testing.T) {
 	}
 	component.Settings = setting.Registry{}
 	config := schema.DefaultPhotos()
-	component.Settings.Add(&photos.Controls{Table: photos.NewTable(), Read: func() schema.Photos { return config }, Save: func(row photos.Setting, value string) error { return row.Write(&config, value) }})
+	component.Settings.Add(
+		&photos.Controls{
+			Table: photos.NewTable(),
+			Read:  func() schema.Photos { return config },
+			Save:  func(row photos.Setting, value string) error { return row.Write(&config, value) },
+		},
+	)
 	access := connection.NewNodeAccess(filepath.Join(t.TempDir(), "permissions"))
 	registerNodeSettings(access)
 	invoke := func(command, raw string) (any, error) {
-		return access.Execute(context.Background(), "echolocal.settings."+command, json.RawMessage(raw))
+		return access.Execute(
+			context.Background(),
+			"echolocal.settings."+command,
+			json.RawMessage(raw),
+		)
 	}
 	const url = "https://example.com/feed?token=ordinary-test-value"
-	if _, err := invoke("set", `{"domain":"photos","name":"feed.url","value":"`+url+`"}`); err != nil {
+	if _, err := invoke(
+		"set",
+		`{"domain":"photos","name":"feed.url","value":"`+url+`"}`,
+	); err != nil {
 		t.Fatal(err)
 	}
 	value, err := invoke("get", `{"domain":"photos","name":"feed.url"}`)
@@ -52,13 +67,21 @@ func TestNodeJSONFeedURLReadWriteRoundTrip(t *testing.T) {
 		t.Fatal("ordinary URL missing from export", err)
 	}
 	before := config.Feed.URL
-	if _, err := invoke("set", `{"domain":"photos","name":"feed.url","value":"file:///invalid"}`); err == nil || config.Feed.URL != before {
+	if _, err := invoke(
+		"set",
+		`{"domain":"photos","name":"feed.url","value":"file:///invalid"}`,
+	); err == nil ||
+		config.Feed.URL != before {
 		t.Fatal("invalid URL saved")
 	}
 	if err := access.SetGrants(map[string]bool{"settings": false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := invoke("get", `{"domain":"photos","name":"feed.url"}`); err == nil || err.Error() != "permission_denied" {
+	if _, err := invoke(
+		"get",
+		`{"domain":"photos","name":"feed.url"}`,
+	); err == nil ||
+		err.Error() != "permission_denied" {
 		t.Fatal("URL bypassed settings grant", err)
 	}
 }

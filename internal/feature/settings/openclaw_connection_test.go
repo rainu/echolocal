@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ygelfand/echolocal/internal/openclaw"
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 func TestCombinedConnectionMenuHasOneSecretFieldAndBothStatuses(t *testing.T) {
@@ -33,7 +34,8 @@ func TestCombinedConnectionMenuHasOneSecretFieldAndBothStatuses(t *testing.T) {
 		if len(rows) != 10 || len(acts) != 10 {
 			t.Fatal("combined form missing rows")
 		}
-		if rows[0].Value != clawState("disconnected") || rows[1].Value != clawState("disconnected") {
+		if rows[0].Value != clawState("disconnected") ||
+			rows[1].Value != clawState("disconnected") {
 			t.Fatal("both connection states not shown")
 		}
 		passwords := 0

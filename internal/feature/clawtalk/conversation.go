@@ -3,12 +3,14 @@
 package clawtalk
 
 import (
-	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
+	"time"
+
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
 	"github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/say"
-	"time"
+
+	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func (m *Manager) captionOwned(generation uint64, role, text, id string) {
@@ -20,7 +22,9 @@ func (m *Manager) captionOwned(generation uint64, role, text, id string) {
 	}
 }
 func microphoneLive(active bool, a *deviceAudio, now int64) bool {
-	return active && a != nil && a.ctx.Err() == nil && !a.inputMuted.Load() && a.lastCaptureMS.Load() > 0 && now-a.lastCaptureMS.Load() < 500
+	return active && a != nil && a.ctx.Err() == nil && !a.inputMuted.Load() &&
+		a.lastCaptureMS.Load() > 0 &&
+		now-a.lastCaptureMS.Load() < 500
 }
 func captionRows(entries []talk.Caption) []menu.Row {
 	// Newest-first keeps the current turn visible without stealing scroll focus.
@@ -59,7 +63,10 @@ func (m *Manager) conversationPage() *CaptionPage {
 		if state == talk.Muted {
 			stateLabel = say.T("camera.muted")
 		}
-		rows := []menu.Row{{Label: stateLabel, Hint: say.T("clawtalk.end_hint"), Kind: menu.Plain}, {Label: say.T(micKey), Hint: say.T("clawtalk.caption_hint"), Kind: menu.Plain}}
+		rows := []menu.Row{
+			{Label: stateLabel, Hint: say.T("clawtalk.end_hint"), Kind: menu.Plain},
+			{Label: say.T(micKey), Hint: say.T("clawtalk.caption_hint"), Kind: menu.Plain},
+		}
 		calls := m.captions.Snapshot()
 		var entries []talk.Caption
 		for _, c := range calls {
@@ -71,47 +78,76 @@ func (m *Manager) conversationPage() *CaptionPage {
 		rows = append(rows, captionRows(entries)...)
 		return rows, make([]func(int), len(rows))
 	}, Actions: []shell.Action{
-		{Label: say.T("clawtalk.history"), MinHeight: 64, Do: func() { shellfeature.Get().Push(m.HistoryPage()) }},
+		{
+			Label:     say.T("clawtalk.history"),
+			MinHeight: 64,
+			Do:        func() { shellfeature.Get().Push(m.HistoryPage()) },
+		},
 		{Label: say.T("clawtalk.end"), MinHeight: 72, Role: shell.Danger, Do: func() { m.Stop() }},
 	}}}
 }
 
 // HistoryPage only exposes this device's bounded in-memory caption cache.
 func (m *Manager) HistoryPage() *shell.Page {
-	return &shell.Page{Title: say.T("clawtalk.history"), Actions: append(m.historyEndActions(), m.deleteHistoryAction(0)), Build: func() ([]menu.Row, []func(int)) {
-		calls := m.captions.Snapshot()
-		rows := []menu.Row{}
-		for i := len(calls) - 1; i >= 0; i-- {
-			generation, started := calls[i].Generation, calls[i].Started
-			rows = append(rows, menu.Row{Label: started.Local().Format("15:04:05"), Kind: menu.Chevron, Open: func() menu.View {
-				return &CaptionPage{&shell.Page{Title: started.Local().Format("15:04:05"), Actions: append(m.historyEndActions(), m.deleteHistoryAction(generation)), Build: func() ([]menu.Row, []func(int)) {
-					var entries []talk.Caption
-					for _, c := range m.captions.Snapshot() {
-						if c.Generation == generation {
-							entries = c.Entries
-							break
-						}
-					}
-					finals := entries[:0]
-					for _, e := range entries {
-						if !e.Provisional {
-							finals = append(finals, e)
-						}
-					}
-					rows := captionRows(finals)
-					return rows, make([]func(int), len(rows))
-				}}}
-			}})
-		}
-		if len(rows) == 0 {
-			rows = append(rows, menu.Row{Label: say.T("clawtalk.caption_empty"), Kind: menu.Plain})
-		}
-		return rows, make([]func(int), len(rows))
-	}}
+	return &shell.Page{
+		Title:   say.T("clawtalk.history"),
+		Actions: append(m.historyEndActions(), m.deleteHistoryAction(0)),
+		Build: func() ([]menu.Row, []func(int)) {
+			calls := m.captions.Snapshot()
+			rows := []menu.Row{}
+			for i := len(calls) - 1; i >= 0; i-- {
+				generation, started := calls[i].Generation, calls[i].Started
+				rows = append(
+					rows,
+					menu.Row{
+						Label: started.Local().Format("15:04:05"),
+						Kind:  menu.Chevron,
+						Open: func() menu.View {
+							return &CaptionPage{
+								&shell.Page{
+									Title: started.Local().Format("15:04:05"),
+									Actions: append(
+										m.historyEndActions(),
+										m.deleteHistoryAction(generation),
+									),
+									Build: func() ([]menu.Row, []func(int)) {
+										var entries []talk.Caption
+										for _, c := range m.captions.Snapshot() {
+											if c.Generation == generation {
+												entries = c.Entries
+												break
+											}
+										}
+										finals := entries[:0]
+										for _, e := range entries {
+											if !e.Provisional {
+												finals = append(finals, e)
+											}
+										}
+										rows := captionRows(finals)
+										return rows, make([]func(int), len(rows))
+									},
+								},
+							}
+						},
+					},
+				)
+			}
+			if len(rows) == 0 {
+				rows = append(
+					rows,
+					menu.Row{Label: say.T("clawtalk.caption_empty"), Kind: menu.Plain},
+				)
+			}
+			return rows, make([]func(int), len(rows))
+		},
+	}
 }
 
 func (m *Manager) historyEndActions() []shell.Action {
-	return []shell.Action{{Label: say.T("clawtalk.end"), MinHeight: 72, Role: shell.Danger, Do: func() { m.Stop() }}}
+	return []shell.Action{
+		{Label: say.T("clawtalk.end"), MinHeight: 72, Role: shell.Danger, Do: func() { m.Stop() }},
+	}
 }
 
 // Show opens the current/last display without starting audio or a new session.
@@ -123,16 +159,29 @@ func (m *Manager) deleteHistoryAction(generation uint64) shell.Action {
 		key = "clawtalk.delete_all"
 	}
 	return shell.Action{Label: say.T(key), MinHeight: 64, Role: shell.Danger, Do: func() {
-		shellfeature.Get().Push(&shell.Page{Title: say.T(key), Build: func() ([]menu.Row, []func(int)) {
-			return []menu.Row{{Label: say.T("clawtalk.history_local"), Hint: say.T("clawtalk.delete_hint"), Kind: menu.Plain}}, []func(int){nil}
-		}, Actions: []shell.Action{
-			{Label: say.T("openclaw.action.cancel"), MinHeight: 64, Do: func() { shellfeature.Get().Pop() }},
-			{Label: say.T(key), MinHeight: 64, Role: shell.Danger, Do: func() {
-				m.DeleteConfigurationHistory(generation)
-				shellfeature.Get().Pop()
-				shellfeature.Get().Redraw()
-			}},
-		}})
+		shellfeature.Get().
+			Push(&shell.Page{Title: say.T(key), Build: func() ([]menu.Row, []func(int)) {
+				return []menu.Row{
+					{
+						Label: say.T("clawtalk.history_local"),
+						Hint:  say.T("clawtalk.delete_hint"),
+						Kind:  menu.Plain,
+					},
+				}, []func(int){
+					nil,
+				}
+			}, Actions: []shell.Action{
+				{
+					Label:     say.T("openclaw.action.cancel"),
+					MinHeight: 64,
+					Do:        func() { shellfeature.Get().Pop() },
+				},
+				{Label: say.T(key), MinHeight: 64, Role: shell.Danger, Do: func() {
+					m.DeleteConfigurationHistory(generation)
+					shellfeature.Get().Pop()
+					shellfeature.Get().Redraw()
+				}},
+			}})
 	}}
 }
 

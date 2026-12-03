@@ -18,7 +18,9 @@ func (a *App) SyncTalk() {
 	}
 	s, id := a.followTalk()
 	a.mu.Lock()
-	changed := !a.state.FollowingTalk || a.state.Selected.Key != s.Key || a.state.Selected.SessionID != s.SessionID || a.state.TalkGeneration != id
+	changed := !a.state.FollowingTalk || a.state.Selected.Key != s.Key ||
+		a.state.Selected.SessionID != s.SessionID ||
+		a.state.TalkGeneration != id
 	a.state.FollowingTalk = true
 	a.state.Talk = id != 0
 	if changed {

@@ -4,7 +4,17 @@ package gui
 
 import (
 	"fmt"
+	"math"
+	"sync/atomic"
+	"time"
+
 	gogui "github.com/go-gui-org/go-gui/gui"
+	sharedapps "github.com/ygelfand/libcountertop/pkg/display/apps"
+	"github.com/ygelfand/libcountertop/pkg/display/screens"
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/display/widgets"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
@@ -16,14 +26,6 @@ import (
 	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/hardware/mic"
 	"github.com/ygelfand/echolocal/internal/layout"
-	sharedapps "github.com/ygelfand/libcountertop/pkg/display/apps"
-	"github.com/ygelfand/libcountertop/pkg/display/screens"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
-	"github.com/ygelfand/libcountertop/pkg/display/widgets"
-	"github.com/ygelfand/libcountertop/pkg/say"
-	"math"
-	"sync/atomic"
-	"time"
 )
 
 type avatarLabController interface {
@@ -97,7 +99,12 @@ func extendAvatar(look *widgets.UI, o *screens.Options, _ func() *screens.App) {
 	if component.Board().Codename != "athena" {
 		return
 	}
-	c := avatar.New(layout.AvatarDir, func() (<-chan []int16, func()) { return mic.Get().ListenUnleveled("avatar") }, privacy.Get().MicMuted, featureshell.Get().Redraw)
+	c := avatar.New(
+		layout.AvatarDir,
+		func() (<-chan []int16, func()) { return mic.Get().ListenUnleveled("avatar") },
+		privacy.Get().MicMuted,
+		featureshell.Get().Redraw,
+	)
 	c.SetSource(func() string { return config.AvatarSection.Read().Path })
 
 	avatarlab.Controls()
@@ -114,7 +121,8 @@ func extendAvatar(look *widgets.UI, o *screens.Options, _ func() *screens.App) {
 		v.load()
 		featureshell.Get().Push(v)
 	}
-	apps.Get().Add(sharedapps.App{ID: "vrm-test", Name: func() string { return avatarWords("Avatar Lab", "Avatar-Labor") }, Icon: "mdi:flask", Open: open})
+	apps.Get().
+		Add(sharedapps.App{ID: "vrm-test", Name: func() string { return avatarWords("Avatar Lab", "Avatar-Labor") }, Icon: "mdi:flask", Open: open})
 	settings.RegisterAvatar(func() sharedshell.View { return v })
 	o.Views = append(o.Views, func(view sharedshell.View) *screens.Screen {
 		if view != v {
@@ -152,10 +160,30 @@ func avatarButton(id, label string, selected, disabled bool, do func()) gogui.Vi
 	if id == "avatar-save" {
 		a11y.A11YLabel = avatar.Text(say.Chosen(), "save_expression")
 	}
-	return gogui.Button(gogui.ButtonCfg{ID: id, A11YCfg: a11y, MinHeight: 48, Sizing: gogui.FillFit, Color: color, Disabled: disabled, Content: []gogui.View{gogui.Text(gogui.TextCfg{Text: label, TextStyle: st, Mode: gogui.TextModeWrap})}, OnClick: func(e gogui.EventCtx) { do(); e.Window.InvalidateLayout() }})
+	return gogui.Button(
+		gogui.ButtonCfg{
+			ID:        id,
+			A11YCfg:   a11y,
+			MinHeight: 48,
+			Sizing:    gogui.FillFit,
+			Color:     color,
+			Disabled:  disabled,
+			Content: []gogui.View{
+				gogui.Text(gogui.TextCfg{Text: label, TextStyle: st, Mode: gogui.TextModeWrap}),
+			},
+			OnClick: func(e gogui.EventCtx) { do(); e.Window.InvalidateLayout() },
+		},
+	)
 }
 func avatarRow(v ...gogui.View) gogui.View {
-	return gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Content: v})
+	return gogui.Row(
+		gogui.ContainerCfg{
+			Sizing:  gogui.FillFit,
+			Padding: gogui.NoPadding,
+			Spacing: gogui.SpacingSmall,
+			Content: v,
+		},
+	)
 }
 func (v *avatarView) build(w *gogui.Window) gogui.View {
 	if featureshell.Get().Top() == v {
@@ -188,7 +216,8 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 		v.touchMulti = false
 	}
 	s := v.app.Snapshot()
-	if retiring := v.retiring.Load(); v.resume.Load() && !s.Running && (retiring == nil || !retiring.Snapshot().Running) {
+	if retiring := v.retiring.Load(); v.resume.Load() && !s.Running &&
+		(retiring == nil || !retiring.Snapshot().Running) {
 		v.resume.Store(false)
 		v.app.Start()
 		s = v.app.Snapshot()
@@ -210,11 +239,68 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 		}
 		return avatarButton(id, mark+avatarWords(en, de), on, false, func() { option(update) })
 	}
-	modes := []string{avatarWords("Closed", "Geschlossen"), avatarWords("Fixed", "Manuell"), avatarWords("Synthetic", "Synthetisch"), avatarWords("Microphone", "Mikrofon")}
-	modeButton := func(n int) gogui.View {
-		return avatarButton(fmt.Sprintf("vrm-mouth-%d", n), modes[n], s.Options.Mouth == n, false, func() { option(func(o *avatar.Options) { o.Mouth = n }) })
+	modes := []string{
+		avatarWords("Closed", "Geschlossen"),
+		avatarWords("Fixed", "Manuell"),
+		avatarWords("Synthetic", "Synthetisch"),
+		avatarWords("Microphone", "Mikrofon"),
 	}
-	notes := map[string]string{"timeout": avatarWords("5-minute limit reached.", "5-Minuten-Limit erreicht."), "renderer_timeout": avatarWords("Renderer did not become ready.", "Renderer wurde nicht bereit."), "assets_unavailable": avatarWords("Import a VRM with echolocal avatar import first.", "Zuerst ein VRM mit echolocal avatar import auswählen."), "starting": avatarWords("Loading avatar…", "Avatar wird geladen…"), "model_invalid": avatarWords("VRM asset rejected.", "VRM-Datei abgelehnt."), "motion_invalid": avatarWords("Animation rejected.", "Animationsdatei abgelehnt."), "gpu_failed": avatarWords("Graphics renderer unavailable.", "Grafik-Renderer nicht verfügbar."), "protocol_error": avatarWords("Renderer protocol mismatch.", "Renderer-Schnittstelle inkompatibel."), "ready": avatarWords("Ready — maximum 5 minutes per run.", "Bereit – maximal 5 Minuten pro Lauf."), "running": avatarWords("Running — controls apply live.", "Läuft – Schalter wirken sofort."), "stopping": avatarWords("Stopping…", "Wird beendet…"), "finished": avatarWords("Stopped. Start to run again.", "Beendet. Start für einen neuen Lauf."), "missing_renderer": avatarWords("Renderer is missing. Repair the EchoLocal installation.", "Renderer fehlt. EchoLocal-Installation reparieren."), "start_failed": avatarWords("Could not start renderer.", "Rendererstart fehlgeschlagen."), "renderer_failed": avatarWords("Renderer failed. Restart manually.", "Rendererfehler. Manuell neu starten.")}
+	modeButton := func(n int) gogui.View {
+		return avatarButton(
+			fmt.Sprintf("vrm-mouth-%d", n),
+			modes[n],
+			s.Options.Mouth == n,
+			false,
+			func() { option(func(o *avatar.Options) { o.Mouth = n }) },
+		)
+	}
+	notes := map[string]string{
+		"timeout": avatarWords("5-minute limit reached.", "5-Minuten-Limit erreicht."),
+		"renderer_timeout": avatarWords(
+			"Renderer did not become ready.",
+			"Renderer wurde nicht bereit.",
+		),
+		"assets_unavailable": avatarWords(
+			"Import a VRM with echolocal avatar import first.",
+			"Zuerst ein VRM mit echolocal avatar import auswählen.",
+		),
+		"starting":       avatarWords("Loading avatar…", "Avatar wird geladen…"),
+		"model_invalid":  avatarWords("VRM asset rejected.", "VRM-Datei abgelehnt."),
+		"motion_invalid": avatarWords("Animation rejected.", "Animationsdatei abgelehnt."),
+		"gpu_failed": avatarWords(
+			"Graphics renderer unavailable.",
+			"Grafik-Renderer nicht verfügbar.",
+		),
+		"protocol_error": avatarWords(
+			"Renderer protocol mismatch.",
+			"Renderer-Schnittstelle inkompatibel.",
+		),
+		"ready": avatarWords(
+			"Ready — maximum 5 minutes per run.",
+			"Bereit – maximal 5 Minuten pro Lauf.",
+		),
+		"running": avatarWords(
+			"Running — controls apply live.",
+			"Läuft – Schalter wirken sofort.",
+		),
+		"stopping": avatarWords("Stopping…", "Wird beendet…"),
+		"finished": avatarWords(
+			"Stopped. Start to run again.",
+			"Beendet. Start für einen neuen Lauf.",
+		),
+		"missing_renderer": avatarWords(
+			"Renderer is missing. Repair the EchoLocal installation.",
+			"Renderer fehlt. EchoLocal-Installation reparieren.",
+		),
+		"start_failed": avatarWords(
+			"Could not start renderer.",
+			"Rendererstart fehlgeschlagen.",
+		),
+		"renderer_failed": avatarWords(
+			"Renderer failed. Restart manually.",
+			"Rendererfehler. Manuell neu starten.",
+		),
+	}
 	note := notes[s.Notice]
 	if translated := avatar.Text(say.Chosen(), s.Notice); translated != "" {
 		note = translated
@@ -229,23 +315,45 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 		note += " " + avatar.Text(say.Chosen(), s.BackgroundNotice)
 	}
 	if !supported {
-		note = avatarWords("Preview needs at least 640×480.", "Vorschau benötigt mindestens 640×480.")
+		note = avatarWords(
+			"Preview needs at least 640×480.",
+			"Vorschau benötigt mindestens 640×480.",
+		)
 	}
 	// Only the active workflow section scrolls. Navigation and session actions
 	// stay outside it, so neither a long diagnostic block nor a small display
 	// can push Save, expanded preview, or Exit off-screen.
-	sections := [4][2]string{{"Avatar & background", "Avatar & Hintergrund"}, {"Model camera & pose", "Modellkamera & Pose"}, {"Expression & speech", "Ausdruck & Sprache"}, {"Tests & diagnostics", "Tests & Diagnose"}}
-	tabs := [4][2]string{{"Assets", "Dateien"}, {"Model", "Modell"}, {"Expression", "Ausdruck"}, {"Advanced", "Erweitert"}}
+	sections := [4][2]string{
+		{"Avatar & background", "Avatar & Hintergrund"},
+		{"Model camera & pose", "Modellkamera & Pose"},
+		{"Expression & speech", "Ausdruck & Sprache"},
+		{"Tests & diagnostics", "Tests & Diagnose"},
+	}
+	tabs := [4][2]string{
+		{"Assets", "Dateien"},
+		{"Model", "Modell"},
+		{"Expression", "Ausdruck"},
+		{"Advanced", "Erweitert"},
+	}
 	tab := func(n int) gogui.View {
 		label := avatarWords(tabs[n][0], tabs[n][1])
 		if v.section == n {
 			label = "● " + label
 		}
-		return avatarButton(fmt.Sprintf("avatar-section-%d", n), label, v.section == n, false, func() { v.leavePose(); v.section = n })
+		return avatarButton(
+			fmt.Sprintf("avatar-section-%d", n),
+			label,
+			v.section == n,
+			false,
+			func() { v.leavePose(); v.section = n },
+		)
 	}
 	body := []gogui.View{}
 	if v.section != 3 {
-		body = append(body, avatarHeading(avatarWords(sections[v.section][0], sections[v.section][1])))
+		body = append(
+			body,
+			avatarHeading(avatarWords(sections[v.section][0], sections[v.section][1])),
+		)
 	}
 	if note != "" {
 		body = append(body, avatarText(note))
@@ -254,59 +362,211 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 	case 0:
 		body = append(body, v.motionControls()...)
 		body = append(body, []gogui.View{
-			avatarRow(avatarButton("avatar-file", avatar.Text(say.Chosen(), "model"), false, false, func() {
-				v.app.Stop()
-				lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarModelPage()) })
-			})),
-			avatarRow(avatarButton("avatar-composition-open", avatarWords("Edit composition…", "Gestaltung bearbeiten…"), false, false, v.openPreview)),
+			avatarRow(
+				avatarButton(
+					"avatar-file",
+					avatar.Text(say.Chosen(), "model"),
+					false,
+					false,
+					func() {
+						v.app.Stop()
+						lock.Get().
+							Gate().
+							Open(func() { featureshell.Get().Push(settings.AvatarModelPage()) })
+					},
+				),
+			),
+			avatarRow(
+				avatarButton(
+					"avatar-composition-open",
+					avatarWords("Edit composition…", "Gestaltung bearbeiten…"),
+					false,
+					false,
+					v.openPreview,
+				),
+			),
 		}...)
 	case 1:
-		body = append(body, avatarButton("avatar-pose-enter", avatarWords("Edit pose…", "Pose bearbeiten…"), false, !s.Ready, func() {
-			if c, ok := v.app.(avatarPoseController); ok {
-				v.posePanel = true
-				v.poseCamera = false
-				c.PoseMode(true)
-				v.dragEpoch.Add(1)
-				v.touchReset.Add(1)
-			}
-		}))
+		body = append(
+			body,
+			avatarButton(
+				"avatar-pose-enter",
+				avatarWords("Edit pose…", "Pose bearbeiten…"),
+				false,
+				!s.Ready,
+				func() {
+					if c, ok := v.app.(avatarPoseController); ok {
+						v.posePanel = true
+						v.poseCamera = false
+						c.PoseMode(true)
+						v.dragEpoch.Add(1)
+						v.touchReset.Add(1)
+					}
+				},
+			),
+		)
 		body = append(body, []gogui.View{
-			avatarText(fmt.Sprintf("%s %.0f° / %.0f° · %.0f %%", avatarWords("Rotation", "Drehung"), s.Options.Yaw, s.Options.Pitch, avatar.EffectiveZoom(s.Options.Zoom)*100)),
-			avatarText(fmt.Sprintf("X %+.0f %% · Y %+.0f %%", s.Options.PanX*100, s.Options.PanY*100)),
-			avatarRow(avatarButton("avatar-rotate-left", "← 15°", false, false, func() { option(func(o *avatar.Options) { o.Yaw -= 15 }) }), avatarButton("avatar-rotate-reset", avatarWords("Front", "Vorne"), false, false, func() {
-				option(func(o *avatar.Options) {
-					o.Yaw = 0
-					o.Pitch = 0
-					o.Zoom = 1
-					o.PanX = 0
-					o.PanY = 0
-					v.dragEpoch.Add(1)
-					v.touchReset.Add(1)
-				})
-			}), avatarButton("avatar-rotate-right", "15° →", false, false, func() { option(func(o *avatar.Options) { o.Yaw += 15 }) })),
-			avatarText(avatarWords("Model camera only. Scene placement and image layers are edited in Preview.", "Nur Modellkamera. Bildposition und Bildebenen werden in der großen Vorschau bearbeitet.")),
+			avatarText(
+				fmt.Sprintf(
+					"%s %.0f° / %.0f° · %.0f %%",
+					avatarWords("Rotation", "Drehung"),
+					s.Options.Yaw,
+					s.Options.Pitch,
+					avatar.EffectiveZoom(s.Options.Zoom)*100,
+				),
+			),
+			avatarText(
+				fmt.Sprintf("X %+.0f %% · Y %+.0f %%", s.Options.PanX*100, s.Options.PanY*100),
+			),
+			avatarRow(
+				avatarButton(
+					"avatar-rotate-left",
+					"← 15°",
+					false,
+					false,
+					func() { option(func(o *avatar.Options) { o.Yaw -= 15 }) },
+				),
+				avatarButton(
+					"avatar-rotate-reset",
+					avatarWords("Front", "Vorne"),
+					false,
+					false,
+					func() {
+						option(func(o *avatar.Options) {
+							o.Yaw = 0
+							o.Pitch = 0
+							o.Zoom = 1
+							o.PanX = 0
+							o.PanY = 0
+							v.dragEpoch.Add(1)
+							v.touchReset.Add(1)
+						})
+					},
+				),
+				avatarButton(
+					"avatar-rotate-right",
+					"15° →",
+					false,
+					false,
+					func() { option(func(o *avatar.Options) { o.Yaw += 15 }) },
+				),
+			),
+			avatarText(
+				avatarWords(
+					"Model camera only. Scene placement and image layers are edited in Preview.",
+					"Nur Modellkamera. Bildposition und Bildebenen werden in der großen Vorschau bearbeitet.",
+				),
+			),
 		}...)
 	case 2:
 		body = append(body, []gogui.View{
 			avatarText(avatar.Text(say.Chosen(), "mouth_intensity")),
-			avatarRow(avatarButton("avatar-intensity-down", "− 10%", false, s.Options.MouthIntensity <= 0, func() { option(func(o *avatar.Options) { o.MouthIntensity -= .1 }) }), avatarText(fmt.Sprintf("%.0f %%", s.Options.MouthIntensity*100)), avatarButton("avatar-intensity-up", "+ 10%", false, s.Options.MouthIntensity >= 1, func() { option(func(o *avatar.Options) { o.MouthIntensity += .1 }) })),
+			avatarRow(
+				avatarButton(
+					"avatar-intensity-down",
+					"− 10%",
+					false,
+					s.Options.MouthIntensity <= 0,
+					func() { option(func(o *avatar.Options) { o.MouthIntensity -= .1 }) },
+				),
+				avatarText(fmt.Sprintf("%.0f %%", s.Options.MouthIntensity*100)),
+				avatarButton(
+					"avatar-intensity-up",
+					"+ 10%",
+					false,
+					s.Options.MouthIntensity >= 1,
+					func() { option(func(o *avatar.Options) { o.MouthIntensity += .1 }) },
+				),
+			),
 			avatarText(avatar.Text(say.Chosen(), "mouth_intensity_help")),
-			avatarRow(avatarButton("avatar-mouth-reset", avatar.Text(say.Chosen(), "mouth_reset"), false, false, func() { option(func(o *avatar.Options) { o.MouthIntensity = .5 }) })),
-			avatarRow(avatarButton("avatar-speech-preview", avatar.Text(say.Chosen(), "speech_preview"), s.Options.Mouth == avatar.MouthSpeechPreview, !supported, func() {
-				option(func(o *avatar.Options) { o.Mouth = avatar.MouthSpeechPreview })
-				v.app.Start()
-			})),
-			toggle("vrm-idle", "Idle movement", "Ruhebewegung", s.Options.Idle, func(o *avatar.Options) { o.Idle = !o.Idle }),
-			toggle("vrm-blink", "Blink", "Blinzeln", s.Options.Blink, func(o *avatar.Options) { o.Blink = !o.Blink }),
-			toggle("vrm-animation", "VRMA animation", "VRMA-Animation", s.Options.Animation, func(o *avatar.Options) { o.Animation = !o.Animation }),
+			avatarRow(
+				avatarButton(
+					"avatar-mouth-reset",
+					avatar.Text(say.Chosen(), "mouth_reset"),
+					false,
+					false,
+					func() { option(func(o *avatar.Options) { o.MouthIntensity = .5 }) },
+				),
+			),
+			avatarRow(
+				avatarButton(
+					"avatar-speech-preview",
+					avatar.Text(say.Chosen(), "speech_preview"),
+					s.Options.Mouth == avatar.MouthSpeechPreview,
+					!supported,
+					func() {
+						option(func(o *avatar.Options) { o.Mouth = avatar.MouthSpeechPreview })
+						v.app.Start()
+					},
+				),
+			),
+			toggle(
+				"vrm-idle",
+				"Idle movement",
+				"Ruhebewegung",
+				s.Options.Idle,
+				func(o *avatar.Options) { o.Idle = !o.Idle },
+			),
+			toggle(
+				"vrm-blink",
+				"Blink",
+				"Blinzeln",
+				s.Options.Blink,
+				func(o *avatar.Options) { o.Blink = !o.Blink },
+			),
+			toggle(
+				"vrm-animation",
+				"VRMA animation",
+				"VRMA-Animation",
+				s.Options.Animation,
+				func(o *avatar.Options) { o.Animation = !o.Animation },
+			),
 		}...)
 	case 3:
 		body = append(body, []gogui.View{
-			avatarText(avatarWords("Mouth source", "Mundsteuerung")), avatarRow(modeButton(0), modeButton(1)), avatarRow(modeButton(2), modeButton(3)),
-			avatarRow(avatarButton("vrm-fixed-down", "−", false, s.Options.Mouth != 1, func() { option(func(o *avatar.Options) { o.Fixed -= .1 }) }), avatarText(fmt.Sprintf("%.0f %%", s.Options.Fixed*100)), avatarButton("vrm-fixed-up", "+", false, s.Options.Mouth != 1, func() { option(func(o *avatar.Options) { o.Fixed += .1 }) })),
-			avatarText(fmt.Sprintf("FPS %.1f · Frames %d · %.0f s\n%s %.0f %% · RMS %.4f\n%s %d · %s %d", s.FPS, s.Frames, s.Seconds, avatarWords("Mouth", "Mund"), s.Mouth*100, s.RMS, avatarWords("Mic blocks", "Mikrofonblöcke"), s.Blocks, avatarWords("Gaps >100ms", "Lücken >100ms"), s.Gaps))}...)
+			avatarText(
+				avatarWords("Mouth source", "Mundsteuerung"),
+			),
+			avatarRow(modeButton(0), modeButton(1)),
+			avatarRow(modeButton(2), modeButton(3)),
+			avatarRow(
+				avatarButton(
+					"vrm-fixed-down",
+					"−",
+					false,
+					s.Options.Mouth != 1,
+					func() { option(func(o *avatar.Options) { o.Fixed -= .1 }) },
+				),
+				avatarText(fmt.Sprintf("%.0f %%", s.Options.Fixed*100)),
+				avatarButton(
+					"vrm-fixed-up",
+					"+",
+					false,
+					s.Options.Mouth != 1,
+					func() { option(func(o *avatar.Options) { o.Fixed += .1 }) },
+				),
+			),
+			avatarText(
+				fmt.Sprintf(
+					"FPS %.1f · Frames %d · %.0f s\n%s %.0f %% · RMS %.4f\n%s %d · %s %d",
+					s.FPS,
+					s.Frames,
+					s.Seconds,
+					avatarWords("Mouth", "Mund"),
+					s.Mouth*100,
+					s.RMS,
+					avatarWords("Mic blocks", "Mikrofonblöcke"),
+					s.Blocks,
+					avatarWords("Gaps >100ms", "Lücken >100ms"),
+					s.Gaps,
+				),
+			),
+		}...)
 		if s.Muted {
-			body = append(body, avatarText(avatarWords("Microphone muted", "Mikrofon stummgeschaltet")))
+			body = append(
+				body,
+				avatarText(avatarWords("Microphone muted", "Mikrofon stummgeschaltet")),
+			)
 		}
 	}
 	if v.posePanel {
@@ -315,7 +575,16 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 			// The keyboard overlays this fixed workspace, unlike a normal page.
 			// Extra trailing room lets the active name field scroll above it.
 			_, panelHeight := w.WindowSize()
-			body = append(body, gogui.Column(gogui.ContainerCfg{Height: float32(panelHeight) - v.look.Editor.Top + 16, Sizing: gogui.FillFixed, Padding: gogui.NoPadding}))
+			body = append(
+				body,
+				gogui.Column(
+					gogui.ContainerCfg{
+						Height:  float32(panelHeight) - v.look.Editor.Top + 16,
+						Sizing:  gogui.FillFixed,
+						Padding: gogui.NoPadding,
+					},
+				),
+			)
 		}
 	}
 	status := avatarWords("Preview stopped", "Vorschau gestoppt")
@@ -325,37 +594,147 @@ func (v *avatarView) build(w *gogui.Window) gogui.View {
 	if v.note != "" {
 		status = avatar.Text(say.Chosen(), v.note)
 	}
-	controls := gogui.Column(gogui.ContainerCfg{ID: fmt.Sprintf("vrm-controls-%d", v.section), Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Content: body})
-	left := gogui.Column(gogui.ContainerCfg{ID: "avatar-workspace", Width: float32(width / 2), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.PadAll(14), Spacing: gogui.SpacingSmall, Content: []gogui.View{
-		avatarRow(avatarButton("vrm-back", avatarWords("Back", "Zurück"), false, false, func() { v.app.Stop(); featureshell.Get().Pop() }), avatarHeading(avatar.Text(say.Chosen(), "title"))),
-		avatarRow(tab(0), tab(1)),
-		avatarRow(tab(2), tab(3)),
-		controls,
-		avatarRow(avatarButton("vrm-start", avatarWords("Start", "Starten"), false, s.Running || !supported, v.app.Start), avatarButton("vrm-stop", avatarWords("Stop", "Stoppen"), false, !s.Running, v.app.Stop)),
-		avatarRow(avatarButton("avatar-editor", avatarWords("Preview", "Vorschau"), false, !supported, func() { v.openPreview() }), avatarButton("avatar-save", avatarWords("Save", "Speichern"), true, false, func() {
-			if err := avatarlab.SaveExpression(v.app.Snapshot().Options); err != nil {
-				v.note = "save_failed"
-			} else {
-				v.note = "expression_saved"
-			}
-		})), avatarText(status),
-	}})
-	right := gogui.Column(gogui.ContainerCfg{ID: "avatar-preview-touch", OnMouseDown: func(e gogui.EventCtx) { v.beginAvatarDrag(e, avatar.Viewport{X: width / 2, Y: 80, Size: size}) }, SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Width: float32(width - width/2), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, Content: []gogui.View{
-		gogui.Column(gogui.ContainerCfg{ID: "avatar-preview-info", Height: 80, Sizing: gogui.FillFixed, SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Padding: gogui.PadAll(8), Spacing: gogui.NoSpacing, Scrollable: true, DragScroll: true, ScrollMode: gogui.ScrollVerticalOnly, Content: []gogui.View{
-			avatarText(s.ModelName + " · " + s.Credit),
-			avatarText(avatarWords("3D model workbench: camera, animations and poses. Image layers and scene placement belong to Preview.", "3D-Modellblick: Kamera, Animationen und Posen. Bildebenen und Bildposition gehören in die große Vorschau.")),
-		}}),
-	}})
-	return gogui.Row(gogui.ContainerCfg{ID: "avatar-app", SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Spacing: gogui.NoSpacing, Width: float32(width), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, Content: []gogui.View{left, right}})
+	controls := gogui.Column(
+		gogui.ContainerCfg{
+			ID:         fmt.Sprintf("vrm-controls-%d", v.section),
+			Sizing:     gogui.FillFill,
+			Padding:    gogui.NoPadding,
+			Spacing:    gogui.SpacingSmall,
+			Scrollable: true,
+			DragScroll: true,
+			ScrollMode: gogui.ScrollVerticalOnly,
+			Content:    body,
+		},
+	)
+	left := gogui.Column(
+		gogui.ContainerCfg{
+			ID:      "avatar-workspace",
+			Width:   float32(width / 2),
+			Height:  float32(height),
+			Sizing:  gogui.FixedFixed,
+			Padding: gogui.PadAll(14),
+			Spacing: gogui.SpacingSmall,
+			Content: []gogui.View{
+				avatarRow(
+					avatarButton(
+						"vrm-back",
+						avatarWords("Back", "Zurück"),
+						false,
+						false,
+						func() { v.app.Stop(); featureshell.Get().Pop() },
+					),
+					avatarHeading(avatar.Text(say.Chosen(), "title")),
+				),
+				avatarRow(tab(0), tab(1)),
+				avatarRow(tab(2), tab(3)),
+				controls,
+				avatarRow(
+					avatarButton(
+						"vrm-start",
+						avatarWords("Start", "Starten"),
+						false,
+						s.Running || !supported,
+						v.app.Start,
+					),
+					avatarButton(
+						"vrm-stop",
+						avatarWords("Stop", "Stoppen"),
+						false,
+						!s.Running,
+						v.app.Stop,
+					),
+				),
+				avatarRow(
+					avatarButton(
+						"avatar-editor",
+						avatarWords("Preview", "Vorschau"),
+						false,
+						!supported,
+						func() { v.openPreview() },
+					),
+					avatarButton(
+						"avatar-save",
+						avatarWords("Save", "Speichern"),
+						true,
+						false,
+						func() {
+							if err := avatarlab.SaveExpression(
+								v.app.Snapshot().Options,
+							); err != nil {
+								v.note = "save_failed"
+							} else {
+								v.note = "expression_saved"
+							}
+						},
+					),
+				),
+				avatarText(status),
+			},
+		},
+	)
+	right := gogui.Column(
+		gogui.ContainerCfg{
+			ID:          "avatar-preview-touch",
+			OnMouseDown: func(e gogui.EventCtx) { v.beginAvatarDrag(e, avatar.Viewport{X: width / 2, Y: 80, Size: size}) },
+			SizeBorder:  gogui.NoBorder,
+			Radius:      gogui.NoRadius,
+			Width:       float32(width - width/2),
+			Height:      float32(height),
+			Sizing:      gogui.FixedFixed,
+			Padding:     gogui.NoPadding,
+			Content: []gogui.View{
+				gogui.Column(
+					gogui.ContainerCfg{
+						ID:         "avatar-preview-info",
+						Height:     80,
+						Sizing:     gogui.FillFixed,
+						SizeBorder: gogui.NoBorder,
+						Radius:     gogui.NoRadius,
+						Padding:    gogui.PadAll(8),
+						Spacing:    gogui.NoSpacing,
+						Scrollable: true,
+						DragScroll: true,
+						ScrollMode: gogui.ScrollVerticalOnly,
+						Content: []gogui.View{
+							avatarText(s.ModelName + " · " + s.Credit),
+							avatarText(
+								avatarWords(
+									"3D model workbench: camera, animations and poses. Image layers and scene placement belong to Preview.",
+									"3D-Modellblick: Kamera, Animationen und Posen. Bildebenen und Bildposition gehören in die große Vorschau.",
+								),
+							),
+						},
+					},
+				),
+			},
+		},
+	)
+	return gogui.Row(
+		gogui.ContainerCfg{
+			ID:         "avatar-app",
+			SizeBorder: gogui.NoBorder,
+			Radius:     gogui.NoRadius,
+			Spacing:    gogui.NoSpacing,
+			Width:      float32(width),
+			Height:     float32(height),
+			Sizing:     gogui.FixedFixed,
+			Padding:    gogui.NoPadding,
+			Content:    []gogui.View{left, right},
+		},
+	)
 }
 
 func (v *avatarView) beginAvatarDrag(e gogui.EventCtx, vp avatar.Viewport) {
-	if v.touchMulti || e.Event == nil || e.Window == nil || e.Layout == nil || e.Layout.Shape == nil || e.Event.MouseButton != gogui.MouseLeft || vp.Size <= 0 {
+	if v.touchMulti || e.Event == nil || e.Window == nil || e.Layout == nil ||
+		e.Layout.Shape == nil ||
+		e.Event.MouseButton != gogui.MouseLeft ||
+		vp.Size <= 0 {
 		return
 	}
 	// Widget callbacks receive local coordinates; captured moves are window-absolute.
 	x, y := e.Event.MouseX+e.Layout.Shape.X, e.Event.MouseY+e.Layout.Shape.Y
-	if x < float32(vp.X) || x >= float32(vp.X+max(vp.Size, vp.Width)) || y < float32(vp.Y) || y >= float32(vp.Y+max(vp.Size, vp.Height)) {
+	if x < float32(vp.X) || x >= float32(vp.X+max(vp.Size, vp.Width)) || y < float32(vp.Y) ||
+		y >= float32(vp.Y+max(vp.Size, vp.Height)) {
 		return
 	}
 	if v.gestureContains != nil && !v.gestureContains(float64(x), float64(y)) {

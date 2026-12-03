@@ -3,10 +3,12 @@
 package gui
 
 import (
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"testing"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
 )
 
 func TestFullscreenHasNoObsoleteSplitHeader(t *testing.T) {
@@ -20,7 +22,8 @@ func TestFullscreenHasNoObsoleteSplitHeader(t *testing.T) {
 			p.SessionTitle = func() string { return "Not fullscreen chrome" }
 			w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]})
 			root := w.TestRender(func(w *gogui.Window) gogui.View { return talkAvatarView(w, p) })
-			if avatarCaptionFind(root, "talk-session-title") != nil || avatarCaptionFind(root, "talk-microphone-status") != nil {
+			if avatarCaptionFind(root, "talk-session-title") != nil ||
+				avatarCaptionFind(root, "talk-microphone-status") != nil {
 				t.Fatal("obsolete split header")
 			}
 			avatarCaptionShape(t, root, "talk-fullscreen-switch")

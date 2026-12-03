@@ -12,13 +12,14 @@ import (
 	"strconv"
 	"strings"
 
+	harness "github.com/ygelfand/libcountertop/pkg/runtime/control"
+
 	"github.com/ygelfand/echolocal/internal/component"
 	featureclaw "github.com/ygelfand/echolocal/internal/feature/openclaw"
 	"github.com/ygelfand/echolocal/internal/feature/vision"
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	"github.com/ygelfand/echolocal/internal/layout"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	harness "github.com/ygelfand/libcountertop/pkg/runtime/control"
 )
 
 func init() { featureclaw.NodeSetup = registerNodeTools }
@@ -64,14 +65,27 @@ func registerNodeTools(a *connection.NodeAccess) {
 			if e != nil {
 				return nil, errors.New("camera_unavailable")
 			}
-			return map[string]any{"format": "jpeg", "base64": base64.StdEncoding.EncodeToString(b)}, nil
+			return map[string]any{
+				"format": "jpeg",
+				"base64": base64.StdEncoding.EncodeToString(b),
+			}, nil
 		})
 	}
 	add("device.info", "state", func(ctx context.Context, raw json.RawMessage) (any, error) {
 		if e := nodeEmpty(raw); e != nil {
 			return nil, e
 		}
-		return map[string]any{"version": layout.Version, "commit": layout.GitCommit, "model": component.Board().Model, "board": component.Board().Codename, "deviceName": component.Board().Model, "modelIdentifier": component.Board().Codename, "systemName": "Android", "appVersion": layout.Version, "appBuild": layout.GitCommit}, nil
+		return map[string]any{
+			"version":         layout.Version,
+			"commit":          layout.GitCommit,
+			"model":           component.Board().Model,
+			"board":           component.Board().Codename,
+			"deviceName":      component.Board().Model,
+			"modelIdentifier": component.Board().Codename,
+			"systemName":      "Android",
+			"appVersion":      layout.Version,
+			"appBuild":        layout.GitCommit,
+		}, nil
 	})
 	for name, path := range map[string][]string{
 		"input.tap": {"input", "tap"}, "input.swipe": {"input", "swipe"}, "input.hold": {"input", "hold"},
@@ -156,7 +170,11 @@ func registerNodeTools(a *connection.NodeAccess) {
 				}
 			}
 			before := nodeCallID()
-			out, e := harness.Execute(ctx, Get().tree, append(append([]string{}, path...), p.Args...))
+			out, e := harness.Execute(
+				ctx,
+				Get().tree,
+				append(append([]string{}, path...), p.Args...),
+			)
 			if e != nil {
 				return nil, errors.New("operation_failed")
 			}

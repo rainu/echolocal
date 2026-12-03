@@ -17,9 +17,10 @@ import (
 
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h264"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/fmp4"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	libalarm "github.com/ygelfand/libcountertop/pkg/assistant/alarm"
 	"github.com/ygelfand/libcountertop/pkg/display/surface"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 func TestNodePublicCommandNamespaces(t *testing.T) {
@@ -34,17 +35,33 @@ func TestNodePublicCommandNamespaces(t *testing.T) {
 		}
 	}
 	a := connection.NewNodeAccess(filepath.Join(t.TempDir(), "permissions"))
-	_ = nodeRegister(a, connection.NodeOperation{Command: "audio.volume.set", Group: "audio", Run: func(context.Context, json.RawMessage) (any, error) { return true, nil }})
+	_ = nodeRegister(
+		a,
+		connection.NodeOperation{
+			Command: "audio.volume.set",
+			Group:   "audio",
+			Run:     func(context.Context, json.RawMessage) (any, error) { return true, nil },
+		},
+	)
 	if _, err := a.Execute(context.Background(), "audio.volume.set", nil); err == nil {
 		t.Fatal("legacy unnamespaced command still executable")
 	}
-	if _, err := a.Execute(context.Background(), "echolocal.audio.volume.set", []byte(`{"volume":50}`)); err != nil {
+	if _, err := a.Execute(
+		context.Background(),
+		"echolocal.audio.volume.set",
+		[]byte(`{"volume":50}`),
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.SetGrants(map[string]bool{"audio": false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Execute(context.Background(), "echolocal.audio.volume.set", []byte(`{"volume":50}`)); err == nil || err.Error() != "permission_denied" {
+	if _, err := a.Execute(
+		context.Background(),
+		"echolocal.audio.volume.set",
+		[]byte(`{"volume":50}`),
+	); err == nil ||
+		err.Error() != "permission_denied" {
 		t.Fatal("grant bypass", err)
 	}
 }
@@ -104,12 +121,14 @@ func TestNodeTypedParameterValidation(t *testing.T) {
 	clock := "06:30"
 	name := "synthetic"
 	fresh, err := (nodeAlarmParams{Time: &clock, Name: &name}).apply(libalarm.Alarm{}, true)
-	if err != nil || fresh.Hour != 6 || fresh.Minute != 30 || !fresh.On || fresh.Volume != libalarm.VolumeStatic {
+	if err != nil || fresh.Hour != 6 || fresh.Minute != 30 || !fresh.On ||
+		fresh.Volume != libalarm.VolumeStatic {
 		t.Fatal("valid new alarm rejected", err)
 	}
 	changed := "updated"
 	updated, err := (nodeAlarmParams{Name: &changed}).apply(fresh, false)
-	if err != nil || updated.Hour != fresh.Hour || updated.Volume != fresh.Volume || updated.Name != "updated" {
+	if err != nil || updated.Hour != fresh.Hour || updated.Volume != fresh.Volume ||
+		updated.Name != "updated" {
 		t.Fatal("patch did not preserve fields", err)
 	}
 	if nodeSettingGroup("screen") != "display" {
@@ -132,7 +151,33 @@ func (f *fakeNodeRecording) Read() (surface.Encoded, error) {
 	return v, nil
 }
 func TestNodeRecordingProducesParseableMP4(t *testing.T) {
-	sps := []byte{0x67, 0x42, 0xc0, 0x28, 0xd9, 0x00, 0x78, 0x02, 0x27, 0xe5, 0x84, 0x00, 0x00, 0x03, 0x00, 0x04, 0x00, 0x00, 0x03, 0x00, 0xf0, 0x3c, 0x60, 0xc9, 0x20}
+	sps := []byte{
+		0x67,
+		0x42,
+		0xc0,
+		0x28,
+		0xd9,
+		0x00,
+		0x78,
+		0x02,
+		0x27,
+		0xe5,
+		0x84,
+		0x00,
+		0x00,
+		0x03,
+		0x00,
+		0x04,
+		0x00,
+		0x00,
+		0x03,
+		0x00,
+		0xf0,
+		0x3c,
+		0x60,
+		0xc9,
+		0x20,
+	}
 	annex := func(nals ...[]byte) []byte {
 		b, err := h264.AnnexB(nals).Marshal()
 		if err != nil {
@@ -190,21 +235,36 @@ func TestNodeRecordingRejectsBrokenInput(t *testing.T) {
 func TestNodeTransferContractAndGrant(t *testing.T) {
 	a := connection.NewNodeAccess(filepath.Join(t.TempDir(), "permissions"))
 	calls := 0
-	err := nodeRegister(a, connection.NodeOperation{Command: "talk.transfer", Group: "talk", Run: func(context.Context, json.RawMessage) (any, error) { calls++; return true, nil }})
+	err := nodeRegister(
+		a,
+		connection.NodeOperation{
+			Command: "talk.transfer",
+			Group:   "talk",
+			Run:     func(context.Context, json.RawMessage) (any, error) { calls++; return true, nil },
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, raw := range []string{
 		"{}", "{\"sessionId\":12}", "{\"sessionId\":\"agent:test:next\",\"extra\":true}",
 	} {
-		if _, err := a.Execute(context.Background(), "echolocal.talk.transfer", []byte(raw)); err == nil {
+		if _, err := a.Execute(
+			context.Background(),
+			"echolocal.talk.transfer",
+			[]byte(raw),
+		); err == nil {
 			t.Fatal("invalid transfer parameters accepted", raw)
 		}
 	}
 	if calls != 0 {
 		t.Fatal("invalid request reached executor")
 	}
-	if _, err := a.Execute(context.Background(), "echolocal.talk.transfer", []byte("{\"sessionId\":\"agent:test:next\"}")); err != nil {
+	if _, err := a.Execute(
+		context.Background(),
+		"echolocal.talk.transfer",
+		[]byte("{\"sessionId\":\"agent:test:next\"}"),
+	); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 1 {
@@ -213,7 +273,11 @@ func TestNodeTransferContractAndGrant(t *testing.T) {
 	if err := a.SetGrants(map[string]bool{"talk": false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Execute(context.Background(), "echolocal.talk.transfer", []byte("{\"sessionId\":\"agent:test:next\"}")); err == nil {
+	if _, err := a.Execute(
+		context.Background(),
+		"echolocal.talk.transfer",
+		[]byte("{\"sessionId\":\"agent:test:next\"}"),
+	); err == nil {
 		t.Fatal("talk grant bypass")
 	}
 	if calls != 1 {

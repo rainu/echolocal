@@ -34,7 +34,8 @@ func TestCreationJournalSurvivesProcessRestart(t *testing.T) {
 	f.mu.Lock()
 	retry := f.requests[1]
 	f.mu.Unlock()
-	if retry["key"] != original["key"] || retry["idempotencyKey"] != original["idempotencyKey"] || retry["message"] != original["message"] {
+	if retry["key"] != original["key"] || retry["idempotencyKey"] != original["idempotencyKey"] ||
+		retry["message"] != original["message"] {
 		t.Fatal("restart changed request")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {

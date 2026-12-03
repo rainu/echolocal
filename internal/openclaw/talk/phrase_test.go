@@ -3,11 +3,12 @@ package talk
 import (
 	"context"
 	"encoding/json"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 func TestConfiguredEndMatching(t *testing.T) {
@@ -41,7 +42,9 @@ func TestConfiguredEndMatching(t *testing.T) {
 	}
 	for _, lang := range []string{"en", "de", "it", "vi", "de-DE", "unknown"} {
 		s := (EndSettings{}).Defaults(lang)
-		if s.Validate() != nil || !s.Matches(strings.ToUpper(s.Phrase)+"!") || s.Timing != "turn_end" || s.Position != "exact" {
+		if s.Validate() != nil || !s.Matches(strings.ToUpper(s.Phrase)+"!") ||
+			s.Timing != "turn_end" ||
+			s.Position != "exact" {
 			t.Fatal("invalid default", lang)
 		}
 	}
@@ -58,10 +61,15 @@ func TestEndTimingPositionAndRoles(t *testing.T) {
 		for _, timing := range []string{"immediate", "turn_end"} {
 			t.Run(position+"/"+timing, func(t *testing.T) {
 				s := NewSession(nil, "synthetic", nil)
-				s.Ending = EndSettings{Phrase: "Gespräch beenden", Position: position, Timing: timing}
+				s.Ending = EndSettings{
+					Phrase:   "Gespräch beenden",
+					Position: position,
+					Timing:   timing,
+				}
 				var closed atomic.Int32
 				s.End = func() { closed.Add(1) }
-				if s.userTranscript("assistant", "Gespräch beenden", "", true, true) || s.userTranscript("tool", "Gespräch beenden", "", true, false) {
+				if s.userTranscript("assistant", "Gespräch beenden", "", true, true) ||
+					s.userTranscript("tool", "Gespräch beenden", "", true, false) {
 					t.Fatal("wrong role")
 				}
 				text := "Gespräch beenden"
@@ -79,7 +87,13 @@ func TestEndTimingPositionAndRoles(t *testing.T) {
 				if s.userTranscript("user", text[:cut], "u", false, false) {
 					t.Fatal("fragment matched")
 				}
-				if got := s.userTranscript("user", text[cut:], "u", false, false); got != (timing == "immediate") {
+				if got := s.userTranscript(
+					"user",
+					text[cut:],
+					"u",
+					false,
+					false,
+				); got != (timing == "immediate") {
 					t.Fatal("timing ignored")
 				}
 				if timing == "immediate" {
@@ -132,14 +146,16 @@ func TestEndInterimRevisionsAndTurnReset(t *testing.T) {
 		t.Fatal("final did not clear cache")
 	}
 	s.endTranscript.reset("")
-	if s.userTranscript("user", strings.Repeat("x", 17000), "", false, false) || s.userTranscript("user", "stop now", "", false, false) {
+	if s.userTranscript("user", strings.Repeat("x", 17000), "", false, false) ||
+		s.userTranscript("user", "stop now", "", false, false) {
 		t.Fatal("overflow created false match")
 	}
 	if !s.userTranscript("user", "stop now", "", true, false) {
 		t.Fatal("snapshot did not recover")
 	}
 	s.Ending.Timing = "turn_end"
-	if s.userTranscript("user", "stop now", "", true, false) || s.userTranscript("user", "keep talking", "", true, true) {
+	if s.userTranscript("user", "stop now", "", true, false) ||
+		s.userTranscript("user", "keep talking", "", true, true) {
 		t.Fatal("revised interim closed final-only mode")
 	}
 }

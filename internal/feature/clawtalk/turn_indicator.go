@@ -3,10 +3,11 @@
 package clawtalk
 
 import (
+	"time"
+
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	"time"
 )
 
 // TurnIndicator describes observable device I/O, not provider packet arrival,
@@ -48,7 +49,8 @@ func (m *Manager) turnIndicator() TurnIndicator {
 		// Exclude prefill and post-drain lifecycle grace periods. Only the device
 		// voice lane, owned by this activation, qualifies as assistant playback.
 		a.playMu.Lock()
-		playing = a.ctx.Err() == nil && a.ready.Load() && speaker.Get().Lane(config.StreamVoice).Queued() > 0
+		playing = a.ctx.Err() == nil && a.ready.Load() &&
+			speaker.Get().Lane(config.StreamVoice).Queued() > 0
 		a.playMu.Unlock()
 	}
 	return turnIndicator(state, m.active, muted, live, playing)

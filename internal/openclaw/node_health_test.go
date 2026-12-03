@@ -3,7 +3,6 @@ package openclaw
 import (
 	"context"
 	"encoding/json"
-	"github.com/gorilla/websocket"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,12 +10,20 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestHealthDeniedNeverCollects(t *testing.T) {
 	a := NewNodeAccess(filepath.Join(t.TempDir(), "grants"))
 	var calls atomic.Int32
-	a.Register(NodeOperation{Command: "echolocal.diagnostics.status", Group: "diagnostics", Run: func(context.Context, json.RawMessage) (any, error) { calls.Add(1); return nil, nil }})
+	a.Register(
+		NodeOperation{
+			Command: "echolocal.diagnostics.status",
+			Group:   "diagnostics",
+			Run:     func(context.Context, json.RawMessage) (any, error) { calls.Add(1); return nil, nil },
+		},
+	)
 	if e := a.SetGrants(map[string]bool{"diagnostics": false}); e != nil {
 		t.Fatal(e)
 	}
@@ -33,12 +40,18 @@ func TestHealthRevocationCancelsCollection(t *testing.T) {
 	a := NewNodeAccess(filepath.Join(t.TempDir(), "grants"))
 	entered := make(chan struct{})
 	stopped := make(chan struct{})
-	a.Register(NodeOperation{Command: "echolocal.diagnostics.status", Group: "diagnostics", Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
-		close(entered)
-		<-ctx.Done()
-		close(stopped)
-		return map[string]any{"hostStats": map[string]any{}}, nil
-	}})
+	a.Register(
+		NodeOperation{
+			Command: "echolocal.diagnostics.status",
+			Group:   "diagnostics",
+			Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+				close(entered)
+				<-ctx.Done()
+				close(stopped)
+				return map[string]any{"hostStats": map[string]any{}}, nil
+			},
+		},
+	)
 	c := NewNode(filepath.Join(t.TempDir(), "node"), "test", NodeMetadata{})
 	c.AttachNodeAccess(a)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -71,7 +84,14 @@ func TestHealthUsesExistingNodeEventContract(t *testing.T) {
 			return
 		}
 		received <- f
-		ws.WriteJSON(map[string]any{"type": "res", "id": f["id"], "ok": true, "payload": map[string]any{"handled": true}})
+		ws.WriteJSON(
+			map[string]any{
+				"type":    "res",
+				"id":      f["id"],
+				"ok":      true,
+				"payload": map[string]any{"handled": true},
+			},
+		)
 	}))
 	defer srv.Close()
 	ws, _, e := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), nil)
@@ -88,9 +108,21 @@ func TestHealthUsesExistingNodeEventContract(t *testing.T) {
 		}
 	}()
 	a := NewNodeAccess(filepath.Join(t.TempDir(), "grants"))
-	a.Register(NodeOperation{Command: "echolocal.diagnostics.status", Group: "diagnostics", Run: func(context.Context, json.RawMessage) (any, error) {
-		return map[string]any{"hostStats": map[string]any{"cpuCount": 4, "memoryTotalBytes": 1024, "memoryFreeBytes": 512}}, nil
-	}})
+	a.Register(
+		NodeOperation{
+			Command: "echolocal.diagnostics.status",
+			Group:   "diagnostics",
+			Run: func(context.Context, json.RawMessage) (any, error) {
+				return map[string]any{
+					"hostStats": map[string]any{
+						"cpuCount":         4,
+						"memoryTotalBytes": 1024,
+						"memoryFreeBytes":  512,
+					},
+				}, nil
+			},
+		},
+	)
 	c := NewNode(filepath.Join(t.TempDir(), "node"), "test", NodeMetadata{})
 	c.AttachNodeAccess(a)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -107,7 +139,8 @@ func TestHealthUsesExistingNodeEventContract(t *testing.T) {
 			t.Fatal(p)
 		}
 		var stats map[string]any
-		if json.Unmarshal([]byte(p["payloadJSON"].(string)), &stats) != nil || stats["memoryFreeBytes"] != float64(512) {
+		if json.Unmarshal([]byte(p["payloadJSON"].(string)), &stats) != nil ||
+			stats["memoryFreeBytes"] != float64(512) {
 			t.Fatal(p)
 		}
 	case <-time.After(time.Second):
@@ -131,7 +164,14 @@ func TestHealthSamplesOftenButPublishesAtMostOncePerMinute(t *testing.T) {
 				return
 			}
 			sent.Add(1)
-			if ws.WriteJSON(map[string]any{"type": "res", "id": f["id"], "ok": true, "payload": map[string]any{"handled": true}}) != nil {
+			if ws.WriteJSON(
+				map[string]any{
+					"type":    "res",
+					"id":      f["id"],
+					"ok":      true,
+					"payload": map[string]any{"handled": true},
+				},
+			) != nil {
 				return
 			}
 		}
@@ -154,10 +194,22 @@ func TestHealthSamplesOftenButPublishesAtMostOncePerMinute(t *testing.T) {
 		}
 	}()
 	a := NewNodeAccess(filepath.Join(t.TempDir(), "grants"))
-	a.Register(NodeOperation{Command: "echolocal.diagnostics.status", Group: "diagnostics", Run: func(context.Context, json.RawMessage) (any, error) {
-		samples.Add(1)
-		return map[string]any{"hostStats": map[string]any{"cpuCount": 4, "memoryTotalBytes": 1024, "memoryFreeBytes": 512}}, nil
-	}})
+	a.Register(
+		NodeOperation{
+			Command: "echolocal.diagnostics.status",
+			Group:   "diagnostics",
+			Run: func(context.Context, json.RawMessage) (any, error) {
+				samples.Add(1)
+				return map[string]any{
+					"hostStats": map[string]any{
+						"cpuCount":         4,
+						"memoryTotalBytes": 1024,
+						"memoryFreeBytes":  512,
+					},
+				}, nil
+			},
+		},
+	)
 	c := NewNode(filepath.Join(t.TempDir(), "node"), "test", NodeMetadata{})
 	c.AttachNodeAccess(a)
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)

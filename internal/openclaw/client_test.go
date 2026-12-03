@@ -54,13 +54,30 @@ func client(t *testing.T, srv *httptest.Server, endpoint string) *Client {
 	return c
 }
 func challenge(conn *websocket.Conn) map[string]any {
-	conn.WriteJSON(map[string]any{"type": "event", "event": "connect.challenge", "payload": map[string]any{"nonce": "synthetic-nonce", "ts": time.Now().UnixMilli()}})
+	conn.WriteJSON(
+		map[string]any{
+			"type":    "event",
+			"event":   "connect.challenge",
+			"payload": map[string]any{"nonce": "synthetic-nonce", "ts": time.Now().UnixMilli()},
+		},
+	)
 	var req map[string]any
 	conn.ReadJSON(&req)
 	return req
 }
 func hello(conn *websocket.Conn, req map[string]any) {
-	conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": true, "payload": map[string]any{"type": "hello-ok", "protocol": Protocol, "auth": map[string]any{"deviceToken": "synthetic-device-token"}}})
+	conn.WriteJSON(
+		map[string]any{
+			"type": "res",
+			"id":   req["id"],
+			"ok":   true,
+			"payload": map[string]any{
+				"type":     "hello-ok",
+				"protocol": Protocol,
+				"auth":     map[string]any{"deviceToken": "synthetic-device-token"},
+			},
+		},
+	)
 }
 func TestPairingSuccessPersistenceAndSignature(t *testing.T) {
 	var verified atomic.Bool
@@ -74,8 +91,26 @@ func TestPairingSuccessPersistenceAndSignature(t *testing.T) {
 		pub, _ := base64.RawURLEncoding.DecodeString(d["publicKey"].(string))
 		sig, _ := base64.RawURLEncoding.DecodeString(d["signature"].(string))
 		hash := sha256.Sum256(pub)
-		payload := strings.Join([]string{"v3", hex.EncodeToString(hash[:]), "openclaw-linux", "ui", "operator", strings.Join(SupportedOperatorScopes(), ","), jsonNumber(d["signedAt"]), "synthetic-bootstrap", "synthetic-nonce", "android", "tablet"}, "|")
-		verified.Store(p["role"] == "operator" && len(p["scopes"].([]any)) == len(SupportedOperatorScopes()) && ed25519.Verify(pub, []byte(payload), sig))
+		payload := strings.Join(
+			[]string{
+				"v3",
+				hex.EncodeToString(hash[:]),
+				"openclaw-linux",
+				"ui",
+				"operator",
+				strings.Join(SupportedOperatorScopes(), ","),
+				jsonNumber(d["signedAt"]),
+				"synthetic-bootstrap",
+				"synthetic-nonce",
+				"android",
+				"tablet",
+			},
+			"|",
+		)
+		verified.Store(
+			p["role"] == "operator" && len(p["scopes"].([]any)) == len(SupportedOperatorScopes()) &&
+				ed25519.Verify(pub, []byte(payload), sig),
+		)
 		hello(conn, req)
 		var f any
 		conn.ReadJSON(&f)
@@ -117,7 +152,17 @@ func TestPairingNeedsExplicitRetry(t *testing.T) {
 	srv, endpoint := server(t, func(conn *websocket.Conn) {
 		attempts.Add(1)
 		req := challenge(conn)
-		conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": false, "error": map[string]any{"details": map[string]any{"code": "PAIRING_REQUIRED"}, "message": "synthetic-private-details"}})
+		conn.WriteJSON(
+			map[string]any{
+				"type": "res",
+				"id":   req["id"],
+				"ok":   false,
+				"error": map[string]any{
+					"details": map[string]any{"code": "PAIRING_REQUIRED"},
+					"message": "synthetic-private-details",
+				},
+			},
+		)
 	})
 	c := client(t, srv, endpoint)
 	c.Connect()
@@ -158,7 +203,14 @@ func TestReconnectAndExplicitDisconnect(t *testing.T) {
 func TestUntrustedTLSAndAuthentication(t *testing.T) {
 	srv, endpoint := server(t, func(conn *websocket.Conn) {
 		req := challenge(conn)
-		conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": false, "error": map[string]any{"details": map[string]any{"code": "AUTH_TOKEN_MISMATCH"}}})
+		conn.WriteJSON(
+			map[string]any{
+				"type":  "res",
+				"id":    req["id"],
+				"ok":    false,
+				"error": map[string]any{"details": map[string]any{"code": "AUTH_TOKEN_MISMATCH"}},
+			},
+		)
 	})
 	c := client(t, srv, endpoint)
 	c.Connect()
@@ -186,7 +238,13 @@ func TestEndpointValidation(t *testing.T) {
 }
 func TestMalformedStoredIdentity(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "openclaw.json")
-	os.WriteFile(p, []byte(`{"url":"wss://example.test","private":"YQ==","enabled":true,"bootstrap":"synthetic"}`), 0600)
+	os.WriteFile(
+		p,
+		[]byte(
+			`{"url":"wss://example.test","private":"YQ==","enabled":true,"bootstrap":"synthetic"}`,
+		),
+		0600,
+	)
 	c := New(p, "test")
 	c.Start()
 	waitState(t, c, "error")

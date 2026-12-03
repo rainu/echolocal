@@ -154,7 +154,13 @@ type readAttempt struct {
 }
 
 func unreadAttempt(epoch, gen uint64, s Session) readAttempt {
-	t := readAttempt{epoch: epoch, generation: gen, key: s.Key, id: s.SessionID, updated: s.UpdatedAt}
+	t := readAttempt{
+		epoch:      epoch,
+		generation: gen,
+		key:        s.Key,
+		id:         s.SessionID,
+		updated:    s.UpdatedAt,
+	}
 	if s.MarkedUnreadAt != nil {
 		t.marked = *s.MarkedUnreadAt
 		t.hasMarked = true
@@ -191,8 +197,22 @@ type App struct {
 	readAttempt           readAttempt
 }
 
-func New(bind func() (RPC, error), redraw func(), start func(Session) (uint64, error), stop func(uint64) bool, busy func() bool) *App {
-	return &App{bind: bind, redraw: redraw, startTalk: start, stopTalk: stop, talkBusy: busy, drafts: map[string]string{}, refresh: make(chan struct{}, 1)}
+func New(
+	bind func() (RPC, error),
+	redraw func(),
+	start func(Session) (uint64, error),
+	stop func(uint64) bool,
+	busy func() bool,
+) *App {
+	return &App{
+		bind:      bind,
+		redraw:    redraw,
+		startTalk: start,
+		stopTalk:  stop,
+		talkBusy:  busy,
+		drafts:    map[string]string{},
+		refresh:   make(chan struct{}, 1),
+	}
 }
 func (a *App) Snapshot() State {
 	a.SyncTalk()
@@ -247,7 +267,12 @@ func (a *App) Close() {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			_ = rpc.Call(ctx, "sessions.messages.unsubscribe", map[string]any{"key": key, "subscriptionId": observerID}, nil)
+			_ = rpc.Call(
+				ctx,
+				"sessions.messages.unsubscribe",
+				map[string]any{"key": key, "subscriptionId": observerID},
+				nil,
+			)
 		}()
 	}
 }
@@ -370,7 +395,16 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 		Count, TotalCount, NextOffset int
 		HasMore                       bool
 	}
-	params := map[string]any{"source": "sidebar", "includeDerivedTitles": true, "excludeCron": true, "excludeSystem": true, "excludeSubagents": true, "archived": false, "limit": 100, "offset": 0}
+	params := map[string]any{
+		"source":               "sidebar",
+		"includeDerivedTitles": true,
+		"excludeCron":          true,
+		"excludeSystem":        true,
+		"excludeSubagents":     true,
+		"archived":             false,
+		"limit":                100,
+		"offset":               0,
+	}
 	var rows []Session
 	var err error
 	for offset := 0; offset < 5000; {
@@ -404,7 +438,8 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 	// archived or beyond the sidebar page). Resolve only that exact incarnation.
 	a.SyncTalk()
 	a.mu.Lock()
-	bound, following := a.state.Selected, a.state.FollowingTalk || (a.state.Live.Active && sameSession(a.state.Selected, a.state.Live.Session))
+	bound, following := a.state.Selected, a.state.FollowingTalk ||
+		(a.state.Live.Active && sameSession(a.state.Selected, a.state.Live.Session))
 	a.mu.Unlock()
 	listed := false
 	for _, row := range rows {
@@ -415,7 +450,13 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 	}
 	if err == nil && following && bound.Key != "" && !listed {
 		var described struct{ Session Session }
-		if e := rpc.Call(ctx, "sessions.describe", map[string]any{"key": bound.Key, "includeDerivedTitles": true}, &described); e == nil && described.Session.Key == bound.Key && described.Session.SessionID == bound.SessionID {
+		if e := rpc.Call(
+			ctx,
+			"sessions.describe",
+			map[string]any{"key": bound.Key, "includeDerivedTitles": true},
+			&described,
+		); e == nil && described.Session.Key == bound.Key &&
+			described.Session.SessionID == bound.SessionID {
 			rows = append(rows, described.Session)
 		}
 	}
@@ -439,11 +480,15 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 		a.redraw()
 		return
 	}
-	if a.state.Notice == "disconnected" || a.state.Notice == "unavailable" || a.state.Notice == "history_failed" {
+	if a.state.Notice == "disconnected" || a.state.Notice == "unavailable" ||
+		a.state.Notice == "history_failed" {
 		a.state.Notice = ""
 	}
 	a.state.Sessions = rows
-	sort.SliceStable(groups.Groups, func(i, j int) bool { return groups.Groups[i].Position < groups.Groups[j].Position })
+	sort.SliceStable(
+		groups.Groups,
+		func(i, j int) bool { return groups.Groups[i].Position < groups.Groups[j].Position },
+	)
 	a.state.Groups = nil
 	for _, g := range groups.Groups {
 		a.state.Groups = append(a.state.Groups, g.Name)
@@ -466,7 +511,15 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 		a.redraw()
 		return
 	}
-	if unreadAttempt(a.epoch, a.state.Generation, a.state.Selected) != unreadAttempt(a.epoch, a.state.Generation, selected) {
+	if unreadAttempt(
+		a.epoch,
+		a.state.Generation,
+		a.state.Selected,
+	) != unreadAttempt(
+		a.epoch,
+		a.state.Generation,
+		selected,
+	) {
 		a.state.HistoryReady = false
 	}
 	a.state.Selected = selected
@@ -475,10 +528,26 @@ func (a *App) reload(ctx context.Context, epoch uint64, rpc RPC) {
 	a.mu.Unlock()
 	if oldKey != selected.Key {
 		if oldKey != "" {
-			_ = rpc.Call(ctx, "sessions.messages.unsubscribe", map[string]any{"key": oldKey, "subscriptionId": "echolocal-chat-" + strconv.FormatUint(epoch, 10)}, nil)
+			_ = rpc.Call(
+				ctx,
+				"sessions.messages.unsubscribe",
+				map[string]any{
+					"key":            oldKey,
+					"subscriptionId": "echolocal-chat-" + strconv.FormatUint(epoch, 10),
+				},
+				nil,
+			)
 		}
 		if selected.Key != "" {
-			if e := rpc.Call(ctx, "sessions.messages.subscribe", map[string]any{"key": selected.Key, "subscriptionId": "echolocal-chat-" + strconv.FormatUint(epoch, 10)}, nil); e == nil {
+			if e := rpc.Call(
+				ctx,
+				"sessions.messages.subscribe",
+				map[string]any{
+					"key":            selected.Key,
+					"subscriptionId": "echolocal-chat-" + strconv.FormatUint(epoch, 10),
+				},
+				nil,
+			); e == nil {
 				a.mu.Lock()
 				if a.epoch == epoch {
 					a.subscribed = selected.Key
@@ -532,7 +601,8 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 	}
 	a.state.Selected.Model = h.SessionInfo.Model
 	a.state.Selected.ModelProvider = h.SessionInfo.ModelProvider
-	a.state.Active = h.SessionInfo.HasActiveRun || len(h.InFlightRun) > 0 && string(h.InFlightRun) != "null"
+	a.state.Active = h.SessionInfo.HasActiveRun ||
+		len(h.InFlightRun) > 0 && string(h.InFlightRun) != "null"
 	if h.OlderCursor == "" && h.HasMore && h.NextOffset > 0 {
 		h.OlderCursor = "offset:" + strconv.Itoa(h.NextOffset)
 	}
@@ -562,7 +632,8 @@ func (a *App) history(ctx context.Context, epoch, gen uint64, rpc RPC, s Session
 		}
 	}
 	messages, flight := a.state.Messages, a.state.InFlight
-	if a.state.HistoryReady && reflect.DeepEqual(previousMessages, messages) && bytes.Equal(previousFlight, flight) {
+	if a.state.HistoryReady && reflect.DeepEqual(previousMessages, messages) &&
+		bytes.Equal(previousFlight, flight) {
 		return
 	}
 	// Parsing and redacting a long transcript must not run on the GUI thread
@@ -584,7 +655,9 @@ func (a *App) Select(key string) {
 	if a.state.CreationGuard {
 		return
 	}
-	if a.state.Busy || (a.liveTalk == nil && (a.state.FollowingTalk || a.state.Talk || a.talkBusy())) || a.state.Live.Pending {
+	if a.state.Busy ||
+		(a.liveTalk == nil && (a.state.FollowingTalk || a.state.Talk || a.talkBusy())) ||
+		a.state.Live.Pending {
 		a.state.Notice = "stop_first"
 		go a.redraw()
 		return
@@ -618,7 +691,11 @@ func (a *App) Draft(text string, generation ...uint64) {
 		a.state.Draft = text
 	}
 }
-func (a *App) operation(expected []uint64, fn func(context.Context, RPC, Session, uint64, uint64) error) {
+
+func (a *App) operation(
+	expected []uint64,
+	fn func(context.Context, RPC, Session, uint64, uint64) error,
+) {
 	a.mu.Lock()
 	if a.state.CreationGuard {
 		a.mu.Unlock()
@@ -628,7 +705,12 @@ func (a *App) operation(expected []uint64, fn func(context.Context, RPC, Session
 		a.mu.Unlock()
 		return
 	}
-	if a.ctx == nil || a.ctx.Err() != nil || a.state.FollowingTalk || !a.state.Connected || a.rpc == nil || a.state.Selected.Key == "" || a.state.Busy || a.state.Talk || a.talkBusy() {
+	if a.ctx == nil || a.ctx.Err() != nil || a.state.FollowingTalk || !a.state.Connected ||
+		a.rpc == nil ||
+		a.state.Selected.Key == "" ||
+		a.state.Busy ||
+		a.state.Talk ||
+		a.talkBusy() {
 		a.state.Notice = "unavailable"
 		a.mu.Unlock()
 		a.redraw()
@@ -677,7 +759,17 @@ func (a *App) Send(generation ...uint64) {
 		p := *a.pending[pendingKey]
 		a.state.Notice = "sending"
 		a.mu.Unlock()
-		err := rpc.Call(ctx, "chat.send", map[string]any{"sessionKey": s.Key, "sessionId": s.SessionID, "message": text, "idempotencyKey": p.ID}, nil)
+		err := rpc.Call(
+			ctx,
+			"chat.send",
+			map[string]any{
+				"sessionKey":     s.Key,
+				"sessionId":      s.SessionID,
+				"message":        text,
+				"idempotencyKey": p.ID,
+			},
+			nil,
+		)
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if a.epoch != epoch || a.state.Generation != gen {
@@ -737,7 +829,12 @@ func (a *App) SetModel(key string, generation ...uint64) {
 		if key == "" {
 			model = nil
 		}
-		if e := rpc.Call(ctx, "sessions.patch", map[string]any{"key": s.Key, "expectedSessionId": s.SessionID, "model": model}, nil); e != nil {
+		if e := rpc.Call(
+			ctx,
+			"sessions.patch",
+			map[string]any{"key": s.Key, "expectedSessionId": s.SessionID, "model": model},
+			nil,
+		); e != nil {
 			return e
 		}
 		a.mu.Lock()
@@ -778,7 +875,8 @@ func (a *App) Talk(generation ...uint64) {
 		a.redraw()
 		return
 	}
-	if a.state.FollowingTalk || !a.state.Connected || a.state.Busy || a.state.Selected.Key == "" || a.talkBusy() {
+	if a.state.FollowingTalk || !a.state.Connected || a.state.Busy || a.state.Selected.Key == "" ||
+		a.talkBusy() {
 		a.state.Notice = "unavailable"
 		a.mu.Unlock()
 		a.redraw()
@@ -829,8 +927,12 @@ func (a *App) ReadVisible(generation uint64, displayed Session) {
 	a.mu.Lock()
 	s := a.state.Selected
 	token := unreadAttempt(a.epoch, generation, s)
-	if a.ctx == nil || a.ctx.Err() != nil || a.rpc == nil || !a.state.Connected || !a.state.HistoryReady ||
-		a.state.Generation != generation || token != unreadAttempt(a.epoch, generation, displayed) || !s.Unread || token == a.readAttempt {
+	if a.ctx == nil || a.ctx.Err() != nil || a.rpc == nil || !a.state.Connected ||
+		!a.state.HistoryReady ||
+		a.state.Generation != generation ||
+		token != unreadAttempt(a.epoch, generation, displayed) ||
+		!s.Unread ||
+		token == a.readAttempt {
 		a.mu.Unlock()
 		return
 	}
@@ -845,7 +947,9 @@ func (a *App) ReadVisible(generation uint64, displayed Session) {
 			"unread": false, "expectedMarkedUnreadAt": s.MarkedUnreadAt,
 		}, nil)
 		a.mu.Lock()
-		current := a.epoch == epoch && a.state.Generation == generation && a.state.Selected.Key == s.Key && a.state.Selected.SessionID == s.SessionID
+		current := a.epoch == epoch && a.state.Generation == generation &&
+			a.state.Selected.Key == s.Key &&
+			a.state.Selected.SessionID == s.SessionID
 		if current && err != nil {
 			a.state.Notice = "read_failed"
 		}

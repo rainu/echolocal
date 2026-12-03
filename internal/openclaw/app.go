@@ -23,7 +23,15 @@ func (c *Client) BindApp() (*AppBinding, error) {
 
 func appScope(method string) string {
 	switch method {
-	case "sessions.describe", "sessions.list", "sessions.subscribe", "sessions.groups.list", "sessions.messages.subscribe", "sessions.messages.unsubscribe", "chat.history", "models.list", "agents.list":
+	case "sessions.describe",
+		"sessions.list",
+		"sessions.subscribe",
+		"sessions.groups.list",
+		"sessions.messages.subscribe",
+		"sessions.messages.unsubscribe",
+		"chat.history",
+		"models.list",
+		"agents.list":
 		return "read"
 	case "chat.send", "sessions.patch", "sessions.create":
 		return "write"
@@ -82,7 +90,13 @@ func (b *AppBinding) Updates() (<-chan struct{}, func(), error) {
 
 func (r *rpcLink) appEvent(f frame) {
 	switch f.Event {
-	case "sessions.changed", "session.message", "session.messages", "chat", "chat.status", "agent", "session.status":
+	case "sessions.changed",
+		"session.message",
+		"session.messages",
+		"chat",
+		"chat.status",
+		"agent",
+		"session.status":
 	default:
 		return
 	}

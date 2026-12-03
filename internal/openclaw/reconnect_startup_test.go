@@ -54,7 +54,8 @@ func TestStartupRetriesInterruptedHandshake(t *testing.T) {
 					t.Fatalf("attempt count: %d", attempts.Load())
 				}
 				raw, _ := json.Marshal(c.Events())
-				if strings.Contains(string(raw), "synthetic") || strings.Contains(string(raw), endpoint) {
+				if strings.Contains(string(raw), "synthetic") ||
+					strings.Contains(string(raw), endpoint) {
 					t.Fatal("private diagnostics")
 				}
 			})
@@ -147,7 +148,8 @@ func TestSavedRolesWaitForReadinessAndDoNotDuplicateStart(t *testing.T) {
 			if attempts.Load() != 2 {
 				t.Fatal("duplicate lifecycle connection", attempts.Load())
 			}
-			if string(resumed.snapshot().Private) != identity || resumed.snapshot().Token != "synthetic-device-token" {
+			if string(resumed.snapshot().Private) != identity ||
+				resumed.snapshot().Token != "synthetic-device-token" {
 				t.Fatal("lost authorization")
 			}
 			resumed.Disconnect()
@@ -222,7 +224,11 @@ func TestHandshakeFailureClassification(t *testing.T) {
 		{errors.New("synthetic-private-error"), false, "protocol"},
 	} {
 		c := New(filepath.Join(t.TempDir(), "role"), "test")
-		if got := c.handshakeReadFailure(tt.err, "challenge"); got != tt.retry || c.Status().Reason != tt.reason {
+		if got := c.handshakeReadFailure(
+			tt.err,
+			"challenge",
+		); got != tt.retry ||
+			c.Status().Reason != tt.reason {
 			t.Fatal("classification", c.Status())
 		}
 	}

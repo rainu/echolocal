@@ -4,11 +4,13 @@ package clawtalk
 
 import (
 	"encoding/binary"
-	"github.com/ygelfand/echolocal/internal/feature/tones"
-	"github.com/ygelfand/echolocal/internal/hardware/speaker"
+
 	"github.com/ygelfand/libcountertop/pkg/audio/mix"
 	"github.com/ygelfand/libcountertop/pkg/audio/tone"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/feature/tones"
+	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 )
 
 // tonePCM is shared with live setup feedback. Rendering never touches a speaker lane.

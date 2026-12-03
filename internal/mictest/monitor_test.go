@@ -33,7 +33,9 @@ func setup(t *testing.T) *fixture {
 			}
 			return nil
 		},
-		Busy: f.busy.Load, OutputBusy: f.output.Load, Processing: func() string { return "processed settings" },
+		Busy:       f.busy.Load,
+		OutputBusy: f.output.Load,
+		Processing: func() string { return "processed settings" },
 		Play: func(ctx context.Context, p []int16) error {
 			if f.listeners.Load() != 0 {
 				t.Error("playback overlapped capture")
@@ -223,7 +225,11 @@ func TestHTTPRejectsCrossOriginAndOversizedCommands(t *testing.T) {
 		body, origin string
 		want         int
 	}{{`{"action":"record"}`, "https://other.invalid", 403}, {strings.Repeat("x", 300), "", 400}, {`{"action":"record","unknown":true}`, "", 400}} {
-		r := httptest.NewRequest(http.MethodPost, "https://echo.invalid/", strings.NewReader(tc.body))
+		r := httptest.NewRequest(
+			http.MethodPost,
+			"https://echo.invalid/",
+			strings.NewReader(tc.body),
+		)
 		r.Header.Set("X-Microphone-Test", owner)
 		if tc.origin != "" {
 			r.Header.Set("Origin", tc.origin)

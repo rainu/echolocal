@@ -62,7 +62,13 @@ func (l *cpuLoad) observe(at time.Time, runnable int) {
 		return
 	}
 	if !l.valid || at.Before(l.last) || at.Sub(l.last) > loadMaxGap {
-		*l = cpuLoad{values: [3]float64{float64(runnable), float64(runnable), float64(runnable)}, first: at, last: at, runnable: runnable, valid: true}
+		*l = cpuLoad{
+			values:   [3]float64{float64(runnable), float64(runnable), float64(runnable)},
+			first:    at,
+			last:     at,
+			runnable: runnable,
+			valid:    true,
+		}
 		return
 	}
 	dt := at.Sub(l.last).Seconds()
@@ -75,7 +81,11 @@ func (l *cpuLoad) observe(at time.Time, runnable int) {
 	l.runnable = runnable
 }
 func (l *cpuLoad) snapshot() CPULoad {
-	s := CPULoad{Available: l.valid, Source: "cpu_runnable_ewma_excluding_observer", SampleIntervalMS: LoadSampleInterval.Milliseconds()}
+	s := CPULoad{
+		Available:        l.valid,
+		Source:           "cpu_runnable_ewma_excluding_observer",
+		SampleIntervalMS: LoadSampleInterval.Milliseconds(),
+	}
 	if !l.valid {
 		return s
 	}

@@ -4,10 +4,12 @@ package clawtalk
 
 import (
 	"context"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestMicIndicatorRequiresRecentFramesAndLiveOwnership(t *testing.T) {
@@ -34,8 +36,14 @@ func TestCaptionRowsTranslateOrderAndRetiredOwnership(t *testing.T) {
 	defer say.Use(before)
 	for _, lang := range say.Languages() {
 		say.Use(lang)
-		rows := captionRows([]talk.Caption{{Role: "user", Text: "synthetic question"}, {Role: "assistant", Text: "synthetic answer"}})
-		if len(rows) != 2 || rows[0].Hint != "synthetic answer" || rows[0].Label == "clawtalk.caption_assistant" {
+		rows := captionRows(
+			[]talk.Caption{
+				{Role: "user", Text: "synthetic question"},
+				{Role: "assistant", Text: "synthetic answer"},
+			},
+		)
+		if len(rows) != 2 || rows[0].Hint != "synthetic answer" ||
+			rows[0].Label == "clawtalk.caption_assistant" {
 			t.Fatal("caption display order/translation failed")
 		}
 	}
@@ -55,7 +63,8 @@ func TestTalkActionsUseCurrentlySelectedLanguage(t *testing.T) {
 	for _, lang := range say.Languages() {
 		say.Use(lang)
 		actions := m.conversationPage().Actions
-		if len(actions) != 2 || actions[0].Label != say.T("clawtalk.history") || actions[1].Label != say.T("clawtalk.end") {
+		if len(actions) != 2 || actions[0].Label != say.T("clawtalk.history") ||
+			actions[1].Label != say.T("clawtalk.end") {
 			t.Fatalf("stale action locale: %s", lang)
 		}
 	}

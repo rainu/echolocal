@@ -4,11 +4,13 @@ package settings
 
 import (
 	"errors"
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
+	"testing"
+
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/say"
-	"testing"
+
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 )
 
 func TestEndSettingsUIIsLocalizedSingleInputAndIndependentChoices(t *testing.T) {
@@ -21,16 +23,20 @@ func TestEndSettingsUIIsLocalizedSingleInputAndIndependentChoices(t *testing.T) 
 	for _, lang := range say.Languages() {
 		say.Use(lang)
 		stored := clawtalk.Slot{}
-		p := talkEndPageFor(func() clawtalk.Slot { return stored }, func(change func(*clawtalk.Slot)) error {
-			next := stored
-			next.Ending = next.Ending.Defaults(lang)
-			change(&next)
-			if err := next.Ending.Validate(); err != nil {
-				return err
-			}
-			stored = next
-			return nil
-		}, func() {})
+		p := talkEndPageFor(
+			func() clawtalk.Slot { return stored },
+			func(change func(*clawtalk.Slot)) error {
+				next := stored
+				next.Ending = next.Ending.Defaults(lang)
+				change(&next)
+				if err := next.Ending.Validate(); err != nil {
+					return err
+				}
+				stored = next
+				return nil
+			},
+			func() {},
+		)
 		rows, acts := p.Build()
 		fields := 0
 		for _, r := range rows {
@@ -64,18 +70,24 @@ func TestEndSettingsUIIsLocalizedSingleInputAndIndependentChoices(t *testing.T) 
 			timing := rows[2].Open().(*sharedshell.Page)
 			_, actions = timing.Build()
 			actions[1](1)
-			if stored.Ending.Phrase != "custom phrase" || stored.Ending.Position != position || stored.Ending.Timing != "immediate" {
+			if stored.Ending.Phrase != "custom phrase" || stored.Ending.Position != position ||
+				stored.Ending.Timing != "immediate" {
 				t.Fatal("choices coupled")
 			}
 		}
 		rows, _ = p.Build()
 		rows[0].Save("")
 		rows, _ = p.Build()
-		if stored.Ending.Phrase != "custom phrase" || rows[len(rows)-1].Label != endText("invalid") {
+		if stored.Ending.Phrase != "custom phrase" ||
+			rows[len(rows)-1].Label != endText("invalid") {
 			t.Fatal("invalid edit lost phrase or feedback")
 		}
 	}
-	p := talkEndPageFor(func() clawtalk.Slot { return clawtalk.Slot{} }, func(func(*clawtalk.Slot)) error { return errors.New("talk_storage") }, func() {})
+	p := talkEndPageFor(
+		func() clawtalk.Slot { return clawtalk.Slot{} },
+		func(func(*clawtalk.Slot)) error { return errors.New("talk_storage") },
+		func() {},
+	)
 	rows, _ := p.Build()
 	rows[0].Save("custom")
 	rows, _ = p.Build()

@@ -58,7 +58,9 @@ func TestLifecycleExposureDiscoverySnapshotsAndPrivateEvents(t *testing.T) {
 		}
 	}
 	// Process restart starts inactive, without claiming a clean end happened.
-	restarted := newLifecycleExposure(func(sharedcomponent.Event) { t.Fatal("restart replayed event") })
+	restarted := newLifecycleExposure(
+		func(sharedcomponent.Event) { t.Fatal("restart replayed event") },
+	)
 	if restarted.sensor.Get() {
 		t.Fatal("stale active state")
 	}

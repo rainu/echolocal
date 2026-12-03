@@ -4,9 +4,10 @@ package clawtalk
 
 import (
 	"context"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestCompactMicrophoneStatusTracksRealCapture(t *testing.T) {
@@ -41,7 +42,10 @@ func TestCompactMicrophoneStatusTracksRealCapture(t *testing.T) {
 	}
 }
 func TestManagerTitleDoesNotGuessFromConfiguredSlot(t *testing.T) {
-	m := &Manager{Controller: talk.New(), currentSlot: Slot{ContextLabel: "Configured but not bound"}}
+	m := &Manager{
+		Controller:  talk.New(),
+		currentSlot: Slot{ContextLabel: "Configured but not bound"},
+	}
 	if m.sessionTitle() != "" {
 		t.Fatal("inactive title guessed")
 	}

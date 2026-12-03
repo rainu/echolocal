@@ -5,15 +5,20 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/ygelfand/libcountertop/pkg/say"
 )
 
 func TestConversationDeviceContextIsLocalAndSecretFree(t *testing.T) {
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
-	c := NewNode(t.TempDir()+"/node.json", "test", NodeMetadata{Name: "Synthetic Echo", Model: "synthetic"})
+	c := NewNode(
+		t.TempDir()+"/node.json",
+		"test",
+		NodeMetadata{Name: "Synthetic Echo", Model: "synthetic"},
+	)
 	c.saved.Private = key
 	c.saved.Token = "secret-token-sentinel"
 	c.saved.URL = "wss://private.invalid"
@@ -42,7 +47,8 @@ func TestConversationDeviceContextIsLocalAndSecretFree(t *testing.T) {
 }
 func TestConversationDeviceContextMissingIdentityAndOperator(t *testing.T) {
 	var absent *Client
-	if absent.ConversationDeviceContext() != "" || New("", "test").ConversationDeviceContext() != "" {
+	if absent.ConversationDeviceContext() != "" ||
+		New("", "test").ConversationDeviceContext() != "" {
 		t.Fatal("non-node context")
 	}
 	c := NewNode(t.TempDir()+"/node", "test", NodeMetadata{Name: "Synthetic", Model: "test"})
@@ -68,7 +74,11 @@ func TestConversationDeviceContextTracksPermissions(t *testing.T) {
 }
 
 func TestConversationDeviceContextBoundsFullCommandInventory(t *testing.T) {
-	c := NewNode(t.TempDir()+"/node", "test", NodeMetadata{Name: strings.Repeat("界", 200), Model: strings.Repeat("ä", 200)})
+	c := NewNode(
+		t.TempDir()+"/node",
+		"test",
+		NodeMetadata{Name: strings.Repeat("界", 200), Model: strings.Repeat("ä", 200)},
+	)
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
 	c.saved.Private = key
 	a := NewNodeAccess(t.TempDir() + "/grants")
@@ -87,7 +97,8 @@ func TestConversationDeviceContextBoundsFullCommandInventory(t *testing.T) {
 		Commands []string `json:"locallyAllowedCommands"`
 		Omitted  int      `json:"commandsOmitted"`
 	}
-	if json.Unmarshal([]byte(payload), &hint) != nil || hint.ID == "" || hint.Omitted == 0 || len(hint.Commands)+hint.Omitted != 78 {
+	if json.Unmarshal([]byte(payload), &hint) != nil || hint.ID == "" || hint.Omitted == 0 ||
+		len(hint.Commands)+hint.Omitted != 78 {
 		t.Fatal("identity or inventory completeness lost")
 	}
 }
@@ -97,7 +108,11 @@ func TestDeviceTemplateSubstitutionIsFreshAndNonRecursive(t *testing.T) {
 	c.state = "connected"
 	tpl := "Name={{device_name}} Model={{device_model}} Connected={{connected}} ID={{node_id}} Commands={{allowed_commands}} Omitted={{commands_omitted}}"
 	text, err := c.ConversationDeviceContextWithTemplate(tpl)
-	if err != nil || !strings.Contains(text, "Name={{node_id}} Model=synthetic Connected=true ID= Commands=[] Omitted=0") {
+	if err != nil ||
+		!strings.Contains(
+			text,
+			"Name={{node_id}} Model=synthetic Connected=true ID= Commands=[] Omitted=0",
+		) {
 		t.Fatalf("unexpected expansion or recursion: %v", err)
 	}
 	c.state = "disconnected"
@@ -107,7 +122,11 @@ func TestDeviceTemplateSubstitutionIsFreshAndNonRecursive(t *testing.T) {
 	}
 }
 func TestDeviceTemplateRejectsInvalidAndOversizeWithoutTruncation(t *testing.T) {
-	c := NewNode(t.TempDir()+"/node", "test", NodeMetadata{Name: strings.Repeat("ä", 64), Model: "synthetic"})
+	c := NewNode(
+		t.TempDir()+"/node",
+		"test",
+		NodeMetadata{Name: strings.Repeat("ä", 64), Model: "synthetic"},
+	)
 	for _, tpl := range []string{"{{secret}}", "{{device_name}", "{{}}", "{{node_id}} }}", "   ", "a\x00b"} {
 		if _, err := c.ConversationDeviceContextWithTemplate(tpl); err == nil {
 			t.Fatalf("invalid template accepted: %q", tpl)
@@ -160,7 +179,8 @@ func TestDefaultDevicePromptFollowsSelectedLanguage(t *testing.T) {
 	} {
 		say.Use(test.lang)
 		template := DefaultDeviceContextTemplate()
-		if !strings.Contains(template, test.pronoun) || !strings.Contains(template, test.quiet) || strings.Count(template, "{{node_id}}") != 1 {
+		if !strings.Contains(template, test.pronoun) || !strings.Contains(template, test.quiet) ||
+			strings.Count(template, "{{node_id}}") != 1 {
 			t.Fatalf("wrong default for %s", test.lang)
 		}
 		actual, err := c.ConversationDeviceContextWithTemplate("")

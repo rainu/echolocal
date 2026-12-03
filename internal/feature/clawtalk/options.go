@@ -8,9 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ygelfand/echolocal/internal/feature/tones"
 	"github.com/ygelfand/libcountertop/pkg/say"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/feature/tones"
 )
 
 type Choice struct {
@@ -62,7 +63,12 @@ func SessionChoices(ctx context.Context, c TalkCaller, agent string) ([]Choice, 
 	var result struct {
 		Sessions []struct{ Key, Label, DisplayName, DerivedTitle string }
 	}
-	err := c.CallTalk(ctx, "sessions.list", map[string]any{"agentId": agent, "limit": 40, "includeDerivedTitles": true}, &result)
+	err := c.CallTalk(
+		ctx,
+		"sessions.list",
+		map[string]any{"agentId": agent, "limit": 40, "includeDerivedTitles": true},
+		&result,
+	)
 	out := []Choice{{"", say.T("clawtalk.new_context")}}
 	for i, s := range result.Sessions {
 		if agent == "" || !strings.HasPrefix(s.Key, "agent:"+agent+":") {
@@ -90,7 +96,8 @@ func ModelChoices(providers []CatalogProvider) []Choice {
 		return false
 	}
 	for _, p := range providers {
-		if p.ID != "openai" || !p.Configured || !contains(p.Transports, "webrtc") || !contains(p.Brains, "agent-consult") {
+		if p.ID != "openai" || !p.Configured || !contains(p.Transports, "webrtc") ||
+			!contains(p.Brains, "agent-consult") {
 			continue
 		}
 		native := []string{}

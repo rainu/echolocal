@@ -61,11 +61,14 @@ func (c *Client) StopDesktop() {
 // never from operator state or a caller-provided host. Match the ticket exactly.
 func desktopAttachURL(origin, ticket, attachPath string) (string, error) {
 	bad := errors.New("invalid_params")
-	if ValidateEndpoint(origin) != nil || len(ticket) < 16 || len(ticket) > 512 || strings.ContainsAny(ticket, "\x00\r\n") {
+	if ValidateEndpoint(origin) != nil || len(ticket) < 16 || len(ticket) > 512 ||
+		strings.ContainsAny(ticket, "\x00\r\n") {
 		return "", bad
 	}
 	a, err := url.Parse(attachPath)
-	if err != nil || a.IsAbs() || a.Host != "" || a.User != nil || a.Fragment != "" || a.Path != "/node-desktop/attach" || a.RawPath != "" {
+	if err != nil || a.IsAbs() || a.Host != "" || a.User != nil || a.Fragment != "" ||
+		a.Path != "/node-desktop/attach" ||
+		a.RawPath != "" {
 		return "", bad
 	}
 	query, err := url.ParseQuery(a.RawQuery)
@@ -81,14 +84,21 @@ func desktopAttachURL(origin, ticket, attachPath string) (string, error) {
 
 // StreamDesktop owns exactly one outbound carrier, capture operation and RFB
 // state machine. Called only by the permission-gated desktop.stream operation.
-func (c *Client) StreamDesktop(ctx context.Context, raw json.RawMessage, w, h int, capture func(context.Context) (image.Image, error), inputs ...DesktopInput) (any, error) {
+func (c *Client) StreamDesktop(
+	ctx context.Context,
+	raw json.RawMessage,
+	w, h int,
+	capture func(context.Context) (image.Image, error),
+	inputs ...DesktopInput,
+) (any, error) {
 	var p struct {
 		Ticket     string `json:"ticket"`
 		AttachPath string `json:"attachPath"`
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if d.Decode(&p) != nil || d.Decode(new(any)) != io.EOF || w < 1 || h < 1 || w > 1280 || h > 1280 {
+	if d.Decode(&p) != nil || d.Decode(new(any)) != io.EOF || w < 1 || h < 1 || w > 1280 ||
+		h > 1280 {
 		return nil, errors.New("invalid_params")
 	}
 	c.mu.Lock()

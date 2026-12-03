@@ -19,7 +19,10 @@ func (s *Session) AnnounceHandoff(ctx context.Context, text string) error {
 	if link == nil {
 		return errors.New("talk_connection_unavailable")
 	}
-	return s.announceHandoff(ctx, func() error { return link.SendControl(greetingAppend(model, text)) })
+	return s.announceHandoff(
+		ctx,
+		func() error { return link.SendControl(greetingAppend(model, text)) },
+	)
 }
 
 func (s *Session) announceHandoff(ctx context.Context, send func() error) error {

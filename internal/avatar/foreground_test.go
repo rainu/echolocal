@@ -37,7 +37,12 @@ func TestForegroundStraightAlphaAndLifetime(t *testing.T) {
 		t.Fatal("descriptor leaked")
 	}
 	for _, bad := range []string{"/missing.png", "relative.png", "/../front.png"} {
-		if _, close, err := ResolveForeground(root, stage, bad); err == nil || !strings.HasPrefix(err.Error(), "foreground_") {
+		if _, close, err := ResolveForeground(
+			root,
+			stage,
+			bad,
+		); err == nil ||
+			!strings.HasPrefix(err.Error(), "foreground_") {
 			close()
 			t.Fatal(bad, err)
 		}
@@ -115,7 +120,8 @@ func TestForegroundFailureLeavesSceneRunning(t *testing.T) {
 	c.Start()
 	defer c.Stop()
 	eventually(t, func() bool { return c.Snapshot().Ready })
-	if s := c.Snapshot(); s.ForegroundNotice != "foreground_unavailable" || s.BackgroundNotice != "" {
+	if s := c.Snapshot(); s.ForegroundNotice != "foreground_unavailable" ||
+		s.BackgroundNotice != "" {
 		t.Fatal(s)
 	}
 	c.stats(c.generation, "AVATAR_FOREGROUND_ERROR")

@@ -4,12 +4,14 @@ package gui
 
 import (
 	"fmt"
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"math"
 	"strconv"
 	"strings"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 )
 
 type avatarPoseController interface {
@@ -32,14 +34,26 @@ func (v *avatarView) leavePose() {
 func (v *avatarView) poseHint() string {
 	if v.posePanel {
 		if c, ok := v.app.(avatarPoseController); ok && len(c.PoseSnapshot().Joints) == 0 {
-			return avatarWords("FRAMING · no editable humanoid joints.", "AUSSCHNITT · keine bearbeitbaren Humanoid-Gelenke.")
+			return avatarWords(
+				"FRAMING · no editable humanoid joints.",
+				"AUSSCHNITT · keine bearbeitbaren Humanoid-Gelenke.",
+			)
 		}
 		if v.poseCamera {
-			return avatarWords("CAMERA · drag to orbit; two fingers to pan/pinch.", "KAMERA · Ziehen dreht; zwei Finger verschieben/zoomen.")
+			return avatarWords(
+				"CAMERA · drag to orbit; two fingers to pan/pinch.",
+				"KAMERA · Ziehen dreht; zwei Finger verschieben/zoomen.",
+			)
 		}
-		return avatarWords("POSE · tap joint; drag red X / green Y / blue Z handle. Two fingers: camera.", "POSE · Gelenk antippen; roten X- / grünen Y- / blauen Z-Griff ziehen. Zwei Finger: Kamera.")
+		return avatarWords(
+			"POSE · tap joint; drag red X / green Y / blue Z handle. Two fingers: camera.",
+			"POSE · Gelenk antippen; roten X- / grünen Y- / blauen Z-Griff ziehen. Zwei Finger: Kamera.",
+		)
 	}
-	return avatarWords("One finger: rotate. Two: move. Pinch: zoom.", "Ein Finger: drehen. Zwei: bewegen. Zusammenziehen: zoomen.")
+	return avatarWords(
+		"One finger: rotate. Two: move. Pinch: zoom.",
+		"Ein Finger: drehen. Zwei: bewegen. Zusammenziehen: zoomen.",
+	)
 }
 func poseJointName(id int) string {
 	if id < 0 || id >= len(avatar.PoseBoneNames) {
@@ -117,23 +131,82 @@ func (v *avatarView) poseControls() []gogui.View {
 	}
 	body := []gogui.View{
 		avatarHeading(avatarWords("Pose editing · Lab only", "Pose bearbeiten · nur Labor")),
-		avatarRow(avatarButton("pose-exit", avatarWords("Exit pose mode", "Posenmodus verlassen"), false, false, v.leavePose)),
+		avatarRow(
+			avatarButton(
+				"pose-exit",
+				avatarWords("Exit pose mode", "Posenmodus verlassen"),
+				false,
+				false,
+				v.leavePose,
+			),
+		),
 	}
 	if !v.app.Snapshot().Ready || len(p.Joints) == 0 {
-		return append(body, avatarText(avatarWords("No editable humanoid joints. Start a compatible VRM; framing remains available.", "Keine bearbeitbaren Humanoid-Gelenke. Kompatibles VRM starten; Ausschnitt bleibt bedienbar.")))
+		return append(
+			body,
+			avatarText(
+				avatarWords(
+					"No editable humanoid joints. Start a compatible VRM; framing remains available.",
+					"Keine bearbeitbaren Humanoid-Gelenke. Kompatibles VRM starten; Ausschnitt bleibt bedienbar.",
+				),
+			),
+		)
 	}
-	body = append(body, avatarButton("pose-camera", avatarWords("Camera navigation", "Kamera bedienen"), v.poseCamera, false, func() {
-		v.poseCamera = !v.poseCamera
-		c.PoseMode(!v.poseCamera)
-		v.dragEpoch.Add(1)
-		v.touchReset.Add(1)
-	}), avatarText(v.poseHint()), poseJointDropdown(c, p))
-	body = append(body,
-		avatarRow(avatarButton("pose-undo", fmt.Sprintf("%s (%d)", avatarWords("Undo", "Rückgängig"), p.UndoCount), false, !p.CanUndo, func() { action("undo", "") }), avatarButton("pose-redo", fmt.Sprintf("%s (%d)", avatarWords("Redo", "Wiederholen"), p.RedoCount), false, !p.CanRedo, func() { action("redo", "") })),
-		avatarButton("pose-reset-joint", avatarWords("Reset selected joint", "Gewähltes Gelenk zurücksetzen"), false, p.Selected < 0 || v.poseCamera, func() { action("reset-joint", "") }))
+	body = append(
+		body,
+		avatarButton(
+			"pose-camera",
+			avatarWords("Camera navigation", "Kamera bedienen"),
+			v.poseCamera,
+			false,
+			func() {
+				v.poseCamera = !v.poseCamera
+				c.PoseMode(!v.poseCamera)
+				v.dragEpoch.Add(1)
+				v.touchReset.Add(1)
+			},
+		),
+		avatarText(v.poseHint()),
+		poseJointDropdown(c, p),
+	)
+	body = append(
+		body,
+		avatarRow(
+			avatarButton(
+				"pose-undo",
+				fmt.Sprintf("%s (%d)", avatarWords("Undo", "Rückgängig"), p.UndoCount),
+				false,
+				!p.CanUndo,
+				func() { action("undo", "") },
+			),
+			avatarButton(
+				"pose-redo",
+				fmt.Sprintf("%s (%d)", avatarWords("Redo", "Wiederholen"), p.RedoCount),
+				false,
+				!p.CanRedo,
+				func() { action("redo", "") },
+			),
+		),
+		avatarButton(
+			"pose-reset-joint",
+			avatarWords("Reset selected joint", "Gewähltes Gelenk zurücksetzen"),
+			false,
+			p.Selected < 0 || v.poseCamera,
+			func() { action("reset-joint", "") },
+		),
+	)
 	axes := []gogui.View{}
 	for i, name := range []string{"X · " + avatarWords("red", "rot"), "Y · " + avatarWords("green", "grün"), "Z · " + avatarWords("blue", "blau")} {
-		axes = append(axes, avatarButton(fmt.Sprintf("pose-axis-%d", i), name, v.poseAxis == i, false, func() { v.poseAxis = i }))
+		axes = append(
+			axes,
+			avatarButton(
+				fmt.Sprintf("pose-axis-%d", i),
+				name,
+				v.poseAxis == i,
+				false,
+				func() { v.poseAxis = i },
+			),
+		)
 	}
 	body = append(body, avatarRow(axes...))
 	angle := 0.
@@ -141,21 +214,99 @@ func (v *avatarView) poseControls() []gogui.View {
 		angle = p.Rotations[avatar.PoseBoneNames[p.Selected]][v.poseAxis]
 	}
 	adjust := func(delta float64) { c.RotateJoint(p.Selected, v.poseAxis, angle+delta) }
-	body = append(body, avatarText(fmt.Sprintf("%s · %.1f°  (−90…90°)", []string{"X", "Y", "Z"}[v.poseAxis], angle)),
-		avatarRow(avatarButton("pose-minus5", "−5°", false, p.Selected < 0 || v.poseCamera, func() { adjust(-5) }), avatarButton("pose-minus1", "−1°", false, p.Selected < 0 || v.poseCamera, func() { adjust(-1) }), avatarButton("pose-plus1", "+1°", false, p.Selected < 0 || v.poseCamera, func() { adjust(1) }), avatarButton("pose-plus5", "+5°", false, p.Selected < 0 || v.poseCamera, func() { adjust(5) })),
-		avatarRow(avatarButton("pose-rest", avatarWords("Rest pose", "Ruhepose"), false, false, func() { action("rest", "") }), avatarButton("pose-revert", avatarWords("Revert edits", "Änderungen verwerfen"), false, false, func() { action("revert", "") })))
+	body = append(
+		body,
+		avatarText(
+			fmt.Sprintf("%s · %.1f°  (−90…90°)", []string{"X", "Y", "Z"}[v.poseAxis], angle),
+		),
+		avatarRow(
+			avatarButton(
+				"pose-minus5",
+				"−5°",
+				false,
+				p.Selected < 0 || v.poseCamera,
+				func() { adjust(-5) },
+			),
+			avatarButton(
+				"pose-minus1",
+				"−1°",
+				false,
+				p.Selected < 0 || v.poseCamera,
+				func() { adjust(-1) },
+			),
+			avatarButton(
+				"pose-plus1",
+				"+1°",
+				false,
+				p.Selected < 0 || v.poseCamera,
+				func() { adjust(1) },
+			),
+			avatarButton(
+				"pose-plus5",
+				"+5°",
+				false,
+				p.Selected < 0 || v.poseCamera,
+				func() { adjust(5) },
+			),
+		),
+		avatarRow(
+			avatarButton(
+				"pose-rest",
+				avatarWords("Rest pose", "Ruhepose"),
+				false,
+				false,
+				func() { action("rest", "") },
+			),
+			avatarButton(
+				"pose-revert",
+				avatarWords("Revert edits", "Änderungen verwerfen"),
+				false,
+				false,
+				func() { action("revert", "") },
+			),
+		),
+	)
 	name := "Pose"
 	if len(p.Saved) > 0 {
 		name = p.Saved[0].Name
 	}
-	body = append(body, avatarButton("pose-save", avatarWords("Save pose", "Pose speichern"), true, false, func() { action("save", name) }))
+	body = append(
+		body,
+		avatarButton(
+			"pose-save",
+			avatarWords("Save pose", "Pose speichern"),
+			true,
+			false,
+			func() { action("save", name) },
+		),
+	)
 	if p.Dirty {
-		body = append(body, avatarText(avatarWords("Unsaved pose changes", "Ungespeicherte Posenänderungen")))
+		body = append(
+			body,
+			avatarText(avatarWords("Unsaved pose changes", "Ungespeicherte Posenänderungen")),
+		)
 	}
 	if len(p.Saved) == 0 {
-		body = append(body, avatarText(avatarWords("No saved pose for this VRM.", "Keine gespeicherte Pose für dieses VRM.")))
+		body = append(
+			body,
+			avatarText(
+				avatarWords(
+					"No saved pose for this VRM.",
+					"Keine gespeicherte Pose für dieses VRM.",
+				),
+			),
+		)
 	} else {
-		body = append(body, avatarButton("pose-load", avatarWords("Load saved pose", "Gespeicherte Pose laden"), false, false, func() { action("load", name) }))
+		body = append(
+			body,
+			avatarButton(
+				"pose-load",
+				avatarWords("Load saved pose", "Gespeicherte Pose laden"),
+				false,
+				false,
+				func() { action("load", name) },
+			),
+		)
 		label := avatarWords("Delete saved pose", "Gespeicherte Pose löschen")
 		if v.poseDelete == name {
 			label = avatarWords("Confirm deletion", "Löschen bestätigen")
@@ -174,10 +325,19 @@ func (v *avatarView) poseControls() []gogui.View {
 	}
 	if errCode != "" {
 		messages := map[string][2]string{
-			"pose_name_invalid": {"Use a unique name of 1–40 characters without control characters.", "Namen mit 1–40 Zeichen ohne Steuerzeichen verwenden."},
-			"pose_read_failed":  {"Pose library could not be read. It has not been overwritten.", "Posenbibliothek nicht lesbar. Sie wurde nicht überschrieben."},
-			"pose_save_failed":  {"Could not save pose. Check device storage and retry.", "Pose nicht gespeichert. Gerätespeicher prüfen und erneut versuchen."},
-			"pose_missing":      {"Pose not found.", "Pose nicht gefunden."},
+			"pose_name_invalid": {
+				"Use a unique name of 1–40 characters without control characters.",
+				"Namen mit 1–40 Zeichen ohne Steuerzeichen verwenden.",
+			},
+			"pose_read_failed": {
+				"Pose library could not be read. It has not been overwritten.",
+				"Posenbibliothek nicht lesbar. Sie wurde nicht überschrieben.",
+			},
+			"pose_save_failed": {
+				"Could not save pose. Check device storage and retry.",
+				"Pose nicht gespeichert. Gerätespeicher prüfen und erneut versuchen.",
+			},
+			"pose_missing": {"Pose not found.", "Pose nicht gefunden."},
 		}
 		m, ok := messages[errCode]
 		if !ok {
@@ -238,7 +398,8 @@ func (v *avatarView) beginPoseDrag(e gogui.EventCtx, vp avatar.Viewport, x, y fl
 		_ = c.PoseAction("end-edit", "")
 	}
 	move := func(m gogui.EventCtx) {
-		if m.Event == nil || v.touchMulti || v.dragEpoch.Load() != epoch || !featureshell.Get().Visible(v) {
+		if m.Event == nil || v.touchMulti || v.dragEpoch.Load() != epoch ||
+			!featureshell.Get().Visible(v) {
 			return
 		}
 		dx, dy := float64(m.Event.MouseX)-x, float64(m.Event.MouseY)-y
@@ -255,7 +416,13 @@ func (v *avatarView) beginPoseDrag(e gogui.EventCtx, vp avatar.Viewport, x, y fl
 		c.RotateJoint(id, axis, origin+(dx-dy)*.5)
 		m.Window.InvalidateLayout()
 	}
-	e.Window.MouseLock(gogui.MouseLockCfg{MouseMove: move, MouseUp: func(m gogui.EventCtx) { move(m); m.Window.MouseUnlock(); end() }, Cancel: func(*gogui.Window) { end() }})
+	e.Window.MouseLock(
+		gogui.MouseLockCfg{
+			MouseMove: move,
+			MouseUp:   func(m gogui.EventCtx) { move(m); m.Window.MouseUnlock(); end() },
+			Cancel:    func(*gogui.Window) { end() },
+		},
+	)
 }
 func finitePoseDrag(x, y float64) bool {
 	return !math.IsNaN(x) && !math.IsNaN(y) && !math.IsInf(x, 0) && !math.IsInf(y, 0)

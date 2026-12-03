@@ -1,12 +1,13 @@
 package avatarlab
 
 import (
-	"github.com/ygelfand/echolocal/internal/config"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ygelfand/echolocal/internal/config"
 )
 
 func TestBackgroundSettingPreservesPresentationAndPersists(t *testing.T) {
@@ -18,7 +19,15 @@ func TestBackgroundSettingPreservesPresentationAndPersists(t *testing.T) {
 	f.Close()
 	table := NewTable()
 	row := table.MustRow("background")
-	a := config.Avatar{Zoom: 999, Yaw: 30, Pitch: 20, X: 250, Y: 400, IdleDisabled: true, Path: "/avatar.vrm"}
+	a := config.Avatar{
+		Zoom:         999,
+		Yaw:          30,
+		Pitch:        20,
+		X:            250,
+		Y:            400,
+		IdleDisabled: true,
+		Path:         "/avatar.vrm",
+	}
 	before := a
 	if e := row.Write(&a, p); e != nil {
 		t.Fatal(e)

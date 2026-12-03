@@ -3,8 +3,9 @@
 package clawtalk
 
 import (
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	"testing"
+
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestTurnIndicatorUsesDeviceIOAndLifecycle(t *testing.T) {

@@ -4,10 +4,12 @@ package gui
 
 import (
 	"fmt"
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"testing"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
 )
 
 type motionTestController struct {
@@ -31,10 +33,23 @@ func TestAvatarMotionDropdownTouchAndLocalization(t *testing.T) {
 		say.Use(lang)
 		for _, size := range [][2]int{{1280, 800}, {800, 480}} {
 			t.Run(fmt.Sprintf("%s-%dx%d", lang, size[0], size[1]), func(t *testing.T) {
-				c := &motionTestController{motions: avatar.MotionState{Entries: []avatar.MotionEntry{{File: "A turn.vrma", Name: "A turn.vrma"}, {File: "B bounce.vrma", Name: "B bounce.vrma"}}}}
-				c.state = avatar.State{Running: true, Ready: true, Options: avatar.Options{Zoom: 2, PanY: .5}}
+				c := &motionTestController{
+					motions: avatar.MotionState{
+						Entries: []avatar.MotionEntry{
+							{File: "A turn.vrma", Name: "A turn.vrma"},
+							{File: "B bounce.vrma", Name: "B bounce.vrma"},
+						},
+					},
+				}
+				c.state = avatar.State{
+					Running: true,
+					Ready:   true,
+					Options: avatar.Options{Zoom: 2, PanY: .5},
+				}
 				v := &avatarView{app: c}
-				w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]})
+				w := gogui.NewWindow(
+					gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]},
+				)
 				w.SetView(v.build)
 				root := w.TestRender(nil)
 				if c.refreshes != 1 {
@@ -56,7 +71,9 @@ func TestAvatarMotionDropdownTouchAndLocalization(t *testing.T) {
 					t.Fatal("missing option")
 				}
 				if target.Y < 0 || target.Y+target.Height > float32(size[1]) {
-					ids := w.ResolveID("avatar-app:avatar-workspace:vrm-controls-0:avatar-motion:dropdown")
+					ids := w.ResolveID(
+						"avatar-app:avatar-workspace:vrm-controls-0:avatar-motion:dropdown",
+					)
 					if len(ids) != 1 {
 						t.Fatal(ids)
 					}
@@ -65,7 +82,13 @@ func TestAvatarMotionDropdownTouchAndLocalization(t *testing.T) {
 					target = poseTextShape(root, "B bounce.vrma")
 				}
 				before := c.state.Options
-				avatarSwipe(w, target.X+target.Width/2, target.Y+target.Height/2, target.X+target.Width/2, target.Y+target.Height/2)
+				avatarSwipe(
+					w,
+					target.X+target.Width/2,
+					target.Y+target.Height/2,
+					target.X+target.Width/2,
+					target.Y+target.Height/2,
+				)
 				if c.motions.Selected != "B bounce.vrma" || c.state.Options != before {
 					t.Fatal("selection failed or changed framing", c.motions)
 				}

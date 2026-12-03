@@ -110,7 +110,11 @@ func TestCPULoadSamplingRateErrorsAndReset(t *testing.T) {
 	}
 }
 func TestHostStatsUsesCPULoadNotKernelLoad(t *testing.T) {
-	s := Snapshot{Memory: Memory{Available: true, TotalBytes: 100, AvailableBytes: 50}, CPU: CPU{Count: 8}, LoadAverage: []float64{17, 18, 19}}
+	s := Snapshot{
+		Memory:      Memory{Available: true, TotalBytes: 100, AvailableBytes: 50},
+		CPU:         CPU{Count: 8},
+		LoadAverage: []float64{17, 18, 19},
+	}
 	if _, ok := s.HostStats()["loadAverage"]; ok {
 		t.Fatal("kernel load must not leak into UI")
 	}
