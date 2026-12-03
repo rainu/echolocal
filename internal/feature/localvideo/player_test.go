@@ -211,3 +211,39 @@ func TestHomeAssistantVideoPlaylistStringAndValidation(t *testing.T) {
 		t.Fatal("HA stop left playlist playing")
 	}
 }
+
+func TestHomeAssistantNavigationButtonsFollowHostPlaylist(t *testing.T) {
+	p := &fakePlayer{state: "idle"}
+	r := newReceiver(p, &fakeVolume{})
+	if len(r.Entities()) != 3 || r.nextButton.ObjectID != "video_next" ||
+		r.previousButton.ObjectID != "video_previous" {
+		t.Fatal("HA buttons not exposed")
+	}
+	if r.entity.Features&(esphome.MediaPlayerFeatureNextTrack|esphome.MediaPlayerFeaturePreviousTrack) != 0 {
+		t.Fatal("unsupported native enum commands advertised")
+	}
+	if err := r.Command(
+		esphome.MediaCommand{
+			HasMediaURL: true,
+			MediaURL:    `["smb://media/a.mp4","https://example.com/b.mp4"]`,
+		},
+	); err != nil {
+		t.Fatal(err)
+	}
+	r.nextButton.OnPress()
+	if p.loaded != "https://example.com/b.mp4" {
+		t.Fatal("HA next missed list")
+	}
+	r.previousButton.OnPress()
+	if p.loaded != "smb://media/a.mp4" {
+		t.Fatal("HA previous missed history")
+	}
+	if err := r.player.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	n := len(p.calls)
+	r.nextButton.OnPress()
+	if len(p.calls) != n {
+		t.Fatal("HA navigation resurrected stopped queue")
+	}
+}

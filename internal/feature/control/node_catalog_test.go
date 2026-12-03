@@ -213,7 +213,7 @@ func TestVideoPlaylistNodeContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, raw := range []string{`{"urls":["https://example.com/a.mp4","smb://media/b.mp4"]}`, `{"url":"https://example.com/a.mp4"}`} {
+	for _, raw := range []string{`{"command":"next"}`, `{"command":"previous"}`, `{"urls":["https://example.com/a.mp4","smb://media/b.mp4"]}`, `{"url":"https://example.com/a.mp4"}`} {
 		if _, err := checks.Execute(
 			context.Background(),
 			"echolocal.audio.control.video",

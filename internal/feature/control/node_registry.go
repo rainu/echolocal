@@ -125,7 +125,7 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 				connection.NodeOperation{
 					Command:     "audio.control." + e.ObjectID,
 					Group:       "audio",
-					Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Video also accepts ordered urls instead of url; stop clears the queue and failures stop it. Speaker mute is not microphone mute. URL responses acknowledge acceptance only; regular speaker URLs return a requestId to match in audio.recent from echolocal.audio.status for actual playback/failure.",
+					Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Video also accepts next/previous commands and ordered urls instead of url; stop clears the queue and failures stop it. Speaker mute is not microphone mute. URL responses acknowledge acceptance only; regular speaker URLs return a requestId to match in audio.recent from echolocal.audio.status for actual playback/failure.",
 					Parameters:  nodeMediaParameters(e.ObjectID),
 					Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 						var p struct {
@@ -137,6 +137,20 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 						}
 						if decodeNode(raw, &p) != nil {
 							return nil, errors.New("invalid_params")
+						}
+						if e.ObjectID == "video" &&
+							(p.Command == "next" || p.Command == "previous") {
+							if p.URL != "" || len(p.URLs) > 0 || p.Volume != nil || p.Announcement {
+								return nil, errors.New("invalid_params")
+							}
+							if ctx.Err() != nil || !a.Granted("audio") {
+								return nil, errors.New("cancelled")
+							}
+							if err := localvideo.Get().
+								Navigate(p.Command == "previous"); err != nil {
+								return nil, err
+							}
+							return map[string]bool{"done": true}, nil
 						}
 						cmd := esphome.MediaCommand{}
 						if p.Command != "" {
@@ -312,6 +326,19 @@ func nodeMediaParameters(id string) nodeSchema {
 		"announcement": nodeBool(),
 	}
 	if id == "video" {
+		mediaParams["command"] = nodeEnum(
+			"",
+			"play",
+			"pause",
+			"stop",
+			"mute",
+			"unmute",
+			"volume_up",
+			"volume_down",
+			"toggle",
+			"next",
+			"previous",
+		)
 		mediaParams["urls"] = nodeSchema{
 			"type":     "array",
 			"minItems": 1,

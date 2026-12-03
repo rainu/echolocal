@@ -224,4 +224,34 @@ without a restart. A valid replacement whose first item is unreachable cancels
 the previous playlist, too. Validation errors leave the old playlist untouched.
 GET/status does not expose playlist URLs.
 
+### Previous and next video
+
+The fullscreen device player and Web Video page expose previous/next controls
+when an adjacent item exists. REST uses the same endpoint with
+`{"action":"next"}` or `{"action":"previous"}`. Node
+`audio.control.video` accepts `{"command":"next"}` / `{"command":"previous"}`
+without URL/volume fields. Status includes 1-based `playlist_index`,
+`playlist_length`, `has_next` and `has_previous`; URLs are not disclosed.
+
+Navigation starts the adjacent list item at time zero, playing (also when the
+old item was paused). It never wraps. No active playlist or a list boundary
+returns HTTP 409 without altering playback. Stop, replacement, handoff and
+failure clear history as well as future items; navigation cannot resurrect an
+old list. Natural EOF after a manual step continues from the selected position.
+
+ESPHome's media-player command enum does not support next/previous track.
+Home Assistant therefore gets two real button entities, **Video next** and
+**Video previous**, on the playback device. Use `button.press`, for example:
+
+```yaml
+action: button.press
+target:
+  entity_id: button.your_device_video_next
+```
+
+Use the discovered `video_previous` button for the reverse direction. These
+are not `media_player.media_next_track` / `media_player.media_previous_track`;
+unsupported native commands are not advertised. At a boundary, a button press
+leaves playback unchanged; REST/status provides explicit feedback.
+
 Refs #130.
