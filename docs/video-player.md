@@ -97,8 +97,7 @@ Malformed links are rejected immediately; removed/private videos, disabled
 embedding, player identification failures, autoplay blocks and decoder failures
 produce distinct safe errors without exposing source URLs.
 
-Limitations: display-capable builds only; no playlist
-queue, guaranteed ad-free playback, restricted/age-gated/region-locked content,
+Limitations: display-capable builds only; no guaranteed ad-free playback, restricted/age-gated/region-locked content,
 or guarantee that every public video permits embedding or the device codecs.
 YouTube Music links play the corresponding YouTube video, not a separate Music
 account/session. Internet access to YouTube and its media hosts is required.
@@ -171,3 +170,58 @@ A stalled route may be retried even if the page has not created a video element.
 ## Legacy on-device formats (Athena)
 
 See [legacy video formats](legacy-video.md) for the native FFmpeg fallback, exact codec/profile limits, reproducible fixture matrix, licenses and update procedure. The same URL/SMB interfaces and fullscreen controls are used. Other boards retain their existing codec coverage.
+
+
+## Ordered video playlists
+
+The existing Video action accepts either one link (unchanged) or 1–100 ordered
+individual video links. HTTP(S), configured SMB references, and supported
+individual YouTube links can be mixed; this does not add codecs or support
+YouTube playlist-only URLs.
+
+- **Web Video page:** enter one URL as before, or one URL per line. Blank lines
+  are ignored. The same Play on device button submits the ordered list.
+- **REST:** POST to the existing authenticated `/api/v1/video/` endpoint:
+
+  ```json
+  {"action":"load","urls":["https://example.com/first.mp4","smb://media/second.mp4"]}
+  ```
+
+  The original `{"action":"load","url":"https://example.com/first.mp4"}`
+  remains supported. Supply exactly one of `url` (string) or `urls` (array of
+  strings). Empty/null lists, invalid elements, and both fields together return
+  HTTP 400 **without altering current playback**. Maximum JSON body: 1 MiB.
+- **Node:** `audio.control.video` accepts `{"urls":["https://example.com/first.mp4","smb://media/second.mp4"]}` as an alternative to its existing `url` field. Acceptance is asynchronous; use `audio.status` for video errors.
+- **Home Assistant:** the existing ESPHome Video media-player entity transports
+  a single string. Encode the list as a JSON-array string in that same field:
+
+  ```yaml
+  action: media_player.play_media
+  target:
+    entity_id: media_player.your_device_video
+  data:
+    media_content_type: video
+    media_content_id: '["https://example.com/first.mp4","smb://media/second.mp4"]'
+  ```
+
+  An ordinary URL string still works. Do not send a YAML list in this string
+  field. Announcements remain unsupported. Invalid media requests are rejected
+  without changing playback; ESPHome does not return command errors to HA, so
+  use Video status/the device warning for feedback.
+
+The device owns the queue; keeping the browser or HA connection open is not
+required. Normal drained end-of-video advances exactly once. Pause/resume and
+seek affect the current item without reordering. Stop (including fullscreen
+Stop) clears the remainder; a valid new load replaces the entire queue.
+Other playback taking the output also cancels the queue rather than resuming it
+later. After the last video, playback returns to idle. Service restart discards
+the in-memory queue; links are never persisted.
+
+An item that fails to load/decode **stops the entire playlist**, not skips it.
+Status becomes `error` with a sanitized message; no later item is started.
+Loading for 100 seconds also cancels the queue. A new valid request recovers
+without a restart. A valid replacement whose first item is unreachable cancels
+the previous playlist, too. Validation errors leave the old playlist untouched.
+GET/status does not expose playlist URLs.
+
+Refs #130.

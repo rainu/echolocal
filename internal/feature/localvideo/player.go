@@ -58,6 +58,7 @@ type Volume interface {
 
 type Receiver struct {
 	player   shared.Player
+	playlist *shared.Playlist
 	direct   *urlplayer.Player
 	ownsPage func(any) bool
 	entity   *esphome.MediaPlayer
@@ -104,7 +105,8 @@ var Get = sync.OnceValue(func() *Receiver {
 })
 
 func newReceiver(p shared.Player, volume Volume) *Receiver {
-	r := &Receiver{player: p, volume: volume, handler: shared.New(p)}
+	q := shared.NewPlaylist(p)
+	r := &Receiver{player: q, playlist: q, volume: volume, handler: shared.New(q)}
 	r.entity = &esphome.MediaPlayer{
 		Base: esphome.Base{
 			ObjectID: "video",
@@ -129,6 +131,7 @@ func Handler() http.Handler                    { return Get().handler }
 func (r *Receiver) Name() string               { return "video player" }
 func (r *Receiver) Entities() []esphome.Entity { return []esphome.Entity{r.entity} }
 func (r *Receiver) Run(ctx context.Context) error {
+	defer r.player.Stop()
 	if r.youtube != nil {
 		go func() { _ = r.youtube.Run(ctx) }()
 	}
@@ -139,6 +142,7 @@ func (r *Receiver) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+			r.playlist.Tick()
 			r.syncState()
 		}
 	}
@@ -172,13 +176,14 @@ func (r *Receiver) command(c esphome.MediaCommand) {
 }
 
 func (r *Receiver) Command(c esphome.MediaCommand) error {
-	if c.HasMediaURL && c.MediaURL != "" {
-		if c.Announcement || !shared.ValidURL(c.MediaURL) {
-			return errors.New(
-				"use an HTTP(S) media URL or smb://media/path; video announcements are not supported",
-			)
+	var links []string
+	if c.HasMediaURL {
+		if c.Announcement {
+			return errors.New("video announcements are not supported")
 		}
-		if _, _, err := youtubeurl.Parse(c.MediaURL); err != nil {
+		var err error
+		links, err = shared.ParseLinks(c.MediaURL)
+		if err != nil {
 			return err
 		}
 	}
@@ -187,16 +192,8 @@ func (r *Receiver) Command(c esphome.MediaCommand) error {
 		r.volume.SetLevel(int(math.Round(float64(c.Volume) * 100)))
 	}
 	var err error
-	if c.HasMediaURL && c.MediaURL != "" {
-		err = r.player.Load(
-			cast.Media{
-				ContentID:  c.MediaURL,
-				StreamType: cast.StreamBuffered,
-				Metadata:   cast.Metadata{Title: "Video"},
-			},
-			0,
-			true,
-		)
+	if c.HasMediaURL {
+		err = r.playlist.LoadLinks(links)
 	}
 	if err != nil {
 		return err

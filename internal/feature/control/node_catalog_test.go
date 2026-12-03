@@ -142,3 +142,25 @@ func TestNodeActionAlarmBoundsWithoutEffects(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestVideoPlaylistNodeContract(t *testing.T) {
+	checks := connection.NewNodeAccess(filepath.Join(t.TempDir(), "checks"))
+	for _, id := range []string{"video", "speaker"} {
+		if err := checks.Register(connection.NodeOperation{Command: nodeCommandName("audio.control." + id), Group: "state", Description: "Video media parameters", Parameters: nodeMediaParameters(id), Run: func(context.Context, json.RawMessage) (any, error) { return true, nil }}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, raw := range []string{`{"urls":["https://example.com/a.mp4","smb://media/b.mp4"]}`, `{"url":"https://example.com/a.mp4"}`} {
+		if _, err := checks.Execute(context.Background(), "echolocal.audio.control.video", []byte(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, raw := range []string{`{"urls":[]}`, `{"urls":null}`, `{"urls":[1]}`} {
+		if _, err := checks.Execute(context.Background(), "echolocal.audio.control.video", []byte(raw)); err == nil {
+			t.Fatal("invalid list accepted", raw)
+		}
+	}
+	if _, err := checks.Execute(context.Background(), "echolocal.audio.control.speaker", []byte(`{"urls":["https://example.com/a"]}`)); err == nil {
+		t.Fatal("speaker incorrectly advertises video lists")
+	}
+}

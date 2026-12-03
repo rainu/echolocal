@@ -101,15 +101,17 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 			if e.OnCommand == nil {
 				continue
 			}
+
 			_ = nodeRegister(a, connection.NodeOperation{Command: "audio.control." + e.ObjectID, Group: "audio",
-				Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Speaker mute is not microphone mute. URL responses acknowledge acceptance only; regular speaker URLs return a requestId to match in audio.recent from echolocal.audio.status for actual playback/failure.",
-				Parameters:  nodeObject(nodeSchema{"command": nodeEnum("", "play", "pause", "stop", "mute", "unmute", "volume_up", "volume_down", "toggle"), "volume": nodeNumber("number", 0, 1), "url": nodeString(2048, "HTTP(S) URL without credentials or smb://media/folder/video.mp4; empty means no media change."), "announcement": nodeBool()}),
+				Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Video also accepts ordered urls instead of url; stop clears the queue and failures stop it. Speaker mute is not microphone mute. URL responses acknowledge acceptance only; regular speaker URLs return a requestId to match in audio.recent from echolocal.audio.status for actual playback/failure.",
+				Parameters:  nodeMediaParameters(e.ObjectID),
 				Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 					var p struct {
-						Command      string   `json:"command"`
-						Volume       *float32 `json:"volume"`
-						URL          string   `json:"url"`
-						Announcement bool     `json:"announcement"`
+						Command      string          `json:"command"`
+						Volume       *float32        `json:"volume"`
+						URL          string          `json:"url"`
+						URLs         json.RawMessage `json:"urls"`
+						Announcement bool            `json:"announcement"`
 					}
 					if decodeNode(raw, &p) != nil {
 						return nil, errors.New("invalid_params")
@@ -140,6 +142,15 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 						cmd.HasMediaURL = true
 						cmd.MediaURL = p.URL
 						cmd.HasAnnouncement = true
+						cmd.Announcement = p.Announcement
+					}
+					if len(p.URLs) > 0 {
+						if e.ObjectID != "video" || p.URL != "" {
+							return nil, errors.New("invalid_params")
+						}
+						// Receiver validation is authoritative and atomic, exactly as for HA.
+						cmd.HasMediaURL = true
+						cmd.MediaURL = string(p.URLs)
 						cmd.Announcement = p.Announcement
 					}
 					if ctx.Err() != nil || !a.Granted("audio") {
@@ -204,4 +215,12 @@ func nodeMediaReceipt(cmd esphome.MediaCommand, requestID string) map[string]any
 		return map[string]any{"accepted": true, "status": "loading", "message": "Playback is asynchronous; inspect the video field from echolocal.audio.status for source and decoder errors"}
 	}
 	return map[string]any{"done": true}
+}
+
+func nodeMediaParameters(id string) nodeSchema {
+	mediaParams := nodeSchema{"command": nodeEnum("", "play", "pause", "stop", "mute", "unmute", "volume_up", "volume_down", "toggle"), "volume": nodeNumber("number", 0, 1), "url": nodeString(2048, "HTTP(S) URL without credentials or smb://media/folder/video.mp4; empty means no media change."), "announcement": nodeBool()}
+	if id == "video" {
+		mediaParams["urls"] = nodeSchema{"type": "array", "minItems": 1, "maxItems": 100, "items": nodeString(8192, "Video URL; ordered playback. Supply url or urls, not both.")}
+	}
+	return nodeObject(mediaParams)
 }

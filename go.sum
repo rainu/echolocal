@@ -293,6 +293,8 @@ github.com/rainu/libcountertop v0.0.0-20261202203205-34e1550192f7 h1:thGKS/Df4Cu
 github.com/rainu/libcountertop v0.0.0-20261202203205-34e1550192f7/go.mod h1:SFzNZ/iMQZ5QwXhBD4pz8L17XdNbz2IfBehYniDjkqk=
 github.com/rainu/libcountertop v0.0.0-20261202211414-7354f122d183 h1:My6Br60syhSds4ASpkEq4ue9qP5J4RT/v5dax1vyUUs=
 github.com/rainu/libcountertop v0.0.0-20261202211414-7354f122d183/go.mod h1:SFzNZ/iMQZ5QwXhBD4pz8L17XdNbz2IfBehYniDjkqk=
+github.com/rainu/libcountertop v0.0.0-20261203134315-892ae724c59b h1:VAbgUgwLEk9FPC5RTMvJpZ6DjirQqXjRSYGHPGGJIKk=
+github.com/rainu/libcountertop v0.0.0-20261203134315-892ae724c59b/go.mod h1:SFzNZ/iMQZ5QwXhBD4pz8L17XdNbz2IfBehYniDjkqk=
 github.com/rivo/uniseg v0.4.7 h1:WUdvkW8uEhrYfLC4ZzdpI2ztxP1I582+49Oc5Mq64VQ=
 github.com/rivo/uniseg v0.4.7/go.mod h1:FN3SvrM+Zdj16jyLfmOkMNblXMcoc8DfTHruCPUcx88=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=

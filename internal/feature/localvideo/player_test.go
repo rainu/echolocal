@@ -12,11 +12,13 @@ import (
 
 type fakePlayer struct {
 	state  string
+	ended  bool
 	loaded string
 	calls  []string
 }
 
 func (p *fakePlayer) Load(m cast.Media, _ time.Duration, _ bool) error {
+	p.ended = false
 	p.loaded = m.URL()
 	p.state = "playing"
 	p.calls = append(p.calls, "load")
@@ -28,9 +30,11 @@ func (p *fakePlayer) Pause() error {
 	p.calls = append(p.calls, "pause")
 	return nil
 }
-func (p *fakePlayer) Stop() error                  { p.state = "idle"; p.calls = append(p.calls, "stop"); return nil }
-func (p *fakePlayer) Seek(time.Duration) error     { return nil }
-func (p *fakePlayer) Snapshot() urlplayer.Snapshot { return urlplayer.Snapshot{State: p.state} }
+func (p *fakePlayer) Stop() error              { p.state = "idle"; p.calls = append(p.calls, "stop"); return nil }
+func (p *fakePlayer) Seek(time.Duration) error { return nil }
+func (p *fakePlayer) Snapshot() urlplayer.Snapshot {
+	return urlplayer.Snapshot{State: p.state, Ended: p.ended}
+}
 
 type fakeVolume struct {
 	level int
@@ -128,5 +132,41 @@ func TestSpeakerYouTubeRoutingAndOrdinaryAudioFallback(t *testing.T) {
 	}
 	if handled, err := r.speaker(esphome.MediaCommand{HasMediaURL: true, MediaURL: "https://youtu.be/M7lc1UVf-VE", Announcement: true}); !handled || err == nil {
 		t.Fatal("YouTube announcement accepted")
+	}
+}
+
+func TestHomeAssistantVideoPlaylistStringAndValidation(t *testing.T) {
+	p := &fakePlayer{state: "idle"}
+	r := newReceiver(p, &fakeVolume{})
+	raw := `["smb://media/first.mp4","smb://media/second.mp4"]`
+	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: raw}); err != nil || p.loaded != "smb://media/first.mp4" {
+		t.Fatal("HA list not accepted", err)
+	}
+	for _, bad := range []string{"[]", "[null]", "[1]", "[", ""} {
+		if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: bad}); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: raw, Announcement: true}); err == nil {
+		t.Fatal("announcement accepted")
+	}
+	if p.loaded != "smb://media/first.mp4" {
+		t.Fatal("invalid request changed playback")
+	}
+	r.playlist.Tick()
+	if p.loaded != "smb://media/first.mp4" {
+		t.Fatal("advanced without EOF")
+	}
+	p.ended = true
+	r.playlist.Tick()
+	if p.loaded != "smb://media/second.mp4" {
+		t.Fatal("HA queue did not advance")
+	}
+	if err := r.Command(esphome.MediaCommand{HasCommand: true, Command: esphome.MediaPlayerStop}); err != nil {
+		t.Fatal(err)
+	}
+	r.playlist.Tick()
+	if p.state != "idle" {
+		t.Fatal("HA stop left playlist playing")
 	}
 }
