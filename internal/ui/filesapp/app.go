@@ -9,6 +9,7 @@ import (
 	"image"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,11 +27,13 @@ import (
 
 type Options struct {
 	Shell       *shell.Shell
+	Source      browser.Source
 	Locations   []browser.Location
 	Preferences storage.Section[config.Files]
 	Helper      string
 	// Open takes ownership of the pinned descriptor, including on error.
-	Open func(context.Context, *os.File, string) (io.Closer, error)
+	Open       func(context.Context, *os.File, string) (io.Closer, error)
+	OpenRemote func(context.Context, browser.Entry) (io.Closer, error)
 }
 type App struct {
 	o          Options
@@ -45,6 +48,7 @@ type App struct {
 	session    io.Closer
 	cancel     context.CancelFunc
 	navCancel  context.CancelFunc
+	retry      string
 	imageKeys  map[string]bool
 }
 
@@ -115,6 +119,7 @@ func (a *App) dropImages() {
 func (a *App) options() browser.Options {
 	return browser.Options{
 		Locations:  a.o.Locations,
+		Source:     a.o.Source,
 		ShowHidden: a.prefs.Hidden,
 		Metadata:   true,
 		Sort:       a.prefs.Sort,
@@ -136,6 +141,10 @@ func (a *App) Navigate(name string) {
 	opt := a.options()
 	opt.Context = ctx
 	a.busy = true
+	a.retry = ""
+	if a.cache != nil {
+		a.cache.Close()
+	}
 	a.note = ""
 	a.mu.Unlock()
 	a.o.Shell.Redraw()
@@ -152,6 +161,10 @@ func (a *App) Navigate(name string) {
 				"Folder unavailable or too large. Refresh to retry.",
 				"Ordner nicht verfügbar oder zu groß. Zum Wiederholen aktualisieren.",
 			)
+			a.retry = name
+			if diagnostic, ok := e.(interface{ PlaybackError() string }); ok {
+				a.note = diagnostic.PlaybackError()
+			}
 			if a.b == nil {
 				a.b = browser.New(opt)
 			}
@@ -187,6 +200,9 @@ func (a *App) Refresh() {
 	name := ""
 	if a.b != nil {
 		name = a.b.Current
+	}
+	if a.retry != "" {
+		name = a.retry
 	}
 	a.mu.Unlock()
 	a.Navigate(name)
@@ -256,13 +272,23 @@ func (a *App) open(e browser.Entry) {
 	a.o.Shell.Redraw()
 	go func() {
 		var session io.Closer
-		f, err := b.Open(e.Path)
-		if err == nil {
-			if filesmedia.Kind(e.Name) == "" || a.o.Open == nil {
-				f.Close()
+		var err error
+		var f *os.File
+		if b.Remote(e.Path) && filesmedia.Kind(e.Name) != "image" {
+			if filesmedia.Kind(e.Name) == "" || a.o.OpenRemote == nil {
 				err = filesmedia.ErrPreview
 			} else {
-				session, err = a.o.Open(ctx, f, e.Name)
+				session, err = a.o.OpenRemote(ctx, e)
+			}
+		} else {
+			f, err = b.Preview(ctx, e.Path, filesmedia.MaxImageBytes)
+			if err == nil {
+				if filesmedia.Kind(e.Name) == "" || a.o.Open == nil {
+					f.Close()
+					err = filesmedia.ErrPreview
+				} else {
+					session, err = a.o.Open(ctx, f, e.Name)
+				}
 			}
 		}
 		a.mu.Lock()
@@ -359,6 +385,10 @@ func (a *App) Build(w *gui.Window) gui.View {
 		return labelView(Words("Loading…", "Wird geladen…"))
 	}
 	path := b.Current
+	if b.Remote(path) {
+		loc := a.o.Source.Location()
+		path = loc.Label + strings.TrimPrefix(path, loc.Path)
+	}
 	if path == "" {
 		path = Words("User file locations", "Benutzerdatei-Orte")
 	}
@@ -510,11 +540,20 @@ func (a *App) Build(w *gui.Window) gui.View {
 					key := filesmedia.Key(e.Path, e.Size, e.Modified.UnixNano())
 					// The generation prevents a GUI texture from surviving an explicit refresh.
 					imageKey := fmt.Sprintf("files/%d/%s", a.generation, key)
-					img := a.cache.Get(
+					img := a.cache.GetContext(
 						key,
 						e.Name,
 						a.o.Helper,
-						func() (*os.File, error) { return b.Open(e.Path) },
+						func(ctx context.Context) (*os.File, error) {
+							limit := int64(filesmedia.MaxImageBytes)
+							if filesmedia.Kind(e.Name) == "video" {
+								limit = 64 << 20
+							}
+							if e.Size > limit {
+								return nil, filesmedia.ErrPreview
+							}
+							return b.Preview(ctx, e.Path, limit)
+						},
 					)
 					if img != nil {
 						side := float32(56)

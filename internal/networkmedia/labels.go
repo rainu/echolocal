@@ -4,6 +4,8 @@ import "github.com/ygelfand/libcountertop/pkg/say"
 
 var messages = map[string]map[string]string{
 	"en": {
+		"files_location": "SMB share",
+		"files_limit":    "Folder too large (more than 65,536 entries).",
 		"title":          "SMB network videos",
 		"enabled":        "Enable SMB source",
 		"host":           "Server",
@@ -33,6 +35,8 @@ var messages = map[string]map[string]string{
 		"test_cancelled": "Connection test cancelled.",
 	},
 	"de": {
+		"files_location": "SMB-Freigabe",
+		"files_limit":    "Ordner zu groß (mehr als 65.536 Einträge).",
 		"title":          "SMB-Netzwerkvideos",
 		"enabled":        "SMB-Quelle aktivieren",
 		"host":           "Server",
@@ -62,6 +66,8 @@ var messages = map[string]map[string]string{
 		"test_cancelled": "Verbindungstest abgebrochen.",
 	},
 	"it": {
+		"files_location": "Condivisione SMB",
+		"files_limit":    "Cartella troppo grande (oltre 65.536 elementi).",
 		"title":          "Video di rete SMB",
 		"enabled":        "Abilita sorgente SMB",
 		"host":           "Server",
@@ -91,6 +97,8 @@ var messages = map[string]map[string]string{
 		"test_cancelled": "Verifica annullata.",
 	},
 	"vi": {
+		"files_location": "Thư mục chia sẻ SMB",
+		"files_limit":    "Thư mục quá lớn (hơn 65.536 mục).",
 		"title":          "Video mạng SMB",
 		"enabled":        "Bật nguồn SMB",
 		"host":           "Máy chủ",

@@ -22,7 +22,7 @@ type Cache struct {
 }
 type job struct {
 	key, name string
-	open      func() (*os.File, error)
+	open      func(context.Context) (*os.File, error)
 	helper    string
 }
 
@@ -41,6 +41,18 @@ func NewCache(changed func()) *Cache {
 }
 func (c *Cache) Close() { c.cancel() }
 func (c *Cache) Get(key, name, helper string, open func() (*os.File, error)) *image.NRGBA {
+	return c.GetContext(
+		key,
+		name,
+		helper,
+		func(context.Context) (*os.File, error) { return open() },
+	)
+}
+
+func (c *Cache) GetContext(
+	key, name, helper string,
+	open func(context.Context) (*os.File, error),
+) *image.NRGBA {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if img, ok := c.items[key]; ok {
@@ -67,7 +79,7 @@ func (c *Cache) run() {
 				return
 			}
 			var img *image.NRGBA
-			if f, e := j.open(); e == nil {
+			if f, e := j.open(c.ctx); e == nil {
 				switch Kind(j.name) {
 				case "image":
 					img, _ = ImageContext(c.ctx, f, 192, 192)

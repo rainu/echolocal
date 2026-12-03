@@ -33,7 +33,14 @@ func Kind(name string) string {
 			return "image"
 		}
 	}
-	for _, ext := range []string{".mp4", ".webm", ".mkv"} {
+	// These container families can reach the shared URL player, including its
+	// optional native fallback (see docs/legacy-video.md). A thumbnail decoder
+	// failure must not veto playback; codec/profile validation belongs to it.
+	for _, ext := range []string{
+		".mp4", ".webm", ".mkv", ".avi", ".mov", ".m4v", ".3gp",
+		".wmv", ".asf", ".flv", ".mpg", ".mpeg", ".vob",
+		".ts", ".mts", ".m2ts", ".ogv",
+	} {
 		if strings.HasSuffix(n, ext) {
 			return "video"
 		}

@@ -149,3 +149,16 @@ func TestActualVideoThumbnail(t *testing.T) {
 	}
 	fmt.Printf("native thumbnail %dx%d; bounded local decoder PASS\n", img.Rect.Dx(), img.Rect.Dy())
 }
+
+func TestKindOnlyAdmitsKnownMediaSuffixes(t *testing.T) {
+	for name, want := range map[string]string{
+		"clip.AVI": "video", "clip.MOV": "video", "clip.mp4": "video",
+		"clip.avi.txt": "", "clip.mov/secret.txt": "", "clip": "",
+		"clip.exe": "", "clip.m3u8": "", "clip.rm": "",
+		"photo.JPG": "image", "sound.MP3": "audio",
+	} {
+		if got := Kind(name); got != want {
+			t.Errorf("Kind(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

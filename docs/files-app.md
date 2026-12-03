@@ -81,6 +81,14 @@ fresh presentation generation on refresh; no duplicate full-size media is
 stored. Failed/unavailable previews retain stable file-type icons.
 The shared GUI registry also has its own 32 MiB budget.
 
+Video container admission is shared by local and SMB entries: MP4/M4V/3GP,
+WebM/Matroska, AVI, MOV, ASF/WMV, FLV, MPEG-PS (MPG/MPEG/VOB), MPEG-TS
+(TS/MTS/M2TS) and Ogg video (OGV). This is a handoff list, not a guarantee that
+all codecs/profiles in those containers play. The existing player validates the
+bytes and uses its optional native fallback on Athena; see
+[video compatibility and limits](legacy-video.md). Unknown files and playlists
+are not handed to an external application or network-capable fallback.
+
 Video thumbnails are currently limited to the existing helper's MP4/H.264
 profile: at most 64 MiB, 1280×800, 30 fps and two minutes, with its existing
 timestamp/pixel-aspect/rotation validation. Other containers/codecs can still
@@ -96,3 +104,46 @@ DE/EN layout/input tests cover list/grid, long names, fixed controls, scrolling,
 paging and preference changes at several panel sizes. The PR separately
 records exact-commit native builds and actual device verification. Simulated
 input is not physical-finger or subjective listening verification.
+
+
+## SMB location
+
+Refs #132. When the existing SMB source is enabled, Files adds one **SMB share**
+location alongside the local locations. Its label and virtual folder path never
+contain a server address, username or password. Parent at the share root returns
+to the location list. Refresh retries a failed destination (including a failed
+first connection), and each scan reconnects; local locations remain usable during
+slow/failed requests. The settings picker does not gain a network source.
+
+The shared browser applies the same name/private-file visibility, metadata,
+folder-first ordering, sort direction, list/grid, paging and hidden-name rules.
+Enumeration runs off the GUI thread, is cancelled when superseded, has a
+15-second overall deadline and a five-second connect deadline, and rejects more
+than 65,536 raw entries. At most two scans per Files source can be active.
+Authentication, share, permission, missing-path, timeout and disconnected-server
+errors use the existing localized, sanitized SMB diagnostics. No raw library
+error or saved connection fields are displayed.
+
+Images open in Photos; audio and video use the existing player and native video
+surface with range reads, not a complete download. The decoder transport accepts
+only the exact selected file URL and denies redirects, embedded references,
+other files, local paths and HTTP fallback. Closing playback or saving SMB
+configuration cancels outstanding reads. An open selection captures one settings
+snapshot and cannot switch credentials/share between ranges. Restore the source
+and explicitly reopen a failed stream to reconnect; there is no autoplay.
+
+Eligible image/video thumbnails use the existing bounded decoders and queue.
+A network preview is copied to an immediately unlinked, mode-0600 temporary file:
+at most 16 MiB for an image and 64 MiB for an eligible video thumbnail. It is
+closed on decode failure/cancellation, never added to the photo library, and
+never retained as a disk cache. Oversized, unsupported or failed previews keep
+their file-type icon. The local image/video decode limits above still apply.
+
+Browsing never selects another share, follows DFS or provides write operations.
+Advertised reparse/special files and invalid SMB names are excluded. Some servers
+do not advertise Unix symlinks in directory responses: an inaccessible link name
+can then remain visible, but opening/browsing it must still be denied. As with
+existing SMB playback, the server must enforce its share boundary, including
+Unix symlinks/junctions; use a read-only account and a dedicated share. Concurrent
+server-side path/content remapping is unsupported. Unsupported file formats have
+the same explicit fallback as local files.
