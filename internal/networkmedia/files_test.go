@@ -284,3 +284,13 @@ func TestLiveSMBFilesFailuresAndReconnect(t *testing.T) {
 		t.Fatal("reconnect after cancellation", err)
 	}
 }
+
+func TestFilesDiagnosticsAreSourceNeutral(t *testing.T) {
+	for lang, messages := range errorMessages {
+		for _, key := range []string{"stage_open", "stage_read", "missing", "folder", "timeout", "closed", "truncated", "session", "empty", "range", "link"} {
+			if messages[key] == "" || strings.Contains(strings.ToLower(messages[key]), "video") {
+				t.Fatal("file-source diagnostic must not assume video playback", lang, key)
+			}
+		}
+	}
+}
