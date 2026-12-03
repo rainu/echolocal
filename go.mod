@@ -151,3 +151,5 @@ require (
 )
 
 replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261203171252-af6e7f9aeeb4
+
+replace github.com/cloudsoda/go-smb2 => github.com/teleskope-engineering/go-smb2 v0.0.0-20261012205718-c142340de407

@@ -43,6 +43,7 @@ type Store struct {
 	path      string
 	current   saved
 	loadErr   error
+	changes   chan struct{}
 	testSlots chan struct{}
 	Changed   func()
 }
@@ -50,6 +51,7 @@ type Store struct {
 func New(path string) *Store {
 	s := &Store{
 		testSlots: make(chan struct{}, 1),
+		changes:   make(chan struct{}),
 		path:      path,
 		current:   saved{Settings: Settings{Port: 445}},
 	}
@@ -152,6 +154,8 @@ func (s *Store) Save(u Update) error {
 	if e == nil {
 		s.current = next
 		s.loadErr = nil
+		close(s.changes)
+		s.changes = make(chan struct{})
 	}
 	changed := s.Changed
 	s.mu.Unlock()

@@ -21,8 +21,9 @@ Use a separate share if only one directory should be accessible.
 
 Play a URL such as `smb://media/folder/video.mp4` through the existing Video web
 page or video media-player entity. The speaker entity also routes this source to
-the shared video player. `media` is a fixed alias, not a server name. A file must
-be addressed explicitly; this iteration does not browse or enumerate the share.
+the shared video player. `media` is a fixed alias, not a server name. The on-device **Files** app also exposes the enabled source as **SMB share**.
+It uses the same saved connection; no second setup is required. See
+[Files](files-app.md#smb-location) for browsing, previews and supported media.
 Use the existing pause/resume, seek and stop controls. SMB announcements are not
 supported. Ordinary HTTP(S) and YouTube playback retain their existing paths.
 
@@ -77,9 +78,23 @@ sanitized source/format error. A source URL being accepted is not playback proof
 
 ## Protocol and dependency decision
 
-The implementation pins CloudSoda/go-smb2 at
-`v0.0.0-20261105190815-95be04a983b8` (BSD-2-Clause). It is an actively maintained
-Go implementation of SMB 2.0.2/2.1/3.0/3.0.2/3.1.1 with NTLMv2 and SMB3
+The implementation uses the CloudSoda/go-smb2 API (BSD-2-Clause), with a
+commit-pinned module replacement to
+**teleskope-engineering/go-smb2 v0.0.0-20261012205718-c142340de407**.
+The replacement contains the reviewed short-credit directory/query fixes and
+setup-credit accounting fixes proposed in
+[CloudSoda/go-smb2#75](https://github.com/CloudSoda/go-smb2/pull/75) and
+[#78](https://github.com/CloudSoda/go-smb2/pull/78). The previous client sends a
+1 MiB directory response request even when granted fewer credits, causing
+strict servers to close the connection; increasing a credit cap does not fix
+servers with a small grant. The fork sizes requests to the actual grant and
+accounts for setup requests, without relaxing signing or dialect negotiation.
+This fork predates the newer upstream reparse-tag refinements and conservatively
+rejects all advertised reparse points as links; cloud placeholders/deduplicated
+reparse files may therefore be unavailable. It retains the BSD-2-Clause license.
+No vendored/local patch or custom protocol implementation is used. Return to an
+upstream pin only after both fixes are integrated and the boundary, low-credit,
+authentication, cancellation and device regressions pass again. The underlying library is a Go implementation of SMB 2.0.2/2.1/3.0/3.0.2/3.1.1 with NTLMv2 and SMB3
 encryption support. Message signing is required; guest/anonymous sessions are
 rejected. Encryption is honored when required by the server/share; signing alone
 does not encrypt media. SMB1, NetBIOS transport, Kerberos configuration, QUIC,

@@ -30,6 +30,7 @@ type Location struct {
 	Path  string
 }
 type Options struct {
+	Source     Source // optional read-only network location; never enabled by the settings picker
 	Context    context.Context
 	Locations  []Location
 	Initial    string
@@ -61,7 +62,13 @@ func New(options Options) *Browser {
 	options.Extensions = slices.Clone(options.Extensions)
 	return &Browser{options: options}
 }
-func (b *Browser) Locations() []Location { return slices.Clone(b.options.Locations) }
+func (b *Browser) Locations() []Location {
+	locations := slices.Clone(b.options.Locations)
+	if b.options.Source != nil && b.options.Source.Available() {
+		locations = append(locations, b.options.Source.Location())
+	}
+	return locations
+}
 
 // Start is explicit: constructing a settings search index must not read disks.
 func (b *Browser) Start() {
@@ -136,6 +143,9 @@ func (b *Browser) accepts(name string) bool {
 		)
 }
 func (b *Browser) openDir(name string) (*os.File, error) {
+	if b.Remote(name) {
+		return nil, ErrUnavailable
+	}
 	root := b.location(name)
 	if root == "" {
 		return nil, ErrUnavailable
@@ -154,6 +164,9 @@ func (b *Browser) Navigate(name string) error {
 	if name == "" {
 		b.Current, b.Selected, b.Entries, b.Offset = "", "", nil, 0
 		return nil
+	}
+	if b.Remote(name) {
+		return b.navigateSource(name)
 	}
 	d, err := b.openDir(name)
 	if err != nil {
@@ -213,7 +226,8 @@ func (b *Browser) Navigate(name string) error {
 	return nil
 }
 func (b *Browser) ParentPath() string {
-	if b.Current == "" || b.Current == b.location(b.Current) {
+	if b.Current == "" || b.Current == b.location(b.Current) ||
+		b.Remote(b.Current) && b.Current == b.options.Source.Location().Path {
 		return ""
 	}
 	return filepath.Dir(b.Current)
@@ -344,4 +358,4 @@ func (b *Browser) Open(name string) (*os.File, error) {
 }
 
 // Allowed reports the shared lexical/root policy, without reading storage.
-func (b *Browser) Allowed(name string) bool { return b.location(name) != "" }
+func (b *Browser) Allowed(name string) bool { return b.Remote(name) || b.location(name) != "" }
