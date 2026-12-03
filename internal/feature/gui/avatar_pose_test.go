@@ -4,12 +4,14 @@ package gui
 
 import (
 	"fmt"
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"strings"
 	"testing"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 )
 
 type poseTestController struct {
@@ -33,7 +35,20 @@ func (c *poseTestController) PoseAction(action, name string) error {
 	return nil
 }
 func poseGUIFixture(t *testing.T) (*gogui.Window, *avatarView, *poseTestController) {
-	c := &poseTestController{avatarGestureController: avatarGestureController{state: avatar.State{Running: true, Ready: true, Options: avatar.Options{Zoom: 1}}}, pose: avatar.PoseState{Enabled: true, Selected: 7, Joints: []avatar.Joint{{ID: 7, X: 260, Y: 220, Visible: true}, {ID: 8, X: 150, Y: 220, Visible: true}}, Rotations: map[string]avatar.Rotation{}}}
+	c := &poseTestController{
+		avatarGestureController: avatarGestureController{
+			state: avatar.State{Running: true, Ready: true, Options: avatar.Options{Zoom: 1}},
+		},
+		pose: avatar.PoseState{
+			Enabled:  true,
+			Selected: 7,
+			Joints: []avatar.Joint{
+				{ID: 7, X: 260, Y: 220, Visible: true},
+				{ID: 8, X: 150, Y: 220, Visible: true},
+			},
+			Rotations: map[string]avatar.Rotation{},
+		},
+	}
 	v := &avatarView{app: c, section: 1, posePanel: true}
 	featureshell.Get().Push(v)
 	w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
@@ -71,7 +86,8 @@ func TestPosePanelLocalizationAndUnavailableRig(t *testing.T) {
 		w, v, c := poseGUIFixture(t)
 		root := w.TestRender(nil)
 		texts := strings.Join(avatarCaptionTexts(root), " ")
-		if !strings.Contains(texts, avatarWords("Pose editing", "Pose bearbeiten")) || !strings.Contains(texts, avatarWords("Left Upper arm", "Links Oberarm")) {
+		if !strings.Contains(texts, avatarWords("Pose editing", "Pose bearbeiten")) ||
+			!strings.Contains(texts, avatarWords("Left Upper arm", "Links Oberarm")) {
 			t.Fatal("localization", texts)
 		}
 		for _, id := range []string{"pose-exit", "pose-camera", "pose-joint", "pose-axis-0", "pose-axis-1", "pose-axis-2", "pose-minus1", "pose-plus1", "pose-rest", "pose-revert", "pose-save", "pose-undo", "pose-redo", "pose-reset-joint"} {
@@ -82,7 +98,10 @@ func TestPosePanelLocalizationAndUnavailableRig(t *testing.T) {
 			t.Fatal("unsupported rig mislabeled as joint editing")
 		}
 		texts = strings.Join(avatarCaptionTexts(w.TestRender(nil)), " ")
-		if !strings.Contains(texts, avatarWords("No editable humanoid joints.", "Keine bearbeitbaren Humanoid-Gelenke.")) {
+		if !strings.Contains(
+			texts,
+			avatarWords("No editable humanoid joints.", "Keine bearbeitbaren Humanoid-Gelenke."),
+		) {
 			t.Fatal(texts)
 		}
 		featureshell.Get().Pop()
@@ -99,7 +118,11 @@ func TestPoseSingleSlotAndHistoryControls(t *testing.T) {
 		root = w.TestRender(nil)
 		field := avatarCaptionShape(t, root, id)
 		scroller := avatarCaptionShape(t, root, "vrm-controls-1")
-		w.TestScroll(avatarCaptionID(t, w, "vrm-controls-1"), 0, (scroller.Y+scroller.Height/2-field.Y-field.Height/2)/gogui.CurrentTheme().ScrollMultiplier)
+		w.TestScroll(
+			avatarCaptionID(t, w, "vrm-controls-1"),
+			0,
+			(scroller.Y+scroller.Height/2-field.Y-field.Height/2)/gogui.CurrentTheme().ScrollMultiplier,
+		)
 		w.TestRender(nil)
 		if err := w.TestClick(avatarCaptionID(t, w, id)); err != nil {
 			t.Fatal(err)
@@ -131,11 +154,18 @@ func TestPoseJointDropdownSelectionAndModelSync(t *testing.T) {
 		say.Use(lang)
 		w, _, c := poseGUIFixture(t)
 		// Unordered, sparse rig IDs must not become option indices.
-		c.pose.Joints = []avatar.Joint{{ID: 8, X: 150, Y: 220, Visible: true}, {ID: 5, X: 100, Y: 100, Visible: true}, {ID: 7, X: 260, Y: 220, Visible: true}}
+		c.pose.Joints = []avatar.Joint{
+			{ID: 8, X: 150, Y: 220, Visible: true},
+			{ID: 5, X: 100, Y: 100, Visible: true},
+			{ID: 7, X: 260, Y: 220, Visible: true},
+		}
 		c.pose.Selected = -1
 		w.InvalidateLayout()
 		root := w.TestRender(nil)
-		if !strings.Contains(strings.Join(avatarCaptionTexts(root), " "), avatarWords("Select a joint", "Gelenk auswählen")) {
+		if !strings.Contains(
+			strings.Join(avatarCaptionTexts(root), " "),
+			avatarWords("Select a joint", "Gelenk auswählen"),
+		) {
 			t.Fatal("missing placeholder")
 		}
 		field := avatarCaptionShape(t, root, "pose-joint")
@@ -156,7 +186,13 @@ func TestPoseJointDropdownSelectionAndModelSync(t *testing.T) {
 		}
 		target := poseTextShape(root, poseJointName(8))
 		before := c.state.Options
-		avatarSwipe(w, target.X+target.Width/2, target.Y+target.Height/2, target.X+target.Width/2, target.Y+target.Height/2)
+		avatarSwipe(
+			w,
+			target.X+target.Width/2,
+			target.Y+target.Height/2,
+			target.X+target.Width/2,
+			target.Y+target.Height/2,
+		)
 		if c.pose.Selected != 8 || c.state.Options != before || len(c.actions) != 0 {
 			t.Fatal("selection changed pose/framing/history", c.pose.Selected, c.actions)
 		}
@@ -173,7 +209,11 @@ func TestPoseJointDropdownSelectionAndModelSync(t *testing.T) {
 		for range 3 {
 			w.FrameFn()
 		}
-		if ids := w.ResolveID("avatar-app:avatar-workspace:vrm-controls-1:pose-joint:dropdown"); len(ids) != 0 {
+		if ids := w.ResolveID(
+			"avatar-app:avatar-workspace:vrm-controls-1:pose-joint:dropdown",
+		); len(
+			ids,
+		) != 0 {
 			t.Fatal("model tap left dropdown open", ids)
 		}
 		if c.pose.Selected != 5 {
@@ -182,7 +222,8 @@ func TestPoseJointDropdownSelectionAndModelSync(t *testing.T) {
 		c.SelectJoint(5)
 		w.InvalidateLayout()
 		root = w.TestRender(nil)
-		if poseTextShape(root, poseJointName(5)) == nil || poseTextShape(root, poseJointName(8)) != nil {
+		if poseTextShape(root, poseJointName(5)) == nil ||
+			poseTextShape(root, poseJointName(8)) != nil {
 			t.Fatal("external selection stale")
 		}
 		featureshell.Get().Pop()
@@ -214,7 +255,13 @@ func TestPoseJointDropdownScrollsFullRig(t *testing.T) {
 	if target.Y < 0 || target.Y+target.Height > 800 {
 		t.Fatal("last bone not scrolled into view", target.Y)
 	}
-	avatarSwipe(w, target.X+target.Width/2, target.Y+target.Height/2, target.X+target.Width/2, target.Y+target.Height/2)
+	avatarSwipe(
+		w,
+		target.X+target.Width/2,
+		target.Y+target.Height/2,
+		target.X+target.Width/2,
+		target.Y+target.Height/2,
+	)
 	if c.pose.Selected != len(avatar.PoseBoneNames)-1 {
 		t.Fatal("last bone not selectable", c.pose.Selected)
 	}

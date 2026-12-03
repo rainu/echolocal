@@ -5,9 +5,6 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
-	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
-	"golang.org/x/net/webdav"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,9 +13,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+	"golang.org/x/net/webdav"
 )
 
-func davRequestFor(h http.Handler, method, p, b string, headers map[string]string) *httptest.ResponseRecorder {
+func davRequestFor(
+	h http.Handler,
+	method, p, b string,
+	headers map[string]string,
+) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "https://device.example"+p, strings.NewReader(b))
 	for k, v := range headers {
 		r.Header.Set(k, v)
@@ -27,7 +32,14 @@ func davRequestFor(h http.Handler, method, p, b string, headers map[string]strin
 	h.ServeHTTP(w, r)
 	return w
 }
-func mustDAV(t *testing.T, h http.Handler, m, p, b string, headers map[string]string, want int) *httptest.ResponseRecorder {
+
+func mustDAV(
+	t *testing.T,
+	h http.Handler,
+	m, p, b string,
+	headers map[string]string,
+	want int,
+) *httptest.ResponseRecorder {
 	t.Helper()
 	w := davRequestFor(h, m, p, b, headers)
 	if w.Code != want {
@@ -60,7 +72,11 @@ func TestDAVDiscoveryAndSharedHierarchy(t *testing.T) {
 	mustDAV(t, h, "GET", "/Folder/api.txt", "", nil, 200)
 	w = mustDAV(t, h, "PROPFIND", "/", "", map[string]string{"Depth": "infinity"}, 207)
 	var v struct{ XMLName xml.Name }
-	if e = xml.Unmarshal(w.Body.Bytes(), &v); e != nil || !strings.Contains(w.Body.String(), "a.txt") {
+	if e = xml.Unmarshal(
+		w.Body.Bytes(),
+		&v,
+	); e != nil ||
+		!strings.Contains(w.Body.String(), "a.txt") {
 		t.Fatal(e, w.Body)
 	}
 	v2, e := s.List()
@@ -82,7 +98,17 @@ func TestDAVOverwritePreconditionsAndAtomicFailure(t *testing.T) {
 	mustDAV(t, h, "PUT", "/x", "new", map[string]string{"If-None-Match": "W/" + etag}, 412)
 	mustDAV(t, h, "PUT", "/x", "new", map[string]string{"If-Match": "\"wrong\""}, 412)
 	mustDAV(t, h, "PUT", "/x", "new", map[string]string{"If-Match": etag}, 204)
-	mustDAV(t, h, "GET", "/x", "", map[string]string{"If-None-Match": mustDAV(t, h, "HEAD", "/x", "", nil, 200).Header().Get("ETag")}, 304)
+	mustDAV(
+		t,
+		h,
+		"GET",
+		"/x",
+		"",
+		map[string]string{
+			"If-None-Match": mustDAV(t, h, "HEAD", "/x", "", nil, 200).Header().Get("ETag"),
+		},
+		304,
+	)
 	if _, e := s.Upload("x", 3, strings.NewReader("api")); !errors.Is(e, ErrExists) {
 		t.Fatal(e)
 	}
@@ -124,7 +150,15 @@ func TestDAVCopyMovePropertiesAndRestart(t *testing.T) {
 		return map[string]string{"Destination": "https://device.example" + DAVPrefix + p}
 	}
 	mustDAV(t, h, "COPY", "/A", "", dest("/B"), 201)
-	w := mustDAV(t, h, "PROPFIND", "/B/x", `<propfind xmlns="DAV:"><allprop/></propfind>`, map[string]string{"Depth": "0"}, 207)
+	w := mustDAV(
+		t,
+		h,
+		"PROPFIND",
+		"/B/x",
+		`<propfind xmlns="DAV:"><allprop/></propfind>`,
+		map[string]string{"Depth": "0"},
+		207,
+	)
 	if !strings.Contains(w.Body.String(), "value") {
 		t.Fatal(w.Body)
 	}
@@ -138,7 +172,15 @@ func TestDAVCopyMovePropertiesAndRestart(t *testing.T) {
 	next := New(s.path)
 	next.free = s.free
 	defer next.rootCleanup()
-	w = mustDAV(t, next.DAVHandler(), "PROPFIND", "/target", "", map[string]string{"Depth": "0"}, 207)
+	w = mustDAV(
+		t,
+		next.DAVHandler(),
+		"PROPFIND",
+		"/target",
+		"",
+		map[string]string{"Depth": "0"},
+		207,
+	)
 	if !strings.Contains(w.Body.String(), "value") {
 		t.Fatal("properties lost", w.Body)
 	}
@@ -154,11 +196,27 @@ func TestDAVCopyFailurePreservesEntireDestination(t *testing.T) {
 	mustDAV(t, h, "MKCOL", "/A", "", nil, 201)
 	mustDAV(t, h, "PUT", "/A/x", strings.Repeat("x", 60), nil, 201)
 	mustDAV(t, h, "PUT", "/target", "old", nil, 201)
-	mustDAV(t, h, "COPY", "/A", "", map[string]string{"Destination": "https://device.example" + DAVPrefix + "/target"}, 507)
+	mustDAV(
+		t,
+		h,
+		"COPY",
+		"/A",
+		"",
+		map[string]string{"Destination": "https://device.example" + DAVPrefix + "/target"},
+		507,
+	)
 	if b := mustDAV(t, h, "GET", "/target", "", nil, 200).Body.String(); b != "old" {
 		t.Fatal("failed COPY deleted destination", b)
 	}
-	mustDAV(t, h, "COPY", "/A", "", map[string]string{"Destination": "https://device.example" + DAVPrefix + "/A/nested"}, 403)
+	mustDAV(
+		t,
+		h,
+		"COPY",
+		"/A",
+		"",
+		map[string]string{"Destination": "https://device.example" + DAVPrefix + "/A/nested"},
+		403,
+	)
 }
 
 const lockBody = `<D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>test</D:owner></D:lockinfo>`
@@ -167,7 +225,15 @@ func TestDAVLocksAcrossAPIAndProtocol(t *testing.T) {
 	s := testStore(t)
 	h := s.DAVHandler()
 	mustDAV(t, h, "PUT", "/x", "old", nil, 201)
-	w := mustDAV(t, h, "LOCK", "/x", lockBody, map[string]string{"Depth": "0", "Timeout": "Second-60"}, 200)
+	w := mustDAV(
+		t,
+		h,
+		"LOCK",
+		"/x",
+		lockBody,
+		map[string]string{"Depth": "0", "Timeout": "Second-60"},
+		200,
+	)
 	token := w.Header().Get("Lock-Token")
 	if !strings.HasPrefix(token, "<opaquelocktoken:") {
 		t.Fatal(token)
@@ -176,12 +242,28 @@ func TestDAVLocksAcrossAPIAndProtocol(t *testing.T) {
 	if e := s.Delete("x"); !errors.Is(e, ErrBusy) {
 		t.Fatal("API bypassed lock", e)
 	}
-	w = mustDAV(t, h, "PROPFIND", "/x", `<propfind xmlns="DAV:"><prop><lockdiscovery/></prop></propfind>`, map[string]string{"Depth": "0"}, 207)
+	w = mustDAV(
+		t,
+		h,
+		"PROPFIND",
+		"/x",
+		`<propfind xmlns="DAV:"><prop><lockdiscovery/></prop></propfind>`,
+		map[string]string{"Depth": "0"},
+		207,
+	)
 	if !strings.Contains(w.Body.String(), "activelock") {
 		t.Fatal(w.Body)
 	}
 	mustDAV(t, h, "PUT", "/x", "new", map[string]string{"If": "(" + token + ")"}, 204)
-	mustDAV(t, h, "LOCK", "/x", "", map[string]string{"If": "(" + token + ")", "Timeout": "Second-120"}, 200)
+	mustDAV(
+		t,
+		h,
+		"LOCK",
+		"/x",
+		"",
+		map[string]string{"If": "(" + token + ")", "Timeout": "Second-120"},
+		200,
+	)
 	mustDAV(t, h, "UNLOCK", "/x", "", map[string]string{"Lock-Token": token}, 204)
 	if e := s.Delete("x"); e != nil {
 		t.Fatal(e)
@@ -300,7 +382,12 @@ func (m *davOwnerSettings) Update(f func(*schema.Frontend)) error { f(&m.v); ret
 func TestDAVOwnerRouter(t *testing.T) {
 	s := testStore(t)
 	m := &davOwnerSettings{schema.Frontend{Password: "synthetic-test", WebDAV: true}}
-	a := webapi.New(webapi.Options{Settings: m, Pages: map[string]http.Handler{"webdav": s.DAVHandler(), "files": s.Handler()}})
+	a := webapi.New(
+		webapi.Options{
+			Settings: m,
+			Pages:    map[string]http.Handler{"webdav": s.DAVHandler(), "files": s.Handler()},
+		},
+	)
 	srv := httptest.NewTLSServer(a.Handler())
 	defer srv.Close()
 	cl := srv.Client()
@@ -345,7 +432,10 @@ func TestDAVOwnerRouter(t *testing.T) {
 func TestDAVLockExpiry(t *testing.T) {
 	l := newDAVLocks()
 	now := time.Now()
-	token, e := l.Create(now, webdav.LockDetails{Root: "/x", Duration: time.Millisecond, ZeroDepth: true})
+	token, e := l.Create(
+		now,
+		webdav.LockDetails{Root: "/x", Duration: time.Millisecond, ZeroDepth: true},
+	)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -358,20 +448,70 @@ func TestDAVConformanceRegressions(t *testing.T) {
 	s := testStore(t)
 	h := s.DAVHandler()
 	mustDAV(t, h, "PUT", "/missing/child", "x", nil, 409)
-	mustDAV(t, h, "PROPFIND", "/", `<D:propfind xmlns:D="DAV:"><D:prop><p:x xmlns:p=""/></D:prop></D:propfind>`, nil, 400)
-	mustDAV(t, h, "PROPFIND", "/", `<D:propfind xmlns:D="DAV:"><D:prop><unknown:x/></D:prop></D:propfind>`, nil, 400)
+	mustDAV(
+		t,
+		h,
+		"PROPFIND",
+		"/",
+		`<D:propfind xmlns:D="DAV:"><D:prop><p:x xmlns:p=""/></D:prop></D:propfind>`,
+		nil,
+		400,
+	)
+	mustDAV(
+		t,
+		h,
+		"PROPFIND",
+		"/",
+		`<D:propfind xmlns:D="DAV:"><D:prop><unknown:x/></D:prop></D:propfind>`,
+		nil,
+		400,
+	)
 	mustDAV(t, h, "PUT", "/x", "intact", nil, 201)
-	mustDAV(t, h, "PROPPATCH", "/x", `<propertyupdate xmlns="DAV:"><set><prop><p xmlns="urn:test">value</p></prop></set></propertyupdate>`, nil, 207)
+	mustDAV(
+		t,
+		h,
+		"PROPPATCH",
+		"/x",
+		`<propertyupdate xmlns="DAV:"><set><prop><p xmlns="urn:test">value</p></prop></set></propertyupdate>`,
+		nil,
+		207,
+	)
 	if b := mustDAV(t, h, "GET", "/x", "", nil, 200).Body.String(); b != "intact" {
 		t.Fatal("property update truncated data", b)
 	}
 	shared := strings.ReplaceAll(lockBody, "exclusive", "shared")
-	one := mustDAV(t, h, "LOCK", "/x", shared, map[string]string{"Depth": "0"}, 200).Header().Get("Lock-Token")
-	two := mustDAV(t, h, "LOCK", "/x", shared, map[string]string{"Depth": "0"}, 200).Header().Get("Lock-Token")
+	one := mustDAV(
+		t,
+		h,
+		"LOCK",
+		"/x",
+		shared,
+		map[string]string{"Depth": "0"},
+		200,
+	).Header().
+		Get("Lock-Token")
+	two := mustDAV(
+		t,
+		h,
+		"LOCK",
+		"/x",
+		shared,
+		map[string]string{"Depth": "0"},
+		200,
+	).Header().
+		Get("Lock-Token")
 	mustDAV(t, h, "PUT", "/x", "bad", nil, 423)
 	mustDAV(t, h, "PUT", "/x", "bad", map[string]string{"If": "(" + one + ` ["wrong"])`}, 412)
 	etag := mustDAV(t, h, "HEAD", "/x", "", nil, 200).Header().Get("ETag")
-	mustDAV(t, h, "PUT", "/x", "valid", map[string]string{"If": "(" + one + " [" + etag + "])"}, 204)
+	mustDAV(
+		t,
+		h,
+		"PUT",
+		"/x",
+		"valid",
+		map[string]string{"If": "(" + one + " [" + etag + "])"},
+		204,
+	)
 	mustDAV(t, h, "UNLOCK", "/other", "", map[string]string{"Lock-Token": one}, 409)
 	mustDAV(t, h, "UNLOCK", "/x", "", map[string]string{"Lock-Token": one}, 204)
 	mustDAV(t, h, "PUT", "/x", "also valid", map[string]string{"If": "(" + two + ")"}, 204)
@@ -383,7 +523,16 @@ func TestDAVCollectionDeleteHonorsChildLock(t *testing.T) {
 	h := s.DAVHandler()
 	mustDAV(t, h, "MKCOL", "/parent", "", nil, 201)
 	mustDAV(t, h, "PUT", "/parent/x", "data", nil, 201)
-	token := mustDAV(t, h, "LOCK", "/parent/x", lockBody, map[string]string{"Depth": "0"}, 200).Header().Get("Lock-Token")
+	token := mustDAV(
+		t,
+		h,
+		"LOCK",
+		"/parent/x",
+		lockBody,
+		map[string]string{"Depth": "0"},
+		200,
+	).Header().
+		Get("Lock-Token")
 	mustDAV(t, h, "DELETE", "/parent", "", nil, 423)
 	mustDAV(t, h, "UNLOCK", "/parent/x", "", map[string]string{"Lock-Token": token}, 204)
 	mustDAV(t, h, "DELETE", "/parent", "", nil, 204)
@@ -413,9 +562,30 @@ func TestDAVTaggedConditionsAndLockDeletion(t *testing.T) {
 	h := s.DAVHandler()
 	mustDAV(t, h, "PUT", "/source", "source", nil, 201)
 	mustDAV(t, h, "PUT", "/dest", "dest", nil, 201)
-	source := mustDAV(t, h, "LOCK", "/source", lockBody, map[string]string{"Depth": "0"}, 200).Header().Get("Lock-Token")
-	dest := mustDAV(t, h, "LOCK", "/dest", lockBody, map[string]string{"Depth": "0"}, 200).Header().Get("Lock-Token")
-	hdr := map[string]string{"Destination": "https://device.example" + DAVPrefix + "/dest", "If": "<https://device.example" + DAVPrefix + "/source> (" + source + ") <https://device.example" + DAVPrefix + "/dest> (" + dest + ")"}
+	source := mustDAV(
+		t,
+		h,
+		"LOCK",
+		"/source",
+		lockBody,
+		map[string]string{"Depth": "0"},
+		200,
+	).Header().
+		Get("Lock-Token")
+	dest := mustDAV(
+		t,
+		h,
+		"LOCK",
+		"/dest",
+		lockBody,
+		map[string]string{"Depth": "0"},
+		200,
+	).Header().
+		Get("Lock-Token")
+	hdr := map[string]string{
+		"Destination": "https://device.example" + DAVPrefix + "/dest",
+		"If":          "<https://device.example" + DAVPrefix + "/source> (" + source + ") <https://device.example" + DAVPrefix + "/dest> (" + dest + ")",
+	}
 	mustDAV(t, h, "MOVE", "/source", "", hdr, 204)
 	if b := mustDAV(t, h, "GET", "/dest", "", nil, 200).Body.String(); b != "source" {
 		t.Fatal(b)
@@ -424,7 +594,8 @@ func TestDAVTaggedConditionsAndLockDeletion(t *testing.T) {
 	mustDAV(t, h, "DELETE", "/dest", "", map[string]string{"If": "(" + dest + ")"}, 204)
 	mustDAV(t, h, "PUT", "/dest", "new dest", nil, 201) // delete removed destination lock
 	w := mustDAV(t, h, "PROPFIND", "/source", "", map[string]string{"Depth": "0"}, 207)
-	if strings.Count(w.Body.String(), "<D:supportedlock") != 1 || !strings.Contains(w.Body.String(), "<D:shared/>") {
+	if strings.Count(w.Body.String(), "<D:supportedlock") != 1 ||
+		!strings.Contains(w.Body.String(), "<D:shared/>") {
 		t.Fatal(w.Body)
 	}
 }
@@ -438,7 +609,15 @@ func TestDAVContentTypeMatchesMetadata(t *testing.T) {
 	if !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatal(w.Header())
 	}
-	p := mustDAV(t, h, "PROPFIND", "/note.txt", `<propfind xmlns="DAV:"><prop><getcontenttype/></prop></propfind>`, map[string]string{"Depth": "0"}, 207)
+	p := mustDAV(
+		t,
+		h,
+		"PROPFIND",
+		"/note.txt",
+		`<propfind xmlns="DAV:"><prop><getcontenttype/></prop></propfind>`,
+		map[string]string{"Depth": "0"},
+		207,
+	)
 	if !strings.Contains(p.Body.String(), ctype) {
 		t.Fatal("GET metadata content-type mismatch", ctype, p.Body)
 	}

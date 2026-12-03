@@ -27,7 +27,9 @@ func (s *desktopInputSpy) Pointer(_ context.Context, b byte, x, y int) {
 func (s *desktopInputSpy) Close() { s.closed++ }
 func TestDesktopRFBInputDispatchAndClipboardIsolation(t *testing.T) {
 	spy := &desktopInputSpy{}
-	wire := bytes.NewBuffer([]byte{4, 1, 0, 0, 0, 0, 0, 65, 5, 1, 0, 100, 0, 50, 6, 0, 0, 0, 0, 0, 0, 3, 'x', 'y', 'z'})
+	wire := bytes.NewBuffer(
+		[]byte{4, 1, 0, 0, 0, 0, 0, 65, 5, 1, 0, 100, 0, 50, 6, 0, 0, 0, 0, 0, 0, 3, 'x', 'y', 'z'},
+	)
 	_ = readRFBEvents(context.Background(), wire, make(chan rfbEvent, 8), spy)
 	if spy.keys != 1 || spy.symbol != 65 || spy.pointers != 1 || spy.x != 100 || spy.y != 50 {
 		t.Fatal("wire input not dispatched")
@@ -39,12 +41,18 @@ func TestInputGrantReductionKeepsDesktopAndCancelsInput(t *testing.T) {
 	started := make(chan string, 2)
 	done := make(chan string, 2)
 	for _, group := range []string{"desktop", "input"} {
-		a.Register(NodeOperation{Command: group, Group: group, Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
-			started <- group
-			<-ctx.Done()
-			done <- group
-			return nil, nil
-		}})
+		a.Register(
+			NodeOperation{
+				Command: group,
+				Group:   group,
+				Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+					started <- group
+					<-ctx.Done()
+					done <- group
+					return nil, nil
+				},
+			},
+		)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -116,7 +124,8 @@ type closingDesktopInput struct {
 
 func (s *closingDesktopInput) Key(context.Context, bool, uint32)       {}
 func (s *closingDesktopInput) Pointer(context.Context, byte, int, int) {}
-func (s *closingDesktopInput) Close()                                  { s.once.Do(func() { close(s.closed) }) }
+
+func (s *closingDesktopInput) Close() { s.once.Do(func() { close(s.closed) }) }
 func TestReaderDisconnectCancelsInputBeforeBlockedCaptureReturns(t *testing.T) {
 	server, client := net.Pipe()
 	defer client.Close()

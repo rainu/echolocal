@@ -50,7 +50,9 @@ func TestLiveSMBReadRangesFailuresAndCancellation(t *testing.T) {
 		t.Fatal("representative SMB file unreadable", e)
 	}
 	sum := sha256.Sum256(full)
-	if hex.EncodeToString(sum[:]) != "71dbbf4f0256e4ccdde77419f5162d77f572572f975f45be76a7049f13e95fce" {
+	if hex.EncodeToString(
+		sum[:],
+	) != "71dbbf4f0256e4ccdde77419f5162d77f572572f975f45be76a7049f13e95fce" {
 		t.Fatal("fixture bytes differ")
 	}
 	for _, v := range []struct {
@@ -62,16 +64,33 @@ func TestLiveSMBReadRangesFailuresAndCancellation(t *testing.T) {
 			t.Fatal("range mismatch", v.raw, e)
 		}
 	}
-	if _, _, e = read("folder", "bytes=0-"); e == nil || !strings.Contains(tr.Error(), "folder") || !strings.Contains(tr.Error(), "code:") {
+	if _, _, e = read(
+		"folder",
+		"bytes=0-",
+	); e == nil || !strings.Contains(tr.Error(), "folder") ||
+		!strings.Contains(tr.Error(), "code:") {
 		t.Fatal("directory error category", tr.Error())
 	}
-	if _, _, e = read("missing.mp4", "bytes=0-"); e == nil || !strings.Contains(tr.Error(), "not found") {
+	if _, _, e = read(
+		"missing.mp4",
+		"bytes=0-",
+	); e == nil ||
+		!strings.Contains(tr.Error(), "not found") {
 		t.Fatal("missing-file category")
 	}
-	if e = s.Save(Update{Settings: cfg.Settings, Password: func() *string { v := "wrong-synthetic-password"; return &v }()}); e != nil {
+	if e = s.Save(
+		Update{
+			Settings: cfg.Settings,
+			Password: func() *string { v := "wrong-synthetic-password"; return &v }(),
+		},
+	); e != nil {
 		t.Fatal(e)
 	}
-	if _, _, e = read("sample.mp4", "bytes=0-31"); e == nil || !strings.Contains(tr.Error(), "sign-in") {
+	if _, _, e = read(
+		"sample.mp4",
+		"bytes=0-31",
+	); e == nil ||
+		!strings.Contains(tr.Error(), "sign-in") {
 		t.Fatal("credential error category")
 	}
 	changed := cfg.Settings
@@ -79,7 +98,11 @@ func TestLiveSMBReadRangesFailuresAndCancellation(t *testing.T) {
 	if e = s.Save(Update{Settings: changed, Password: &password}); e != nil {
 		t.Fatal(e)
 	}
-	if _, _, e = read("sample.mp4", "bytes=0-31"); e == nil || !strings.Contains(tr.Error(), "share") {
+	if _, _, e = read(
+		"sample.mp4",
+		"bytes=0-31",
+	); e == nil ||
+		!strings.Contains(tr.Error(), "share") {
 		t.Fatal("share error category")
 	}
 	changed = cfg.Settings
@@ -87,7 +110,11 @@ func TestLiveSMBReadRangesFailuresAndCancellation(t *testing.T) {
 	if e = s.Save(Update{Settings: changed}); e != nil {
 		t.Fatal(e)
 	}
-	if _, _, e = read("sample.mp4", "bytes=0-31"); e == nil || !strings.Contains(tr.Error(), "ECONNREFUSED") {
+	if _, _, e = read(
+		"sample.mp4",
+		"bytes=0-31",
+	); e == nil ||
+		!strings.Contains(tr.Error(), "ECONNREFUSED") {
 		t.Fatal("offline error category")
 	}
 	if e = s.Save(Update{Settings: cfg.Settings}); e != nil {
@@ -102,7 +129,11 @@ func TestLiveSMBReadRangesFailuresAndCancellation(t *testing.T) {
 	if _, e = tr.RoundTrip(req); e == nil || len(tr.slots) != 0 {
 		t.Fatal("cancel leaked request")
 	}
-	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("unchanged HTTP")) }))
+	fallback := httptest.NewServer(
+		http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("unchanged HTTP")) },
+		),
+	)
 	defer fallback.Close()
 	response, e := client.Get(fallback.URL)
 	if e != nil {

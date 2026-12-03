@@ -4,9 +4,10 @@ package clawtalk
 
 import (
 	"context"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestRetiredProviderCannotChangeNextActivationState(t *testing.T) {
@@ -54,13 +55,21 @@ func TestMuteRetainsOwnedActivationAndIgnoresRetiredEdges(t *testing.T) {
 	defer c.Stop()
 	a := &deviceAudio{ctx: ctx}
 	b := talk.NewSession(nil, "agent:synthetic:context", a)
-	m := &Manager{active: true, generation: 2, Controller: c, cancel: cancel, lastAudio: a, lastBackend: b}
+	m := &Manager{
+		active:      true,
+		generation:  2,
+		Controller:  c,
+		cancel:      cancel,
+		lastAudio:   a,
+		lastBackend: b,
+	}
 	m.setMutedOwned(1, true)
 	if m.forcedMuted {
 		t.Fatal("retired mute changed current call")
 	}
 	m.SetMuted(true)
-	if !m.Busy() || !c.Busy() || ctx.Err() != nil || m.state() != talk.Muted || !a.inputMuted.Load() {
+	if !m.Busy() || !c.Busy() || ctx.Err() != nil || m.state() != talk.Muted ||
+		!a.inputMuted.Load() {
 		t.Fatal("mute ended call")
 	}
 	m.activityOwned(2, talk.Speaking)
@@ -69,7 +78,8 @@ func TestMuteRetainsOwnedActivationAndIgnoresRetiredEdges(t *testing.T) {
 		t.Fatal("retired unmute changed state")
 	}
 	m.SetMuted(false)
-	if !m.Busy() || !c.Busy() || ctx.Err() != nil || m.state() != talk.Speaking || a.inputMuted.Load() {
+	if !m.Busy() || !c.Busy() || ctx.Err() != nil || m.state() != talk.Speaking ||
+		a.inputMuted.Load() {
 		t.Fatal("unmute lost call")
 	}
 	if !m.StopOwned(2) || ctx.Err() == nil {

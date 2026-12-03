@@ -3,12 +3,14 @@
 package settings
 
 import (
-	"github.com/ygelfand/echolocal/internal/networkmedia"
-	"github.com/ygelfand/libcountertop/pkg/display/menu"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/display/menu"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/networkmedia"
 )
 
 func TestSMBNativeSharedConfigurationAndSecretSemantics(t *testing.T) {
@@ -20,7 +22,8 @@ func TestSMBNativeSharedConfigurationAndSecretSemantics(t *testing.T) {
 		redraw := make(chan struct{}, 4)
 		page := smbPageFor(s, func() { redraw <- struct{}{} })
 		rows, taps := page.Build()
-		if len(rows) != 9 || rows[7].Kind != menu.Password || rows[7].Value != "" || rows[1].Kind != menu.Toggle {
+		if len(rows) != 9 || rows[7].Kind != menu.Password || rows[7].Value != "" ||
+			rows[1].Kind != menu.Toggle {
 			t.Fatal("missing native source fields", lang)
 		}
 		for _, r := range rows {
@@ -39,7 +42,8 @@ func TestSMBNativeSharedConfigurationAndSecretSemantics(t *testing.T) {
 			t.Fatal("native test did not finish")
 		}
 		tested, _ := page.Build()
-		if tested[len(tested)-1].Label != networkmedia.Labels()["test_invalid"] || s.View().PasswordSet {
+		if tested[len(tested)-1].Label != networkmedia.Labels()["test_invalid"] ||
+			s.View().PasswordSet {
 			t.Fatal("native test notice/persistence")
 		}
 		// Subsequent save actions may redraw without blocking the test.

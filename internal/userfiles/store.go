@@ -66,7 +66,13 @@ type Store struct {
 }
 
 func New(path string) *Store {
-	return &Store{path: path, budget: BudgetBytes, maxFile: MaxFileBytes, reserve: ReserveBytes, dav: newDAVState()}
+	return &Store{
+		path:    path,
+		budget:  BudgetBytes,
+		maxFile: MaxFileBytes,
+		reserve: ReserveBytes,
+		dav:     newDAVState(),
+	}
 }
 func ValidName(name string) bool { return validComponent(name) }
 func (s *Store) init() error {
@@ -142,10 +148,20 @@ func (s *Store) usableBytes() (int64, error) {
 	if err = syscall.Fstatfs(int(d.Fd()), &st); err != nil {
 		return 0, err
 	}
-	return reserveCapacity(int64(st.Bavail)*int64(st.Bsize), int64(st.Bfree)*int64(st.Bsize), s.reserve), nil
+	return reserveCapacity(
+		int64(st.Bavail)*int64(st.Bsize),
+		int64(st.Bfree)*int64(st.Bsize),
+		s.reserve,
+	), nil
 }
 func (s *Store) view() (View, error) {
-	v := View{Directory: s.path, Files: []Metadata{}, Budget: s.budget, MaxFile: s.maxFile, MaxFiles: MaxFiles}
+	v := View{
+		Directory: s.path,
+		Files:     []Metadata{},
+		Budget:    s.budget,
+		MaxFile:   s.maxFile,
+		MaxFiles:  MaxFiles,
+	}
 	s.entryCount = 0
 	err := s.scan(".", func(n string, e os.FileInfo) error {
 		s.entryCount++
@@ -240,7 +256,12 @@ func (s *Store) Upload(name string, size int64, body io.Reader) (Metadata, error
 	return s.UploadContext(context.Background(), name, size, body)
 }
 
-func (s *Store) UploadContext(ctx context.Context, name string, size int64, body io.Reader) (Metadata, error) {
+func (s *Store) UploadContext(
+	ctx context.Context,
+	name string,
+	size int64,
+	body io.Reader,
+) (Metadata, error) {
 	body = contextReader{ctx, body}
 	if err := ctx.Err(); err != nil {
 		return Metadata{}, err

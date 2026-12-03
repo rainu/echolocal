@@ -3,12 +3,14 @@
 package clawtalk
 
 import (
-	"github.com/ygelfand/echolocal/internal/avatar"
-	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"sync"
 	"testing"
 	"time"
+
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
 )
 
 func TestStandaloneAvatarReleaseRestoresPreviousScreen(t *testing.T) {
@@ -18,7 +20,10 @@ func TestStandaloneAvatarReleaseRestoresPreviousScreen(t *testing.T) {
 	previous := &sharedshell.Page{Title: "previous"}
 	s.Push(previous)
 	renderer := avatar.New(t.TempDir(), nil, func() bool { return false }, func() {})
-	page := &AvatarPage{CaptionPage: &CaptionPage{&sharedshell.Page{Title: "Talk"}}, Renderer: renderer}
+	page := &AvatarPage{
+		CaptionPage: &CaptionPage{&sharedshell.Page{Title: "Talk"}},
+		Renderer:    renderer,
+	}
 	held := s.Hold(page)
 	if s.Top() != page {
 		t.Fatal("not shown")
@@ -46,8 +51,10 @@ type fakeAvatar struct {
 	starts int
 }
 
-func (f *fakeAvatar) Snapshot() avatar.State      { f.mu.Lock(); defer f.mu.Unlock(); return f.state }
-func (f *fakeAvatar) Start()                      { f.mu.Lock(); defer f.mu.Unlock(); f.starts++; f.state.Running = true }
+func (f *fakeAvatar) Snapshot() avatar.State { f.mu.Lock(); defer f.mu.Unlock(); return f.state }
+
+func (f *fakeAvatar) Start() { f.mu.Lock(); defer f.mu.Unlock(); f.starts++; f.state.Running = true }
+
 func (f *fakeAvatar) Stop()                       { f.mu.Lock(); defer f.mu.Unlock(); f.state.Running = false }
 func (f *fakeAvatar) SetViewport(avatar.Viewport) {}
 func TestAvatarTemporaryCoverResumesButFinishedPageCannotRestart(t *testing.T) {

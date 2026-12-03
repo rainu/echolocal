@@ -2,8 +2,9 @@ package talk
 
 import (
 	"context"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"time"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 // AgentActivity describes verified session work, independently of microphone,
@@ -70,7 +71,14 @@ func (s *Session) pollActivity(ctx context.Context, reader activityReader, inter
 			if incarnation != row.SessionID {
 				return
 			}
-			s.agentActivity.Store(&activitySample{AgentActivity: AgentActivity{Available: true, Working: row.Working}, at: time.Now(), title: row.Title, sessionID: row.SessionID})
+			s.agentActivity.Store(
+				&activitySample{
+					AgentActivity: AgentActivity{Available: true, Working: row.Working},
+					at:            time.Now(),
+					title:         row.Title,
+					sessionID:     row.SessionID,
+				},
+			)
 		} else {
 			s.agentActivity.Store(nil)
 		}

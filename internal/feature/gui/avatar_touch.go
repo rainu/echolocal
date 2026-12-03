@@ -3,10 +3,12 @@
 package gui
 
 import (
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
 	"math"
 	"time"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
 )
 
 // attachAvatarTouch observes raw contacts on this UI window only. The normal
@@ -39,7 +41,10 @@ func (v *avatarView) attachAvatarTouch(w *gogui.Window) {
 			return
 		}
 		switch e.Type {
-		case gogui.EventTouchesBegan, gogui.EventTouchesMoved, gogui.EventTouchesEnded, gogui.EventTouchesCancelled:
+		case gogui.EventTouchesBegan,
+			gogui.EventTouchesMoved,
+			gogui.EventTouchesEnded,
+			gogui.EventTouchesCancelled:
 		default:
 			return
 		}
@@ -70,7 +75,12 @@ func (v *avatarView) attachAvatarTouch(w *gogui.Window) {
 					blocked = true
 					continue
 				}
-				inside := !math.IsNaN(x) && !math.IsInf(x, 0) && !math.IsNaN(y) && !math.IsInf(y, 0) && x >= float64(vp.X) && x < float64(vp.X+max(vp.Size, vp.Width)) && y >= float64(vp.Y) && y < float64(vp.Y+max(vp.Size, vp.Height))
+				inside := !math.IsNaN(x) && !math.IsInf(x, 0) && !math.IsNaN(y) &&
+					!math.IsInf(y, 0) &&
+					x >= float64(vp.X) &&
+					x < float64(vp.X+max(vp.Size, vp.Width)) &&
+					y >= float64(vp.Y) &&
+					y < float64(vp.Y+max(vp.Size, vp.Height))
 				if v.gestureContains != nil {
 					inside = inside && v.gestureContains(x, y)
 				}
@@ -99,7 +109,10 @@ func (v *avatarView) attachAvatarTouch(w *gogui.Window) {
 			} else {
 				distance := math.Hypot(p[0].x-p[1].x, p[0].y-p[1].y)
 				cx, cy := (p[0].x+p[1].x)/2, (p[0].y+p[1].y)/2
-				if math.IsNaN(distance) || math.IsInf(distance, 0) || math.IsNaN(cx) || math.IsInf(cx, 0) || math.IsNaN(cy) || math.IsInf(cy, 0) {
+				if math.IsNaN(distance) || math.IsInf(distance, 0) || math.IsNaN(cx) ||
+					math.IsInf(cx, 0) ||
+					math.IsNaN(cy) ||
+					math.IsInf(cy, 0) {
 					blocked = true
 				} else if distance > 1 {
 					if span <= 1 || e.Type == gogui.EventTouchesBegan {
@@ -121,7 +134,8 @@ func (v *avatarView) attachAvatarTouch(w *gogui.Window) {
 						// before classifying a parallel drag; a stationary partner
 						// is allowed after a short bounded recognition delay.
 						paired := p[0].moved && p[1].moved
-						if mode == 0 && (paired || e.Type == gogui.EventTouchesEnded || (!pendingAt.IsZero() && time.Since(pendingAt) >= 50*time.Millisecond)) {
+						if mode == 0 &&
+							(paired || e.Type == gogui.EventTouchesEnded || (!pendingAt.IsZero() && time.Since(pendingAt) >= 50*time.Millisecond)) {
 							switch {
 							case pinch >= 12 && pinch > pan*1.2:
 								mode = 1
@@ -139,11 +153,23 @@ func (v *avatarView) attachAvatarTouch(w *gogui.Window) {
 						}
 						o := state.Options
 						if mode == 1 {
-							o.Zoom = math.Max(avatar.MinZoom, math.Min(avatar.MaxZoom, avatar.EffectiveZoom(origin.Zoom)*distance/span))
+							o.Zoom = math.Max(
+								avatar.MinZoom,
+								math.Min(
+									avatar.MaxZoom,
+									avatar.EffectiveZoom(origin.Zoom)*distance/span,
+								),
+							)
 						}
 						if mode == 2 {
-							o.PanX = math.Max(-avatar.MaxPan, math.Min(avatar.MaxPan, origin.PanX+(cx-centerX)/float64(vp.Size)))
-							o.PanY = math.Max(-avatar.MaxPan, math.Min(avatar.MaxPan, origin.PanY+(cy-centerY)/float64(vp.Size)))
+							o.PanX = math.Max(
+								-avatar.MaxPan,
+								math.Min(avatar.MaxPan, origin.PanX+(cx-centerX)/float64(vp.Size)),
+							)
+							o.PanY = math.Max(
+								-avatar.MaxPan,
+								math.Min(avatar.MaxPan, origin.PanY+(cy-centerY)/float64(vp.Size)),
+							)
 						}
 						if mode != 0 {
 							v.note = ""

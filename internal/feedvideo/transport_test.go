@@ -103,7 +103,8 @@ func TestFeedVideoCompatibilityHeadersStayScoped(t *testing.T) {
 	var baseCalls int
 	transport := New(roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		baseCalls++
-		if r.Header.Get("Referer") != "" || r.Header.Get("User-Agent") != "" || r.Header.Get("Priority") != "" {
+		if r.Header.Get("Referer") != "" || r.Header.Get("User-Agent") != "" ||
+			r.Header.Get("Priority") != "" {
 			t.Error("non-feed request headers changed")
 		}
 		return videoResponse(r, 200), nil

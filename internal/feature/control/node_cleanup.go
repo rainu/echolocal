@@ -3,9 +3,10 @@
 package control
 
 import (
+	"sync"
+
 	"github.com/ygelfand/echolocal/internal/feature/call"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	"sync"
 )
 
 var nodeCallOwner struct {

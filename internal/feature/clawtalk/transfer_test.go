@@ -5,11 +5,12 @@ package clawtalk
 import (
 	"context"
 	"errors"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestTransferReservationBlocksEveryStartAndStopsInGap(t *testing.T) {
@@ -29,7 +30,11 @@ func TestTransferReservationBlocksEveryStartAndStopsInGap(t *testing.T) {
 	if err := m.StartAutomation(context.Background(), "agent:test:new", "", false); err == nil {
 		t.Fatal("automation entered gap")
 	}
-	if _, err := m.PrepareTransfer(context.Background(), "agent:test:new"); err == nil || err.Error() != "talk_transfer_busy" {
+	if _, err := m.PrepareTransfer(
+		context.Background(),
+		"agent:test:new",
+	); err == nil ||
+		err.Error() != "talk_transfer_busy" {
 		t.Fatal(err)
 	}
 	if !m.Stop() || ctx.Err() == nil {
@@ -42,11 +47,19 @@ func TestTransferReservationBlocksEveryStartAndStopsInGap(t *testing.T) {
 func TestTransferRejectsInvalidAndInactiveWithoutChangingTalk(t *testing.T) {
 	m := &Manager{}
 	for _, id := range []string{"", "bad", "agent::x", "agent:bad agent:x"} {
-		if _, err := m.PrepareTransfer(context.Background(), id); err == nil || err.Error() != "talk_invalid_session" {
+		if _, err := m.PrepareTransfer(
+			context.Background(),
+			id,
+		); err == nil ||
+			err.Error() != "talk_invalid_session" {
 			t.Fatal(id, err)
 		}
 	}
-	if _, err := m.PrepareTransfer(context.Background(), "agent:test:next"); err == nil || err.Error() != "talk_not_ready" {
+	if _, err := m.PrepareTransfer(
+		context.Background(),
+		"agent:test:next",
+	); err == nil ||
+		err.Error() != "talk_not_ready" {
 		t.Fatal(err)
 	}
 	if m.active || m.transfer != nil {
@@ -95,8 +108,22 @@ func TestTransferFlowDeliveryConfirmationRecoveryAndCancellation(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			b := talk.NewSession(nil, "agent:test:old", nil)
-			r := &transferRequest{ctx: ctx, cancel: cancel, generation: 5, backend: b, previous: Slot{Context: "agent:test:old"}, target: Slot{Context: "agent:test:next"}, delivered: make(chan bool, 1)}
-			m := &Manager{ctx: context.Background(), active: true, generation: 5, lastBackend: b, transfer: r}
+			r := &transferRequest{
+				ctx:        ctx,
+				cancel:     cancel,
+				generation: 5,
+				backend:    b,
+				previous:   Slot{Context: "agent:test:old"},
+				target:     Slot{Context: "agent:test:next"},
+				delivered:  make(chan bool, 1),
+			}
+			m := &Manager{
+				ctx:         context.Background(),
+				active:      true,
+				generation:  5,
+				lastBackend: b,
+				transfer:    r,
+			}
 			var retired atomic.Bool
 			m.cancel = func() { retired.Store(true); go func() { m.mu.Lock(); m.active = false; m.mu.Unlock() }() }
 			confirmed := false
@@ -126,7 +153,8 @@ func TestTransferFlowDeliveryConfirmationRecoveryAndCancellation(t *testing.T) {
 					t.Fatal("overlapping activation")
 				}
 				opens++
-				if opens == 1 && v.Context != "agent:test:next" || opens == 2 && v.Context != "agent:test:old" {
+				if opens == 1 && v.Context != "agent:test:next" ||
+					opens == 2 && v.Context != "agent:test:old" {
 					t.Fatal("wrong target")
 				}
 				if opens <= tc.openFailures {
@@ -153,9 +181,21 @@ func TestAcceptedTransferCannotRetireReplacement(t *testing.T) {
 	defer cancel()
 	old := talk.NewSession(nil, "agent:test:old", nil)
 	newer := talk.NewSession(nil, "agent:test:new", nil)
-	r := &transferRequest{ctx: ctx, cancel: cancel, generation: 1, backend: old, delivered: make(chan bool, 1)}
+	r := &transferRequest{
+		ctx:        ctx,
+		cancel:     cancel,
+		generation: 1,
+		backend:    old,
+		delivered:  make(chan bool, 1),
+	}
 	var retired atomic.Bool
-	m := &Manager{active: true, generation: 2, lastBackend: newer, transfer: r, cancel: func() { retired.Store(true) }}
+	m := &Manager{
+		active:      true,
+		generation:  2,
+		lastBackend: newer,
+		transfer:    r,
+		cancel:      func() { retired.Store(true) },
+	}
 	r.delivered <- true
 	m.runTransfer(r)
 	if retired.Load() || m.generation != 2 || m.lastBackend != newer {

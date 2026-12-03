@@ -47,7 +47,9 @@ func TestVideoPlaylistSMBFixture(t *testing.T) {
 	if len(reader.data) != 2 || q.Snapshot().State != "idle" {
 		t.Fatal("SMB sequence repeated or did not finish")
 	}
-	if err := q.LoadLinks([]string{"smb://media/missing.mp4", "smb://media/second.mp4"}); err == nil {
+	if err := q.LoadLinks(
+		[]string{"smb://media/missing.mp4", "smb://media/second.mp4"},
+	); err == nil {
 		t.Fatal("missing SMB video accepted")
 	}
 	q.Tick()
@@ -79,8 +81,9 @@ func (p *playlistReader) Load(m cast.Media, _ time.Duration, _ bool) error {
 	p.state = urlplayer.Snapshot{State: "playing"}
 	return nil
 }
-func (p *playlistReader) Play() error                  { return nil }
-func (p *playlistReader) Pause() error                 { return nil }
+func (p *playlistReader) Play() error  { return nil }
+func (p *playlistReader) Pause() error { return nil }
+
 func (p *playlistReader) Stop() error                  { p.state = urlplayer.Snapshot{State: "idle"}; return nil }
 func (p *playlistReader) Seek(time.Duration) error     { return nil }
 func (p *playlistReader) Snapshot() urlplayer.Snapshot { return p.state }

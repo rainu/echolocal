@@ -65,11 +65,18 @@ func TestSessionTalkStartsSelectedExistingAndNeverStopsOnSameTarget(t *testing.T
 	}
 }
 func TestSessionTalkBrowseTransferAcceptedThenActualTarget(t *testing.T) {
-	f := &liveFixture{state: LiveTalk{Session: Session{Key: "agent:test:a", SessionID: "existing-id"}, Generation: 7, Active: true}}
+	f := &liveFixture{
+		state: LiveTalk{
+			Session:    Session{Key: "agent:test:a", SessionID: "existing-id"},
+			Generation: 7,
+			Active:     true,
+		},
+	}
 	a := unified(f)
 	a.Select("agent:test:b")
 	s := a.Snapshot()
-	if s.Selected.Key != "agent:test:b" || s.Talk || s.TalkAction != "talk_transfer" || s.Live.Session.Key != "agent:test:a" {
+	if s.Selected.Key != "agent:test:b" || s.Talk || s.TalkAction != "talk_transfer" ||
+		s.Live.Session.Key != "agent:test:a" {
 		t.Fatal(s)
 	}
 	a.Talk(s.Generation)
@@ -78,15 +85,31 @@ func TestSessionTalkBrowseTransferAcceptedThenActualTarget(t *testing.T) {
 	if s.Notice != "talk_transfer_accepted" || s.Talk {
 		t.Fatal("receipt reported completion", s)
 	}
-	f.set(LiveTalk{Session: Session{Key: "agent:test:a", SessionID: "existing-id"}, Generation: 7, Active: true, Pending: true, Transfer: "confirming"})
+	f.set(
+		LiveTalk{
+			Session:    Session{Key: "agent:test:a", SessionID: "existing-id"},
+			Generation: 7,
+			Active:     true,
+			Pending:    true,
+			Transfer:   "confirming",
+		},
+	)
 	a.Snapshot()
 	a.Select("agent:test:a")
 	if a.Snapshot().Selected.Key != "agent:test:b" {
 		t.Fatal("selection changed during handoff")
 	}
-	f.set(LiveTalk{Session: Session{Key: "agent:test:b", SessionID: "other"}, Generation: 8, Active: true, Transfer: "completed"})
+	f.set(
+		LiveTalk{
+			Session:    Session{Key: "agent:test:b", SessionID: "other"},
+			Generation: 8,
+			Active:     true,
+			Transfer:   "completed",
+		},
+	)
 	s = a.Snapshot()
-	if !s.Talk || s.Selected.Key != "agent:test:b" || s.TalkGeneration != 8 || s.Notice != "talk_transferred" {
+	if !s.Talk || s.Selected.Key != "agent:test:b" || s.TalkGeneration != 8 ||
+		s.Notice != "talk_transferred" {
 		t.Fatal(s)
 	}
 	f.mu.Lock()
@@ -140,7 +163,13 @@ func TestSessionTalkExternalChangeRecoveryAndMetadataGap(t *testing.T) {
 	if s.Selected.Key != aSession.Key || !s.Talk || s.Notice != "talk_recovered" {
 		t.Fatal(s)
 	}
-	f.set(LiveTalk{Session: Session{Key: "agent:test:b", SessionID: "new-incarnation"}, Generation: 9, Active: true})
+	f.set(
+		LiveTalk{
+			Session:    Session{Key: "agent:test:b", SessionID: "new-incarnation"},
+			Generation: 9,
+			Active:     true,
+		},
+	)
 	s = a.Snapshot()
 	if s.Selected.SessionID != "new-incarnation" || len(s.Messages) != 0 || s.HistoryReady {
 		t.Fatal(s)

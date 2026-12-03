@@ -5,13 +5,15 @@ package main
 
 import (
 	"fmt"
-	"github.com/gen2brain/webp"
-	"github.com/ygelfand/echolocal/internal/avatar"
 	"image"
 	"image/color"
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/gen2brain/webp"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
 )
 
 func main() {

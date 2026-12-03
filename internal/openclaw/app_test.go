@@ -20,14 +20,32 @@ func TestAppCannotBorrowNodeOrTalkAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = b.Call(context.Background(), "chat.send", nil, nil); err == nil || err.Error() != "app_scope_required" {
+	if err = b.Call(
+		context.Background(),
+		"chat.send",
+		nil,
+		nil,
+	); err == nil ||
+		err.Error() != "app_scope_required" {
 		t.Fatal("read grant permitted write")
 	}
-	if err = b.Call(context.Background(), "config.set", nil, nil); err == nil || err.Error() != "rpc_method_not_allowed" {
+	if err = b.Call(
+		context.Background(),
+		"config.set",
+		nil,
+		nil,
+	); err == nil ||
+		err.Error() != "rpc_method_not_allowed" {
 		t.Fatal("method fence")
 	}
 	c.rpc = newRPCLink(nil)
-	if err = b.Call(context.Background(), "sessions.list", nil, nil); err == nil || err.Error() != "app_connection_changed" {
+	if err = b.Call(
+		context.Background(),
+		"sessions.list",
+		nil,
+		nil,
+	); err == nil ||
+		err.Error() != "app_connection_changed" {
 		t.Fatal("reconnect transferred request")
 	}
 }
@@ -40,7 +58,12 @@ func TestAppInvalidationsContainNoPayloadAndCloseWithSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer done()
-	c.rpc.event(frame{Event: "session.message", Payload: json.RawMessage(`{"text":"synthetic-private-content"}`)})
+	c.rpc.event(
+		frame{
+			Event:   "session.message",
+			Payload: json.RawMessage(`{"text":"synthetic-private-content"}`),
+		},
+	)
 	select {
 	case <-updates:
 	default:
@@ -62,14 +85,26 @@ func TestTalkConversationBindingCannotAdoptNewSocketOrWriteWithReadGrant(t *test
 	if err != nil || app.link != talk.link {
 		t.Fatal("not exact talk socket", err)
 	}
-	if err = app.Call(context.Background(), "chat.send", nil, nil); err == nil || err.Error() != "app_scope_required" {
+	if err = app.Call(
+		context.Background(),
+		"chat.send",
+		nil,
+		nil,
+	); err == nil ||
+		err.Error() != "app_scope_required" {
 		t.Fatal("widened read grant", err)
 	}
 	c.rpc = newRPCLink(nil)
 	if _, err = talk.BindApp(); err == nil {
 		t.Fatal("adopted replacement socket")
 	}
-	if err = app.Call(context.Background(), "chat.history", nil, nil); err == nil || err.Error() != "app_connection_changed" {
+	if err = app.Call(
+		context.Background(),
+		"chat.history",
+		nil,
+		nil,
+	); err == nil ||
+		err.Error() != "app_connection_changed" {
 		t.Fatal("old observer crossed reconnect", err)
 	}
 }
@@ -82,7 +117,13 @@ func TestCreationUsesOnlyOperatorWriteGrant(t *testing.T) {
 	c.rpc = newRPCLink(nil)
 	c.granted = []string{"operator.sessions.read"}
 	b, _ := c.BindApp()
-	if err := b.Call(context.Background(), "sessions.create", nil, nil); err == nil || err.Error() != "app_scope_required" {
+	if err := b.Call(
+		context.Background(),
+		"sessions.create",
+		nil,
+		nil,
+	); err == nil ||
+		err.Error() != "app_scope_required" {
 		t.Fatal("creation borrowed write authority", err)
 	}
 }

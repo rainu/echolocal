@@ -19,9 +19,10 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"github.com/ygelfand/echolocal/internal/userfiles"
 	"golang.org/x/net/webdav"
 	"golang.org/x/sys/unix"
+
+	"github.com/ygelfand/echolocal/internal/userfiles"
 )
 
 var errChanged = errors.New("destination_changed")
@@ -88,7 +89,8 @@ func validDevicePath(n string) bool {
 		return false
 	}
 	for _, c := range strings.Split(n, "/") {
-		if c == "." || c == ".." || strings.HasPrefix(c, ".echolocal-upload-") || strings.HasPrefix(c, ".echolocal-dav-") {
+		if c == "." || c == ".." || strings.HasPrefix(c, ".echolocal-upload-") ||
+			strings.HasPrefix(c, ".echolocal-dav-") {
 			return false
 		}
 		for _, r := range c {
@@ -172,14 +174,21 @@ func (t *davTxn) readLock() func() {
 	return t.s.namespace.RUnlock
 }
 func (s *Service) begin(r *http.Request) (*http.Request, func(bool) error, error) {
-	mut := r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" && r.Method != "PROPFIND"
+	mut := r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" &&
+		r.Method != "PROPFIND"
 	if s.initErr != nil {
 		return nil, nil, s.initErr
 	}
 	if mut && !s.uploads.TryLock() {
 		return nil, nil, userfiles.ErrBusy
 	}
-	t := &davTxn{s: s, ctx: r.Context(), method: r.Method, mutation: mut, seen: map[[2]uint64]bool{}}
+	t := &davTxn{
+		s:        s,
+		ctx:      r.Context(),
+		method:   r.Method,
+		mutation: mut,
+		seen:     map[[2]uint64]bool{},
+	}
 	if !mut {
 		s.namespace.RLock()
 		t.readLocked = true
@@ -266,7 +275,8 @@ func (t *davTxn) backupFD(d *os.File, n, full string) error {
 	if e != nil {
 		return e
 	}
-	if st.Mode&unix.S_IFMT == unix.S_IFLNK || st.Mode&unix.S_IFMT != unix.S_IFREG && st.Mode&unix.S_IFMT != unix.S_IFDIR {
+	if st.Mode&unix.S_IFMT == unix.S_IFLNK ||
+		st.Mode&unix.S_IFMT != unix.S_IFREG && st.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return unix.EPERM
 	}
 	temp := ".echolocal-dav-" + randomName()
@@ -315,7 +325,12 @@ func (s *Service) saveProperties(p map[string][]webdav.Property) error {
 	}
 	defer d.Close()
 	tmp := ".echolocal-dav-" + randomName()
-	fd, e := unix.Openat(int(d.Fd()), tmp, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_CLOEXEC, 0600)
+	fd, e := unix.Openat(
+		int(d.Fd()),
+		tmp,
+		unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_CLOEXEC,
+		0600,
+	)
 	if e != nil {
 		return e
 	}
@@ -412,7 +427,13 @@ func (d deviceDAV) open(n string) (*deviceFile, error) {
 	}
 	return f, nil
 }
-func (d deviceDAV) OpenFile(c context.Context, n string, flags int, mode os.FileMode) (webdav.File, error) {
+
+func (d deviceDAV) OpenFile(
+	c context.Context,
+	n string,
+	flags int,
+	mode os.FileMode,
+) (webdav.File, error) {
 	t := txn(c)
 	unlock := t.readLock()
 	defer unlock()
@@ -430,7 +451,14 @@ func (d deviceDAV) OpenFile(c context.Context, n string, flags int, mode os.File
 		st.logical = logical
 		t.stages = append(t.stages, st)
 		info, e := st.f.Stat()
-		return &deviceFile{f: st.f, stage: st, info: namedInfo{info, b}, name: logical, s: d.s, t: t}, e
+		return &deviceFile{
+			f:     st.f,
+			stage: st,
+			info:  namedInfo{info, b},
+			name:  logical,
+			s:     d.s,
+			t:     t,
+		}, e
 	}
 	f, e := d.open(n)
 	if e != nil {
@@ -503,7 +531,15 @@ func (d deviceDAV) RemoveAll(c context.Context, n string) error {
 		return e
 	}
 	var before unix.Stat_t
-	if e = unix.Fstatat(int(p.Fd()), b, &before, unix.AT_SYMLINK_NOFOLLOW); errors.Is(e, unix.ENOENT) {
+	if e = unix.Fstatat(
+		int(p.Fd()),
+		b,
+		&before,
+		unix.AT_SYMLINK_NOFOLLOW,
+	); errors.Is(
+		e,
+		unix.ENOENT,
+	) {
 		return nil
 	} else if e != nil {
 		return e
@@ -607,7 +643,11 @@ func (f *deviceFile) readable() error {
 		return unix.EPERM
 	}
 	if f.f == nil {
-		fd, e := unix.Open("/proc/self/fd/"+itoa(int(f.pin.Fd())), unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+		fd, e := unix.Open(
+			"/proc/self/fd/"+itoa(int(f.pin.Fd())),
+			unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK,
+			0,
+		)
 		if e != nil {
 			return e
 		}
@@ -677,7 +717,8 @@ func (f *deviceFile) Readdir(count int) ([]os.FileInfo, error) {
 		}
 		f.entries = []os.FileInfo{}
 		for _, st := range es {
-			if strings.HasPrefix(st.Name(), ".echolocal-upload-") || strings.HasPrefix(st.Name(), ".echolocal-dav-") {
+			if strings.HasPrefix(st.Name(), ".echolocal-upload-") ||
+				strings.HasPrefix(st.Name(), ".echolocal-dav-") {
 				continue
 			}
 			name := path.Join(f.name, st.Name())

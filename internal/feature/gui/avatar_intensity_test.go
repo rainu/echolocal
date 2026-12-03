@@ -3,12 +3,14 @@
 package gui
 
 import (
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"math"
 	"strings"
 	"testing"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
 )
 
 func TestLabSpeechIntensityControlsAndTranslations(t *testing.T) {
@@ -17,13 +19,16 @@ func TestLabSpeechIntensityControlsAndTranslations(t *testing.T) {
 	for _, lang := range []string{"en", "de", "it", "vi"} {
 		t.Run(lang, func(t *testing.T) {
 			say.Use(lang)
-			c := &avatarGestureController{state: avatar.State{Options: avatar.Options{MouthIntensity: .5, Zoom: 1}}}
+			c := &avatarGestureController{
+				state: avatar.State{Options: avatar.Options{MouthIntensity: .5, Zoom: 1}},
+			}
 			v := &avatarView{app: c, section: 2}
 			w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
 			w.SetView(v.build)
 			root := w.TestRender(nil)
 			text := strings.Join(avatarCaptionTexts(root), " ")
-			if !strings.Contains(text, avatar.Text(lang, "mouth_intensity")) || !strings.Contains(text, avatar.Text(lang, "speech_preview")) {
+			if !strings.Contains(text, avatar.Text(lang, "mouth_intensity")) ||
+				!strings.Contains(text, avatar.Text(lang, "speech_preview")) {
 				t.Fatal("missing translation", text)
 			}
 			click := func(id string) {
@@ -32,7 +37,11 @@ func TestLabSpeechIntensityControlsAndTranslations(t *testing.T) {
 				s := avatarCaptionShape(t, root, id)
 				scroller := avatarCaptionShape(t, root, "vrm-controls-2")
 				if s.Y < scroller.Y || s.Y+s.Height > scroller.Y+scroller.Height {
-					if err := w.TestScroll(avatarCaptionID(t, w, "vrm-controls-2"), 0, (scroller.Y+scroller.Height/2-s.Y-s.Height/2)/gogui.CurrentTheme().ScrollMultiplier); err != nil {
+					if err := w.TestScroll(
+						avatarCaptionID(t, w, "vrm-controls-2"),
+						0,
+						(scroller.Y+scroller.Height/2-s.Y-s.Height/2)/gogui.CurrentTheme().ScrollMultiplier,
+					); err != nil {
 						t.Fatal(err)
 					}
 					w.TestRender(nil)

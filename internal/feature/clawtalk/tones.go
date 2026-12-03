@@ -23,7 +23,12 @@ func ToneNotes(choice string, end bool) []tone.Note {
 func SetupNotes(cue string) []tone.Note {
 	switch cue {
 	case "recovery-lost":
-		return []tone.Note{{Freq: 880, Ms: 80}, {Freq: 440, Ms: 120}, {Ms: 80}, {Freq: 440, Ms: 100}}
+		return []tone.Note{
+			{Freq: 880, Ms: 80},
+			{Freq: 440, Ms: 120},
+			{Ms: 80},
+			{Freq: 440, Ms: 100},
+		}
 	case "recovery-progress":
 		return []tone.Note{{Freq: 440, Ms: 50}}
 	case "recovery-ready":

@@ -45,7 +45,8 @@ func (s EndSettings) Defaults(language string) EndSettings {
 }
 
 func (s EndSettings) Validate() error {
-	if !utf8.ValidString(s.Phrase) || utf8.RuneCountInString(s.Phrase) > 256 || normalizeEnd(s.Phrase) == "" {
+	if !utf8.ValidString(s.Phrase) || utf8.RuneCountInString(s.Phrase) > 256 ||
+		normalizeEnd(s.Phrase) == "" {
 		return errors.New("talk_end_phrase_invalid")
 	}
 	hasWord := false

@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/ygelfand/echolocal/internal/devicefs"
-	"github.com/ygelfand/echolocal/internal/layout"
 	"io"
 	"os"
 	"os/exec"
 	"path"
 	"strings"
 	"time"
+
+	"github.com/ygelfand/echolocal/internal/devicefs"
+	"github.com/ygelfand/echolocal/internal/layout"
 )
 
 const MaxBackgroundVideoBytes = 64 << 20

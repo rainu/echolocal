@@ -5,18 +5,20 @@ package clawtalk
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/audio/tone"
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/mute"
 	"github.com/ygelfand/echolocal/internal/feature/tones"
 	"github.com/ygelfand/echolocal/internal/hardware/mic"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	"github.com/ygelfand/libcountertop/pkg/audio/tone"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
-	"log/slog"
-	"sync"
-	"sync/atomic"
-	"time"
 )
 
 type deviceAudio struct {
@@ -52,13 +54,22 @@ type deviceAudio struct {
 
 func newAudio(parent context.Context, onMute func(bool)) *deviceAudio {
 	ctx, cancel := context.WithCancel(parent)
-	a := &deviceAudio{ctx: ctx, cancel: cancel, start: make(chan struct{}), done: make(chan struct{}), frames: make(chan []int16), playDone: make(chan struct{}), onMute: onMute}
+	a := &deviceAudio{
+		ctx:      ctx,
+		cancel:   cancel,
+		start:    make(chan struct{}),
+		done:     make(chan struct{}),
+		frames:   make(chan []int16),
+		playDone: make(chan struct{}),
+		onMute:   onMute,
+	}
 	go a.pump()
 	go a.playoutPump()
 	return a
 }
 func (a *deviceAudio) Start(ctx context.Context) error {
-	if !config.Get().Microphone.Cancel || !speaker.Get().Startup().Done || !mic.Get().Startup().Done {
+	if !config.Get().Microphone.Cancel || !speaker.Get().Startup().Done ||
+		!mic.Get().Startup().Done {
 		return errors.New("talk_audio_unavailable")
 	}
 	muted, e := mute.Get().Muted()
@@ -107,7 +118,8 @@ func (a *deviceAudio) pump() {
 			return on || a.inputMuted.Load()
 		},
 		ready: func() bool {
-			return a.ready.Load() && !speaker.Get().Heard(config.StreamFeedback, 250*time.Millisecond)
+			return a.ready.Load() &&
+				!speaker.Get().Heard(config.StreamFeedback, 250*time.Millisecond)
 		},
 		captured: func() { a.captured.Add(1); a.lastCaptureMS.Store(time.Now().UnixMilli()) },
 		dropped:  func() { a.drops.Add(1) },
@@ -205,7 +217,8 @@ func playTalkTone(choice string, end bool) {
 		speaker.Sound().Chime(config.StreamFeedback, DefaultNotes(end))
 		return
 	}
-	speaker.Sound().Sound(config.StreamFeedback, tone.Level, tones.Get().Sound(schema.Chime(choice), schema.ChimeChirp))
+	speaker.Sound().
+		Sound(config.StreamFeedback, tone.Level, tones.Get().Sound(schema.Chime(choice), schema.ChimeChirp))
 }
 func (a *deviceAudio) ReadyTone(ctx context.Context) error {
 	if a.recovering {

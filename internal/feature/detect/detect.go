@@ -68,7 +68,8 @@ func paused() bool {
 func newDetect() *Detect {
 	e := detect.New(detect.StopSlot+1, mic.Get())
 	e.Paused = func() bool {
-		return mictest.Active() || paused() || speaker.Get().Heard(config.StreamFeedback, 250*time.Millisecond)
+		return mictest.Active() || paused() ||
+			speaker.Get().Heard(config.StreamFeedback, 250*time.Millisecond)
 	}
 
 	e.Threshold = func(slot int) float64 {

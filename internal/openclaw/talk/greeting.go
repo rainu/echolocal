@@ -25,9 +25,17 @@ func ValidateGreetingPrompt(text string) error {
 // update. Device identity stays on its separate silent first-speech path.
 func greetingAppend(model, text string) map[string]any {
 	if strings.EqualFold(strings.TrimSpace(model), "gpt-live-1") {
-		return map[string]any{"type": "session.commentary.append", "delegation_id": nil, "content": text}
+		return map[string]any{
+			"type":          "session.commentary.append",
+			"delegation_id": nil,
+			"content":       text,
+		}
 	}
-	return map[string]any{"type": "session.context.append", "channel": "speakable", "content": []any{map[string]any{"type": "input_text", "text": text}}}
+	return map[string]any{
+		"type":    "session.context.append",
+		"channel": "speakable",
+		"content": []any{map[string]any{"type": "input_text", "text": text}},
+	}
 }
 
 func GreetingForLanguage(language string) string {

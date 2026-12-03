@@ -6,21 +6,28 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+
 	"github.com/ygelfand/echolocal/internal/avatar"
 	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
-	"sync/atomic"
-	"testing"
-	"time"
 )
 
 func TestAppTalkGenerationFenceRejectsRetiredCommands(t *testing.T) {
 	m := &Manager{generation: 10}
 	target := chatapp.Session{Key: "agent:test:b", SessionID: "existing"}
 	for _, active := range []bool{false, true} {
-		_, err := m.ActivateAppTalk(context.Background(), target, chatapp.LiveTalk{Generation: 9, Active: active}, false)
+		_, err := m.ActivateAppTalk(
+			context.Background(),
+			target,
+			chatapp.LiveTalk{Generation: 9, Active: active},
+			false,
+		)
 		if err == nil || err.Error() != "talk_changed" {
 			t.Fatal(active, err)
 		}
@@ -31,11 +38,21 @@ func TestAppTalkGenerationFenceRejectsRetiredCommands(t *testing.T) {
 }
 func TestAppTalkRejectsMissingIncarnationAndActiveRace(t *testing.T) {
 	m := &Manager{generation: 10, active: true}
-	_, err := m.ActivateAppTalk(context.Background(), chatapp.Session{Key: "agent:test:b"}, chatapp.LiveTalk{Generation: 10}, false)
+	_, err := m.ActivateAppTalk(
+		context.Background(),
+		chatapp.Session{Key: "agent:test:b"},
+		chatapp.LiveTalk{Generation: 10},
+		false,
+	)
 	if err == nil {
 		t.Fatal("missing incarnation")
 	}
-	_, err = m.ActivateAppTalk(context.Background(), chatapp.Session{Key: "agent:test:b", SessionID: "existing"}, chatapp.LiveTalk{Generation: 10}, false)
+	_, err = m.ActivateAppTalk(
+		context.Background(),
+		chatapp.Session{Key: "agent:test:b", SessionID: "existing"},
+		chatapp.LiveTalk{Generation: 10},
+		false,
+	)
 	if err == nil || err.Error() != "talk_already_active" {
 		t.Fatal(err)
 	}
@@ -82,11 +99,23 @@ func TestAppTransferRechecksIdentityBeforeRetiringOldTalk(t *testing.T) {
 	defer cancel()
 	var retired atomic.Int32
 	b := &talk.Session{}
-	r := &transferRequest{ctx: ctx, cancel: cancel, generation: 7, backend: b, delivered: make(chan bool, 1)}
+	r := &transferRequest{
+		ctx:        ctx,
+		cancel:     cancel,
+		generation: 7,
+		backend:    b,
+		delivered:  make(chan bool, 1),
+	}
 	r.delivered <- true
 	r.announce = func(context.Context, string) error { return nil }
 	r.validate = func(context.Context) error { return errors.New("session_replaced") }
-	m := &Manager{active: true, generation: 7, lastBackend: b, transfer: r, cancel: func() { retired.Add(1) }}
+	m := &Manager{
+		active:      true,
+		generation:  7,
+		lastBackend: b,
+		transfer:    r,
+		cancel:      func() { retired.Add(1) },
+	}
 	m.runTransfer(r)
 	if retired.Load() != 0 || !m.active || m.transfer != nil || m.transferState != "failed" {
 		t.Fatal("identity change ended old call", m.transferState)
@@ -116,7 +145,10 @@ type appReentrantView struct{ close func() }
 func (appReentrantView) Covers() bool { return true }
 func (v *appReentrantView) Close()    { v.close() }
 func TestAppAvatarNavigationAllowsSynchronousObserverReentryAndPromotion(t *testing.T) {
-	p := &AvatarPage{CaptionPage: &CaptionPage{Page: &sharedshell.Page{}}, Renderer: appAvatarRenderer{}}
+	p := &AvatarPage{
+		CaptionPage: &CaptionPage{Page: &sharedshell.Page{}},
+		Renderer:    appAvatarRenderer{},
+	}
 	m := &Manager{active: true, generation: 7, avatarPage: p}
 	sh := shellfeature.Get()
 	cover := &appReentrantView{close: func() { m.AppTalkState() }}

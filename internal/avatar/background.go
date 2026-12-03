@@ -23,7 +23,9 @@ func ValidateBackgroundPath(v string) error {
 		return nil
 	}
 	ext := strings.ToLower(path.Ext(v))
-	if len(v) > 255 || !utf8.ValidString(v) || !strings.HasPrefix(v, "/") || strings.ContainsAny(v, "\x00\\") || (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".webp" && ext != ".apng" && ext != ".mp4") {
+	if len(v) > 255 || !utf8.ValidString(v) || !strings.HasPrefix(v, "/") ||
+		strings.ContainsAny(v, "\x00\\") ||
+		(ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".webp" && ext != ".apng" && ext != ".mp4") {
 		return errors.New("background_invalid")
 	}
 	for _, part := range strings.Split(v, "/") {

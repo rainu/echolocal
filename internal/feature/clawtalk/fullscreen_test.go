@@ -3,10 +3,11 @@
 package clawtalk
 
 import (
-	"github.com/ygelfand/echolocal/internal/avatar"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
 )
 
 func TestViewSwitchNeverStartsOrEndsTalk(t *testing.T) {

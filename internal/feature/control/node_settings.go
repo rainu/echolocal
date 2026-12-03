@@ -6,13 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/ygelfand/echolocal/internal/component"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	"github.com/ygelfand/libcountertop/pkg/media/sponsorblock"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/ygelfand/libcountertop/pkg/media/sponsorblock"
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+
+	"github.com/ygelfand/echolocal/internal/component"
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 const nodeSettingsDiscoveryHint = "use settings.get with domain=\"\" and name=\"\" to discover safe identifiers"
@@ -32,7 +34,10 @@ func nodeReviewedSetting(domain, name string) bool {
 }
 
 // No Fields() calls here: that UI interface eagerly reads unrelated values.
-func nodeSetting(a *connection.NodeAccess, domain, name string) (setting.Bound, setting.Field, error) {
+func nodeSetting(
+	a *connection.NodeAccess,
+	domain, name string,
+) (setting.Bound, setting.Field, error) {
 	if !a.Granted("settings") {
 		return nil, setting.Field{}, errors.New("permission_denied")
 	}
@@ -52,7 +57,9 @@ func nodeSetting(a *connection.NodeAccess, domain, name string) (setting.Bound, 
 		return nil, setting.Field{}, errors.New("permission_denied")
 	}
 	if !NodeSettingAvailable(domain, name) {
-		return nil, setting.Field{}, errors.New("setting_unavailable: hardware does not provide this setting")
+		return nil, setting.Field{}, errors.New(
+			"setting_unavailable: hardware does not provide this setting",
+		)
 	}
 	for _, b := range component.Settings.All() {
 		if b.Domain() != domain {
@@ -77,7 +84,9 @@ func nodeSetting(a *connection.NodeAccess, domain, name string) (setting.Bound, 
 			return b, f, nil
 		}
 	}
-	return nil, setting.Field{}, errors.New("setting_unavailable: not registered on this hardware or build")
+	return nil, setting.Field{}, errors.New(
+		"setting_unavailable: not registered on this hardware or build",
+	)
 }
 func nodeSupportedKind(k string) bool {
 	switch k {
@@ -161,7 +170,16 @@ type nodeSettingInfo struct {
 }
 
 func nodeSettingDescription(domain string, f setting.Field) nodeSettingInfo {
-	v := nodeSettingInfo{Domain: domain, Name: f.Name, Kind: f.Kind, Example: f.Example, Unit: f.Unit, Readable: true, Writable: true, RequiredGrants: []string{"settings"}}
+	v := nodeSettingInfo{
+		Domain:         domain,
+		Name:           f.Name,
+		Kind:           f.Kind,
+		Example:        f.Example,
+		Unit:           f.Unit,
+		Readable:       true,
+		Writable:       true,
+		RequiredGrants: []string{"settings"},
+	}
 	if g := nodeSettingGroup(domain); g != "settings" {
 		v.RequiredGrants = append(v.RequiredGrants, g)
 	}
@@ -195,10 +213,12 @@ func nodeSettingDescription(domain string, f setting.Field) nodeSettingInfo {
 	if domain == "apps" {
 		v.Format = "comma-separated application keys; surrounding whitespace trimmed; empty clears"
 	}
-	if domain == "home" && strings.HasPrefix(f.Name, "rings.hidden_") || domain == "home" && f.Name == "rings.labels" {
+	if domain == "home" && strings.HasPrefix(f.Name, "rings.hidden_") ||
+		domain == "home" && f.Name == "rings.labels" {
 		v.Format = "comma-separated IDs/kinds/labels; surrounding whitespace trimmed, duplicates removed; empty clears"
 	}
-	if domain == "visual" && f.Name == "label" || domain == "doorbell" && strings.HasSuffix(f.Name, ".name") {
+	if domain == "visual" && f.Name == "label" ||
+		domain == "doorbell" && strings.HasSuffix(f.Name, ".name") {
 		v.Format = "display label text; table may trim/truncate, so read back after writing"
 	}
 	if domain == "clock" && f.Name == "date_pattern" {
@@ -252,11 +272,22 @@ func nodeSettingsDiscovery(a *connection.NodeAccess, domain string) map[string]a
 	domains := []domainInfo{}
 	for _, f := range fields {
 		if len(domains) == 0 || domains[len(domains)-1].Domain != f.Domain {
-			domains = append(domains, domainInfo{Domain: f.Domain, Names: []string{}, RequiredGrants: append([]string{}, f.RequiredGrants...)})
+			domains = append(
+				domains,
+				domainInfo{
+					Domain:         f.Domain,
+					Names:          []string{},
+					RequiredGrants: append([]string{}, f.RequiredGrants...),
+				},
+			)
 		}
 		domains[len(domains)-1].Names = append(domains[len(domains)-1].Names, f.Name)
 	}
-	return map[string]any{"domains": domains, "availability": availability, "details": "Repeat settings.get with a selected domain and name=\"\" for kinds, formats, ranges, canonical choices, write availability and exact grants."}
+	return map[string]any{
+		"domains":      domains,
+		"availability": availability,
+		"details":      "Repeat settings.get with a selected domain and name=\"\" for kinds, formats, ranges, canonical choices, write availability and exact grants.",
+	}
 }
 func registerNodeSettings(a *connection.NodeAccess) {
 	add := func(name string, run func(context.Context, json.RawMessage) (any, error)) {
@@ -300,7 +331,12 @@ func registerNodeSettings(a *connection.NodeAccess) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"domain": p.Domain, "name": p.Name, "value": value, "kind": f.Kind}, nil
+		return map[string]any{
+			"domain": p.Domain,
+			"name":   p.Name,
+			"value":  value,
+			"kind":   f.Kind,
+		}, nil
 	})
 	add("settings.set", func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var p struct {

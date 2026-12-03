@@ -28,7 +28,8 @@ func ValidPath(n string) bool {
 	return true
 }
 func validComponent(n string) bool {
-	if n == "" || n == "." || n == ".." || len(n) > 255 || strings.HasPrefix(n, ".upload-") || strings.HasPrefix(n, ".dav-") {
+	if n == "" || n == "." || n == ".." || len(n) > 255 || strings.HasPrefix(n, ".upload-") ||
+		strings.HasPrefix(n, ".dav-") {
 		return false
 	}
 	for _, r := range n {

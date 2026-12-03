@@ -86,7 +86,8 @@ func ImageContext(ctx context.Context, f *os.File, width, height int) (*image.NR
 		return nil, ErrPreview
 	}
 	cfg, _, e := image.DecodeConfig(bytes.NewReader(encoded))
-	if e != nil || cfg.Width < 1 || cfg.Height < 1 || int64(cfg.Width)*int64(cfg.Height) > MaxImagePixels {
+	if e != nil || cfg.Width < 1 || cfg.Height < 1 ||
+		int64(cfg.Width)*int64(cfg.Height) > MaxImagePixels {
 		return nil, ErrPreview
 	}
 	img, _, e := image.Decode(bytes.NewReader(encoded))

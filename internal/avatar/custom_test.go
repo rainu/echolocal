@@ -2,16 +2,19 @@ package avatar
 
 import (
 	"bytes"
-	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestCustomSnapshotPinsBytesAndCleansUp(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
-	original := glb(`{"extensions":{"VRMC_vrm":{"specVersion":"1.0","meta":{"name":"Custom","authors":["Artist"]}}}}`)
+	original := glb(
+		`{"extensions":{"VRMC_vrm":{"specVersion":"1.0","meta":{"name":"Custom","authors":["Artist"]}}}}`,
+	)
 	source := filepath.Join(root, "custom.vrm")
 	os.WriteFile(source, original, 0600)
 	for i := 0; i < 20; i++ {
@@ -38,8 +41,16 @@ func TestCustomSnapshotPinsBytesAndCleansUp(t *testing.T) {
 func TestCustomFailuresDoNotPublishOrFallback(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
 	os.WriteFile(filepath.Join(root, "invalid.vrm"), []byte("not a model"), 0600)
-	os.WriteFile(filepath.Join(root, "external.vrm"), glb(`{"extensions":{"VRMC_vrm":{}},"images":[{"uri":"https://example.invalid/image"}]}`), 0600)
-	os.WriteFile(filepath.Join(root, "unsupported.vrm"), glb(`{"extensions":{"VRMC_vrm":{"specVersion":"2.0"}}}`), 0600)
+	os.WriteFile(
+		filepath.Join(root, "external.vrm"),
+		glb(`{"extensions":{"VRMC_vrm":{}},"images":[{"uri":"https://example.invalid/image"}]}`),
+		0600,
+	)
+	os.WriteFile(
+		filepath.Join(root, "unsupported.vrm"),
+		glb(`{"extensions":{"VRMC_vrm":{"specVersion":"2.0"}}}`),
+		0600,
+	)
 	os.Mkdir(filepath.Join(root, "folder.vrm"), 0700)
 	unix.Mkfifo(filepath.Join(root, "pipe.vrm"), 0600)
 	os.Symlink("/dev/null", filepath.Join(root, "outside.vrm"))

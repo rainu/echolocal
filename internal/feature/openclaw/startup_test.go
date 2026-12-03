@@ -3,8 +3,9 @@
 package openclaw
 
 import (
-	"github.com/ygelfand/libcountertop/pkg/runtime/startup"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/runtime/startup"
 )
 
 func TestConnectionStartupIncludesNode(t *testing.T) {

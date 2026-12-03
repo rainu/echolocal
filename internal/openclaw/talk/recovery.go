@@ -15,6 +15,7 @@ type RecoveryBackend interface {
 	Backend
 	RecoverableFailure() bool
 }
+
 type RecoveryFactory func(ctx context.Context, retry bool, failed, ended func()) (RecoveryBackend, error)
 
 type Recovery struct {
@@ -138,7 +139,12 @@ func (r *Recovery) run(ctx context.Context, ready chan<- error) {
 			default:
 			}
 		}
-		b, err := r.Factory(attempt, recovering, func() { emit(true) }, func() { intentional.Store(true); emit(false) })
+		b, err := r.Factory(
+			attempt,
+			recovering,
+			func() { emit(true) },
+			func() { intentional.Store(true); emit(false) },
+		)
 		if err == nil {
 			err = b.Open(attempt)
 		}

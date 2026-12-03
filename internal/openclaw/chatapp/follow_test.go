@@ -18,7 +18,10 @@ func TestFollowTalkSelectsExactSessionAndNeverOwnsCall(t *testing.T) {
 	a.FollowTalk(func() (Session, uint64) { return target, generation })
 	a.reload(context.Background(), a.epoch, f)
 	s := a.Snapshot()
-	if s.Selected.Key != target.Key || s.Selected.SessionID != target.SessionID || len(s.Messages) != 1 || !s.Talk || s.TalkGeneration != 7 {
+	if s.Selected.Key != target.Key || s.Selected.SessionID != target.SessionID ||
+		len(s.Messages) != 1 ||
+		!s.Talk ||
+		s.TalkGeneration != 7 {
 		t.Fatal("wrong bound history", s)
 	}
 	for i := 0; i < 100; i++ {
@@ -91,7 +94,8 @@ func TestFollowTalkFindsExcludedSessionAndRenameWithoutRebinding(t *testing.T) {
 	f.title = "Renamed"
 	a.reload(context.Background(), a.epoch, f)
 	after := a.Snapshot()
-	if after.Selected.Label != "Renamed" || after.Generation != before.Generation || len(after.Messages) != 1 {
+	if after.Selected.Label != "Renamed" || after.Generation != before.Generation ||
+		len(after.Messages) != 1 {
 		t.Fatal("rename reset call selection", after)
 	}
 }

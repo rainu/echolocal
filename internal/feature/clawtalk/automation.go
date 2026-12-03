@@ -7,12 +7,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"github.com/ygelfand/echolocal/internal/feature/mictest"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/ygelfand/echolocal/internal/feature/mictest"
 
 	claw "github.com/ygelfand/echolocal/internal/feature/openclaw"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
@@ -28,8 +29,13 @@ type AutomationSession struct {
 
 func sessionAgent(key string) (string, bool) {
 	parts := strings.SplitN(key, ":", 3)
-	if !utf8.ValidString(key) || strings.IndexFunc(key, unicode.IsControl) >= 0 || len(parts) != 3 || parts[0] != "agent" || parts[1] == "" || parts[2] == "" ||
-		strings.ContainsAny(parts[1], "/\\ \t\r\n") || len(key) > 1024 {
+	if !utf8.ValidString(key) || strings.IndexFunc(key, unicode.IsControl) >= 0 ||
+		len(parts) != 3 ||
+		parts[0] != "agent" ||
+		parts[1] == "" ||
+		parts[2] == "" ||
+		strings.ContainsAny(parts[1], "/\\ \t\r\n") ||
+		len(key) > 1024 {
 		return "", false
 	}
 	return parts[1], true
@@ -133,10 +139,21 @@ func (l *automationLaunch) notify(err error) {
 // StartAutomation reserves the same ownership used by wake/UI/Node starts,
 // validates before opening audio, and returns success only after transport and
 // audio are ready. Defaults are copied from assistant 1, never persisted.
-func (m *Manager) StartAutomation(ctx context.Context, sessionID, prompt string, haBusy bool) error {
+func (m *Manager) StartAutomation(
+	ctx context.Context,
+	sessionID, prompt string,
+	haBusy bool,
+) error {
 	return m.startAutomation(ctx, sessionID, prompt, haBusy, nil, 0)
 }
-func (m *Manager) startAutomation(ctx context.Context, sessionID, prompt string, haBusy bool, expected *chatapp.Session, generationFence uint64) error {
+
+func (m *Manager) startAutomation(
+	ctx context.Context,
+	sessionID, prompt string,
+	haBusy bool,
+	expected *chatapp.Session,
+	generationFence uint64,
+) error {
 	m.mu.Lock()
 	if expected != nil && m.generation != generationFence {
 		m.mu.Unlock()

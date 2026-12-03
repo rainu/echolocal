@@ -17,8 +17,17 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func transferRequest(h http.Handler, method, name string, body []byte, headers map[string]string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, "https://device.invalid/file?path="+url.QueryEscape(name), bytes.NewReader(body))
+func transferRequest(
+	h http.Handler,
+	method, name string,
+	body []byte,
+	headers map[string]string,
+) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(
+		method,
+		"https://device.invalid/file?path="+url.QueryEscape(name),
+		bytes.NewReader(body),
+	)
 	for k, v := range headers {
 		r.Header.Set(k, v)
 	}
@@ -39,11 +48,18 @@ func TestDownloadsAcrossRealFilesystem(t *testing.T) {
 		if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), data) {
 			t.Fatal(name, w.Code)
 		}
-		if !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+		if !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") ||
+			w.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Fatal("unsafe headers")
 		}
 	}
-	w := transferRequest(h, "GET", "/system/etc/sample.conf", nil, map[string]string{"Range": "bytes=1-3"})
+	w := transferRequest(
+		h,
+		"GET",
+		"/system/etc/sample.conf",
+		nil,
+		map[string]string{"Range": "bytes=1-3"},
+	)
 	if w.Code != 206 || !bytes.Equal(w.Body.Bytes(), data[1:4]) {
 		t.Fatal("range", w.Code)
 	}
@@ -59,7 +75,13 @@ func TestDownloadsAcrossRealFilesystem(t *testing.T) {
 	}
 	f.Truncate(MaxUploadBytes + 1)
 	f.Close()
-	w = transferRequest(h, "GET", "/large.bin", nil, map[string]string{"Range": "bytes=134217728-134217728"})
+	w = transferRequest(
+		h,
+		"GET",
+		"/large.bin",
+		nil,
+		map[string]string{"Range": "bytes=134217728-134217728"},
+	)
 	if w.Code != 206 || w.Body.Len() != 1 {
 		t.Fatal("large download restricted", w.Code)
 	}
@@ -125,7 +147,11 @@ func TestUploadLimitsOriginAndIncompleteCleanup(t *testing.T) {
 		body   string
 		status int
 	}{{-1, "", 411}, {MaxUploadBytes + 1, "", 413}, {3, "x", 400}, {0, "x", 400}} {
-		r := httptest.NewRequest("PUT", "https://device.invalid/file?path=/partial", strings.NewReader(tc.body))
+		r := httptest.NewRequest(
+			"PUT",
+			"https://device.invalid/file?path=/partial",
+			strings.NewReader(tc.body),
+		)
 		r.ContentLength = tc.length
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -232,9 +258,18 @@ func TestOwnerFileTransferMount(t *testing.T) {
 	root := t.TempDir()
 	os.Mkdir(filepath.Join(root, "system"), 0700)
 	os.WriteFile(filepath.Join(root, "system", "fixture.conf"), []byte("synthetic"), 0600)
-	a := webapi.New(webapi.Options{Settings: &memory{schema.Frontend{Password: "synthetic-password"}}, Pages: map[string]http.Handler{"filesystem": handler(root)}})
+	a := webapi.New(
+		webapi.Options{
+			Settings: &memory{schema.Frontend{Password: "synthetic-password"}},
+			Pages:    map[string]http.Handler{"filesystem": handler(root)},
+		},
+	)
 	for _, method := range []string{"GET", "HEAD", "PUT"} {
-		r := httptest.NewRequest(method, "https://device.invalid/api/v1/filesystem/file?path=/system/fixture.conf", strings.NewReader("x"))
+		r := httptest.NewRequest(
+			method,
+			"https://device.invalid/api/v1/filesystem/file?path=/system/fixture.conf",
+			strings.NewReader("x"),
+		)
 		w := httptest.NewRecorder()
 		a.Handler().ServeHTTP(w, r)
 		if w.Code != 401 {
@@ -245,7 +280,11 @@ func TestOwnerFileTransferMount(t *testing.T) {
 		method, path, body string
 		status             int
 	}{{"GET", "/system/fixture.conf", "", 200}, {"HEAD", "/system/fixture.conf", "", 200}, {"PUT", "/system/new.conf", "created", 201}} {
-		r := httptest.NewRequest(tc.method, "https://device.invalid/api/v1/filesystem/file?path="+url.QueryEscape(tc.path), strings.NewReader(tc.body))
+		r := httptest.NewRequest(
+			tc.method,
+			"https://device.invalid/api/v1/filesystem/file?path="+url.QueryEscape(tc.path),
+			strings.NewReader(tc.body),
+		)
 		r.SetBasicAuth("owner", "synthetic-password")
 		w := httptest.NewRecorder()
 		a.Handler().ServeHTTP(w, r)

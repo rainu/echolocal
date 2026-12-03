@@ -56,7 +56,8 @@ func TestExclusiveActivationAndStop(t *testing.T) {
 	go func() { done <- c.Start(context.Background(), b, time.Hour) }()
 	<-entered
 	other := &backend{}
-	if c.State() != Connecting || !errors.Is(c.Start(context.Background(), other, time.Hour), ErrBusy) {
+	if c.State() != Connecting ||
+		!errors.Is(c.Start(context.Background(), other, time.Hour), ErrBusy) {
 		t.Fatal("duplicate accepted")
 	}
 	close(release)
@@ -76,7 +77,9 @@ func TestExclusiveActivationAndStop(t *testing.T) {
 func TestMuteDuringOpenRetainsOwnershipAndStopStillCancels(t *testing.T) {
 	c := New()
 	entered := make(chan struct{})
-	b := &backend{open: func(ctx context.Context) error { close(entered); <-ctx.Done(); return ctx.Err() }}
+	b := &backend{
+		open: func(ctx context.Context) error { close(entered); <-ctx.Done(); return ctx.Err() },
+	}
 	done := make(chan error, 1)
 	go func() { done <- c.Start(context.Background(), b, time.Hour) }()
 	<-entered
@@ -228,7 +231,9 @@ func TestCancelledConnectingCallDoesNotReportProviderFailure(t *testing.T) {
 		c := New()
 		ctx, cancel := context.WithCancel(context.Background())
 		ready := make(chan struct{})
-		b := &backend{open: func(ctx context.Context) error { close(ready); <-ctx.Done(); return ctx.Err() }}
+		b := &backend{
+			open: func(ctx context.Context) error { close(ready); <-ctx.Done(); return ctx.Err() },
+		}
 		done := make(chan error, 1)
 		go func() { done <- c.Start(ctx, b, time.Hour) }()
 		<-ready

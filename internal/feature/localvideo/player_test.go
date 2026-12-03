@@ -3,11 +3,12 @@
 package localvideo
 
 import (
+	"testing"
+	"time"
+
 	esphome "github.com/ygelfand/go-esphome-device"
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
 	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
-	"testing"
-	"time"
 )
 
 type fakePlayer struct {
@@ -24,12 +25,14 @@ func (p *fakePlayer) Load(m cast.Media, _ time.Duration, _ bool) error {
 	p.calls = append(p.calls, "load")
 	return nil
 }
+
 func (p *fakePlayer) Play() error { p.state = "playing"; p.calls = append(p.calls, "play"); return nil }
 func (p *fakePlayer) Pause() error {
 	p.state = "paused"
 	p.calls = append(p.calls, "pause")
 	return nil
 }
+
 func (p *fakePlayer) Stop() error              { p.state = "idle"; p.calls = append(p.calls, "stop"); return nil }
 func (p *fakePlayer) Seek(time.Duration) error { return nil }
 func (p *fakePlayer) Snapshot() urlplayer.Snapshot {
@@ -98,7 +101,14 @@ func TestVideoEntityTracksWebControlsErrorsAndMediaVolume(t *testing.T) {
 	if r.entity.State() != esphome.MediaPlayerIdle {
 		t.Fatal("error left entity playing")
 	}
-	r.command(esphome.MediaCommand{HasVolume: true, Volume: .37, HasCommand: true, Command: esphome.MediaPlayerMute})
+	r.command(
+		esphome.MediaCommand{
+			HasVolume:  true,
+			Volume:     .37,
+			HasCommand: true,
+			Command:    esphome.MediaPlayerMute,
+		},
+	)
 	r.syncState()
 	if v.level != 37 || r.entity.Volume() != .37 || !r.entity.Muted() {
 		t.Fatal("media volume/mute missing")
@@ -109,7 +119,14 @@ func TestSpeakerYouTubeRoutingAndOrdinaryAudioFallback(t *testing.T) {
 	p := &fakePlayer{state: "idle"}
 	r := newReceiver(p, &fakeVolume{})
 	for _, raw := range []string{"https://youtube.com/watch?v=M7lc1UVf-VE", "https://youtu.be/M7lc1UVf-VE", "https://music.youtube.com/watch?v=M7lc1UVf-VE", "https://music.youtube.com/podcast/cJjMmDeOAZ4", "https://youtube.com/live/M7lc1UVf-VE", "https://youtu.be/M7lc1UVf-VE#t=30"} {
-		handled, err := r.speaker(esphome.MediaCommand{HasMediaURL: true, MediaURL: raw, HasCommand: true, Command: esphome.MediaPlayerPlay})
+		handled, err := r.speaker(
+			esphome.MediaCommand{
+				HasMediaURL: true,
+				MediaURL:    raw,
+				HasCommand:  true,
+				Command:     esphome.MediaPlayerPlay,
+			},
+		)
 		if !handled || err != nil || p.loaded != raw {
 			t.Fatal("YouTube request lost", handled, err)
 		}
@@ -124,13 +141,30 @@ func TestSpeakerYouTubeRoutingAndOrdinaryAudioFallback(t *testing.T) {
 			t.Fatal("bad link reached player")
 		}
 	}
-	if handled, err := r.speaker(esphome.MediaCommand{HasMediaURL: true, MediaURL: "https://example.com/music.wav"}); handled || err != nil {
+	if handled, err := r.speaker(
+		esphome.MediaCommand{HasMediaURL: true, MediaURL: "https://example.com/music.wav"},
+	); handled ||
+		err != nil {
 		t.Fatal("ordinary media intercepted")
 	}
-	if handled, err := r.speaker(esphome.MediaCommand{HasMediaURL: true, MediaURL: "https://example.com/voice.wav", Announcement: true}); handled || err != nil {
+	if handled, err := r.speaker(
+		esphome.MediaCommand{
+			HasMediaURL:  true,
+			MediaURL:     "https://example.com/voice.wav",
+			Announcement: true,
+		},
+	); handled ||
+		err != nil {
 		t.Fatal("announcement intercepted")
 	}
-	if handled, err := r.speaker(esphome.MediaCommand{HasMediaURL: true, MediaURL: "https://youtu.be/M7lc1UVf-VE", Announcement: true}); !handled || err == nil {
+	if handled, err := r.speaker(
+		esphome.MediaCommand{
+			HasMediaURL:  true,
+			MediaURL:     "https://youtu.be/M7lc1UVf-VE",
+			Announcement: true,
+		},
+	); !handled ||
+		err == nil {
 		t.Fatal("YouTube announcement accepted")
 	}
 }
@@ -139,7 +173,10 @@ func TestHomeAssistantVideoPlaylistStringAndValidation(t *testing.T) {
 	p := &fakePlayer{state: "idle"}
 	r := newReceiver(p, &fakeVolume{})
 	raw := `["smb://media/first.mp4","smb://media/second.mp4"]`
-	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: raw}); err != nil || p.loaded != "smb://media/first.mp4" {
+	if err := r.Command(
+		esphome.MediaCommand{HasMediaURL: true, MediaURL: raw},
+	); err != nil ||
+		p.loaded != "smb://media/first.mp4" {
 		t.Fatal("HA list not accepted", err)
 	}
 	for _, bad := range []string{"[]", "[null]", "[1]", "[", ""} {
@@ -147,7 +184,9 @@ func TestHomeAssistantVideoPlaylistStringAndValidation(t *testing.T) {
 			t.Fatalf("accepted %q", bad)
 		}
 	}
-	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: raw, Announcement: true}); err == nil {
+	if err := r.Command(
+		esphome.MediaCommand{HasMediaURL: true, MediaURL: raw, Announcement: true},
+	); err == nil {
 		t.Fatal("announcement accepted")
 	}
 	if p.loaded != "smb://media/first.mp4" {
@@ -162,7 +201,9 @@ func TestHomeAssistantVideoPlaylistStringAndValidation(t *testing.T) {
 	if p.loaded != "smb://media/second.mp4" {
 		t.Fatal("HA queue did not advance")
 	}
-	if err := r.Command(esphome.MediaCommand{HasCommand: true, Command: esphome.MediaPlayerStop}); err != nil {
+	if err := r.Command(
+		esphome.MediaCommand{HasCommand: true, Command: esphome.MediaPlayerStop},
+	); err != nil {
 		t.Fatal(err)
 	}
 	r.playlist.Tick()

@@ -10,14 +10,24 @@ import (
 // No request IDs, tokens, server messages or raw results enter diagnostics.
 func (c *Client) awaitOperatorUpgrade(ctx context.Context, r *rpcLink, scopes []string) {
 	var request struct{ RequestID string }
-	err := r.call(ctx, "device.scopes.requestUpgrade", map[string]any{"scopes": upgradeRequestScopes(scopes)}, &request)
+	err := r.call(
+		ctx,
+		"device.scopes.requestUpgrade",
+		map[string]any{"scopes": upgradeRequestScopes(scopes)},
+		&request,
+	)
 	reason := "scope_upgrade_rejected"
 	var result struct {
 		Status, DeviceToken string
 		Scopes              []string
 	}
 	if err == nil && request.RequestID != "" {
-		err = r.call(ctx, "device.scopes.waitUpgrade", map[string]any{"requestId": request.RequestID}, &result)
+		err = r.call(
+			ctx,
+			"device.scopes.waitUpgrade",
+			map[string]any{"requestId": request.RequestID},
+			&result,
+		)
 	}
 	if ctx.Err() != nil {
 		return
@@ -72,7 +82,8 @@ func upgradeRequestScopes(scopes []string) []string {
 		if len(out) <= 8 {
 			break
 		}
-		covered := has("operator.admin") || has("operator.write") || (redundant == "operator.sessions.read" && has("operator.read"))
+		covered := has("operator.admin") || has("operator.write") ||
+			(redundant == "operator.sessions.read" && has("operator.read"))
 		if !covered {
 			continue
 		}

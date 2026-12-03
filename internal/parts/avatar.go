@@ -4,6 +4,7 @@ package parts
 
 import (
 	_ "embed"
+
 	"github.com/ygelfand/echolocal/internal/layout"
 )
 
@@ -19,7 +20,28 @@ var avatarLicense []byte
 var avatarNotices []byte
 
 func init() {
-	register(Part{Name: "native avatar renderer", Path: layout.AvatarRenderer, Data: avatarRenderer, Mode: 0o755})
-	register(Part{Name: "avatar renderer license", Path: layout.AvatarRenderer + ".LICENSE", Data: avatarLicense, Mode: 0o644})
-	register(Part{Name: "avatar renderer third-party notices", Path: layout.AvatarRenderer + ".THIRD_PARTY.md", Data: avatarNotices, Mode: 0o644})
+	register(
+		Part{
+			Name: "native avatar renderer",
+			Path: layout.AvatarRenderer,
+			Data: avatarRenderer,
+			Mode: 0o755,
+		},
+	)
+	register(
+		Part{
+			Name: "avatar renderer license",
+			Path: layout.AvatarRenderer + ".LICENSE",
+			Data: avatarLicense,
+			Mode: 0o644,
+		},
+	)
+	register(
+		Part{
+			Name: "avatar renderer third-party notices",
+			Path: layout.AvatarRenderer + ".THIRD_PARTY.md",
+			Data: avatarNotices,
+			Mode: 0o644,
+		},
+	)
 }

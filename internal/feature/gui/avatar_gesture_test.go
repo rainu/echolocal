@@ -4,32 +4,52 @@ package gui
 
 import (
 	"fmt"
-	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"math"
 	"testing"
+
+	gogui "github.com/go-gui-org/go-gui/gui"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 )
 
 type avatarGestureController struct{ state avatar.State }
 
 func (c *avatarGestureController) Snapshot() avatar.State     { return c.state }
 func (c *avatarGestureController) Configure(o avatar.Options) { c.state.Options = o }
-func (c *avatarGestureController) Start()                     { c.state.Running = true; c.state.Ready = true }
-func (c *avatarGestureController) Stop()                      { c.state.Running = false }
-func (*avatarGestureController) SetViewport(avatar.Viewport)  {}
+
+func (c *avatarGestureController) Start()                    { c.state.Running = true; c.state.Ready = true }
+func (c *avatarGestureController) Stop()                     { c.state.Running = false }
+func (*avatarGestureController) SetViewport(avatar.Viewport) {}
 func avatarGestureFixture(t *testing.T) (*gogui.Window, *avatarView, *avatarGestureController) {
 	t.Helper()
-	c := &avatarGestureController{state: avatar.State{Running: true, Ready: true, Notice: "running"}}
+	c := &avatarGestureController{
+		state: avatar.State{Running: true, Ready: true, Notice: "running"},
+	}
 	v := &avatarView{app: c}
 	featureshell.Get().Push(v)
 	w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: 1280, Height: 800})
 	w.SetView(func(w *gogui.Window) gogui.View {
 		v.attachAvatarTouch(w)
-		return gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Content: []gogui.View{
-			gogui.Column(gogui.ContainerCfg{Width: 640, Sizing: gogui.FixedFill}),
-			gogui.Column(gogui.ContainerCfg{ID: "gesture-test-canvas", Width: 640, Height: 800, Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, OnMouseDown: func(e gogui.EventCtx) { v.beginAvatarDrag(e, avatar.Viewport{X: 640, Y: 80, Size: 640}) }}),
-		}})
+		return gogui.Row(
+			gogui.ContainerCfg{
+				Sizing:  gogui.FillFill,
+				Padding: gogui.NoPadding,
+				Content: []gogui.View{
+					gogui.Column(gogui.ContainerCfg{Width: 640, Sizing: gogui.FixedFill}),
+					gogui.Column(
+						gogui.ContainerCfg{
+							ID:          "gesture-test-canvas",
+							Width:       640,
+							Height:      800,
+							Sizing:      gogui.FixedFixed,
+							Padding:     gogui.NoPadding,
+							OnMouseDown: func(e gogui.EventCtx) { v.beginAvatarDrag(e, avatar.Viewport{X: 640, Y: 80, Size: 640}) },
+						},
+					),
+				},
+			},
+		)
 	})
 	w.FrameFn()
 	t.Cleanup(func() {
@@ -41,7 +61,15 @@ func avatarGestureFixture(t *testing.T) (*gogui.Window, *avatarView, *avatarGest
 	return w, v, c
 }
 func avatarTouchEvent(w *gogui.Window, typ gogui.EventType, x, y float32) {
-	w.EventFn(&gogui.Event{Type: typ, NumTouches: 1, Touches: [8]gogui.TouchPoint{{Identifier: 42, PosX: x, PosY: y, ToolType: gogui.TouchToolFinger, Changed: true}}})
+	w.EventFn(
+		&gogui.Event{
+			Type:       typ,
+			NumTouches: 1,
+			Touches: [8]gogui.TouchPoint{
+				{Identifier: 42, PosX: x, PosY: y, ToolType: gogui.TouchToolFinger, Changed: true},
+			},
+		},
+	)
 	w.FrameFn()
 }
 func avatarSwipe(w *gogui.Window, x1, y1, x2, y2 float32) {
@@ -118,7 +146,9 @@ func TestAvatarTouchCannotRotateAfterLeavingLab(t *testing.T) {
 	featureshell.Get().Push(cover)
 	defer featureshell.Get().Pop()
 	before := c.state.Options.Yaw
-	w.SetView(func(*gogui.Window) gogui.View { return gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFill}) })
+	w.SetView(
+		func(*gogui.Window) gogui.View { return gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFill}) },
+	)
 	w.FrameFn()
 	avatarTouchEvent(w, gogui.EventTouchesMoved, 1200, 300)
 	avatarTouchEvent(w, gogui.EventTouchesEnded, 1200, 300)
@@ -139,7 +169,13 @@ func TestAvatarTouchSingleMoveAppliesReleasePosition(t *testing.T) {
 
 func avatarTwoTouch(w *gogui.Window, typ gogui.EventType, x1, x2 float32, secondOnly bool) {
 	w.EventFn(&gogui.Event{Type: typ, NumTouches: 2, Touches: [8]gogui.TouchPoint{
-		{Identifier: 42, PosX: x1, PosY: 300, Changed: !secondOnly, ToolType: gogui.TouchToolFinger},
+		{
+			Identifier: 42,
+			PosX:       x1,
+			PosY:       300,
+			Changed:    !secondOnly,
+			ToolType:   gogui.TouchToolFinger,
+		},
 		{Identifier: 43, PosX: x2, PosY: 300, Changed: true, ToolType: gogui.TouchToolFinger},
 	}})
 	w.FrameFn()
@@ -149,7 +185,8 @@ func TestAvatarPinchRealTouchPipeline(t *testing.T) {
 	avatarTouchEvent(w, gogui.EventTouchesBegan, 850, 300)
 	avatarTwoTouch(w, gogui.EventTouchesBegan, 850, 1050, true)
 	avatarTwoTouch(w, gogui.EventTouchesMoved, 750, 1150, false)
-	if math.Abs(c.state.Options.Zoom-2) > .01 || c.state.Options.Yaw != 0 || c.state.Options.Pitch != 0 {
+	if math.Abs(c.state.Options.Zoom-2) > .01 || c.state.Options.Yaw != 0 ||
+		c.state.Options.Pitch != 0 {
 		t.Fatal("pinch", c.state.Options)
 	}
 	avatarTwoTouch(w, gogui.EventTouchesMoved, 850, 1050, false)
@@ -237,7 +274,13 @@ func TestAvatarPinchOneFingerLiftWaitsForAll(t *testing.T) {
 func TestAvatarPinchThirdFingerAndStop(t *testing.T) {
 	w, _, c := avatarGestureFixture(t)
 	avatarTwoTouch(w, gogui.EventTouchesBegan, 850, 1050, false)
-	w.EventFn(&gogui.Event{Type: gogui.EventTouchesBegan, NumTouches: 1, Touches: [8]gogui.TouchPoint{{Identifier: 44, PosX: 900, PosY: 400, Changed: true}}})
+	w.EventFn(
+		&gogui.Event{
+			Type:       gogui.EventTouchesBegan,
+			NumTouches: 1,
+			Touches:    [8]gogui.TouchPoint{{Identifier: 44, PosX: 900, PosY: 400, Changed: true}},
+		},
+	)
 	w.FrameFn()
 	avatarTwoTouch(w, gogui.EventTouchesMoved, 750, 1150, false)
 	if c.state.Options.Zoom != 0 {
@@ -263,7 +306,8 @@ func TestAvatarParallelPanDoesNotRotateOrZoom(t *testing.T) {
 	avatarPairXY(w, gogui.EventTouchesBegan, 800, 300, 1000, 300)
 	avatarPairXY(w, gogui.EventTouchesMoved, 864, 332, 1064, 332)
 	o := c.state.Options
-	if math.Abs(o.PanX-.1) > .0001 || math.Abs(o.PanY-.05) > .0001 || o.Zoom != 2 || o.Yaw != 35 || o.Pitch != -20 {
+	if math.Abs(o.PanX-.1) > .0001 || math.Abs(o.PanY-.05) > .0001 || o.Zoom != 2 || o.Yaw != 35 ||
+		o.Pitch != -20 {
 		t.Fatal(o)
 	}
 	// Once pan owns the gesture, spacing drift must not introduce zoom.
@@ -294,7 +338,8 @@ func TestAvatarPinchDriftDoesNotPan(t *testing.T) {
 		t.Fatal(c.state.Options)
 	}
 	avatarPairXY(w, gogui.EventTouchesMoved, 775, 323, 1175, 323)
-	if c.state.Options.PanX != .2 || c.state.Options.PanY != -.1 || c.state.Options.Yaw != 30 || c.state.Options.Pitch != 20 {
+	if c.state.Options.PanX != .2 || c.state.Options.PanY != -.1 || c.state.Options.Yaw != 30 ||
+		c.state.Options.Pitch != 20 {
 		t.Fatal("pinch drift", c.state.Options)
 	}
 }
@@ -324,7 +369,15 @@ func TestAvatarPanScopeCancelAndLift(t *testing.T) {
 			}
 			avatarPairXY(w, gogui.EventTouchesBegan, x, 300, 1050, 300)
 			if kind == "third" {
-				w.EventFn(&gogui.Event{Type: gogui.EventTouchesBegan, NumTouches: 1, Touches: [8]gogui.TouchPoint{{Identifier: 44, PosX: 900, PosY: 400, Changed: true}}})
+				w.EventFn(
+					&gogui.Event{
+						Type:       gogui.EventTouchesBegan,
+						NumTouches: 1,
+						Touches: [8]gogui.TouchPoint{
+							{Identifier: 44, PosX: 900, PosY: 400, Changed: true},
+						},
+					},
+				)
 			}
 			if kind == "cancel" {
 				avatarPairXY(w, gogui.EventTouchesCancelled, x, 300, 1050, 300)
@@ -360,9 +413,26 @@ func TestAvatarPanSerializedContactEvents(t *testing.T) {
 	if c.state.Options != (avatar.Options{}) {
 		t.Fatal("first contact classified early", c.state.Options)
 	}
-	w.EventFn(&gogui.Event{Type: gogui.EventTouchesMoved, NumTouches: 1, Touches: [8]gogui.TouchPoint{{Identifier: 43, PosX: 1114, PosY: 364, Changed: true, ToolType: gogui.TouchToolFinger}}})
+	w.EventFn(
+		&gogui.Event{
+			Type:       gogui.EventTouchesMoved,
+			NumTouches: 1,
+			Touches: [8]gogui.TouchPoint{
+				{
+					Identifier: 43,
+					PosX:       1114,
+					PosY:       364,
+					Changed:    true,
+					ToolType:   gogui.TouchToolFinger,
+				},
+			},
+		},
+	)
 	w.FrameFn()
-	if math.Abs(c.state.Options.PanX-.1) > .0001 || math.Abs(c.state.Options.PanY-.1) > .0001 || c.state.Options.Zoom != 0 || c.state.Options.Yaw != 0 || c.state.Options.Pitch != 0 {
+	if math.Abs(c.state.Options.PanX-.1) > .0001 || math.Abs(c.state.Options.PanY-.1) > .0001 ||
+		c.state.Options.Zoom != 0 ||
+		c.state.Options.Yaw != 0 ||
+		c.state.Options.Pitch != 0 {
 		t.Fatal(c.state.Options)
 	}
 }
@@ -375,7 +445,8 @@ func TestAvatarPanSerializedHorizontal(t *testing.T) {
 		t.Fatal("first contact classified early", c.state.Options)
 	}
 	avatarTwoTouch(w, gogui.EventTouchesMoved, 914, 1114, true)
-	if math.Abs(c.state.Options.PanX-.1) > .0001 || c.state.Options.Zoom != 0 || c.state.Options.Yaw != 0 {
+	if math.Abs(c.state.Options.PanX-.1) > .0001 || c.state.Options.Zoom != 0 ||
+		c.state.Options.Yaw != 0 {
 		t.Fatal(c.state.Options)
 	}
 }

@@ -5,7 +5,18 @@ import "errors"
 // SupportedOperatorScopes is the closed Gateway protocol scope set (2026.11.4).
 // Return a copy so UI callers cannot change the handshake defaults.
 func SupportedOperatorScopes() []string {
-	return []string{"operator.admin", "operator.read", "operator.write", "operator.sessions.read", "operator.sessions.write", "operator.approvals", "operator.questions", "operator.pairing", "operator.talk", "operator.talk.secrets"}
+	return []string{
+		"operator.admin",
+		"operator.read",
+		"operator.write",
+		"operator.sessions.read",
+		"operator.sessions.write",
+		"operator.approvals",
+		"operator.questions",
+		"operator.pairing",
+		"operator.talk",
+		"operator.talk.secrets",
+	}
 }
 func selectedOperatorScopes(s credentials) []string {
 	if s.OperatorScopes == nil {

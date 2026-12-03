@@ -3,10 +3,12 @@ package devicefs
 import (
 	"context"
 	"errors"
-	"github.com/ygelfand/echolocal/internal/userfiles"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/ygelfand/echolocal/internal/userfiles"
 )
 
 // stagedUpload is common to the web browser and DAV. It never truncates an
@@ -45,11 +47,26 @@ func newUpload(ctx context.Context, d *os.File, name string, replace bool) (*sta
 		return nil, e
 	}
 	temp := ".echolocal-upload-" + randomName()
-	fd, e := unix.Openat(int(d.Fd()), temp, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
+	fd, e := unix.Openat(
+		int(d.Fd()),
+		temp,
+		unix.O_RDWR|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC|unix.O_NOFOLLOW,
+		0600,
+	)
 	if e != nil {
 		return nil, e
 	}
-	return &stagedUpload{f: os.NewFile(uintptr(fd), temp), d: d, name: name, temp: temp, ctx: ctx, limit: min(free, MaxUploadBytes), replace: replace && existed, old: st, existed: existed}, nil
+	return &stagedUpload{
+		f:       os.NewFile(uintptr(fd), temp),
+		d:       d,
+		name:    name,
+		temp:    temp,
+		ctx:     ctx,
+		limit:   min(free, MaxUploadBytes),
+		replace: replace && existed,
+		old:     st,
+		existed: existed,
+	}, nil
 }
 func (s *stagedUpload) Write(p []byte) (int, error) {
 	if s.err != nil {
@@ -114,7 +131,8 @@ func (s *stagedUpload) commit() (Entry, error) {
 		if e = unix.Fstatat(int(s.d.Fd()), s.name, &now, unix.AT_SYMLINK_NOFOLLOW); e != nil {
 			return Entry{}, e
 		}
-		if now.Dev != s.old.Dev || now.Ino != s.old.Ino || now.Size != s.old.Size || now.Mtim != s.old.Mtim {
+		if now.Dev != s.old.Dev || now.Ino != s.old.Ino || now.Size != s.old.Size ||
+			now.Mtim != s.old.Mtim {
 			return Entry{}, errChanged
 		}
 		e = unix.Renameat(int(s.d.Fd()), s.temp, int(s.d.Fd()), s.name)
@@ -131,9 +149,22 @@ func (s *stagedUpload) commit() (Entry, error) {
 		return Entry{}, e
 	}
 	_ = s.d.Sync()
-	return Entry{Name: s.name, Kind: "file", Size: st.Size(), Modified: st.ModTime().UTC(), Mode: st.Mode().String()}, nil
+	return Entry{
+		Name:     s.name,
+		Kind:     "file",
+		Size:     st.Size(),
+		Modified: st.ModTime().UTC(),
+		Mode:     st.Mode().String(),
+	}, nil
 }
-func uploadContext(ctx context.Context, d *os.File, name string, size int64, body io.Reader) (Entry, error) {
+
+func uploadContext(
+	ctx context.Context,
+	d *os.File,
+	name string,
+	size int64,
+	body io.Reader,
+) (Entry, error) {
 	fd, e := unix.Dup(int(d.Fd()))
 	if e != nil {
 		return Entry{}, e

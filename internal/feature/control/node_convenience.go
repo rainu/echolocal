@@ -14,6 +14,11 @@ import (
 	"sync"
 	"time"
 
+	esphome "github.com/ygelfand/go-esphome-device"
+	"github.com/ygelfand/go-esphome-device/api"
+	libalarm "github.com/ygelfand/libcountertop/pkg/assistant/alarm"
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/alarm"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
@@ -27,10 +32,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	esphome "github.com/ygelfand/go-esphome-device"
-	"github.com/ygelfand/go-esphome-device/api"
-	libalarm "github.com/ygelfand/libcountertop/pkg/assistant/alarm"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
 func nodePercent(v *float64) bool {
@@ -61,9 +62,16 @@ func registerNodeConvenience(a *connection.NodeAccess) {
 		}
 		out := map[string]any{}
 		for _, s := range config.Streams() {
-			out[string(s)] = map[string]any{"volume": volume.Get().Level(s), "muted": speaker.Get().Muted(s)}
+			out[string(s)] = map[string]any{
+				"volume": volume.Get().Level(s),
+				"muted":  speaker.Get().Muted(s),
+			}
 		}
-		return map[string]any{"channels": out, "audio": media.Get().Stream().Snapshot(), "video": localvideo.Get().Snapshot()}, nil
+		return map[string]any{
+			"channels": out,
+			"audio":    media.Get().Stream().Snapshot(),
+			"video":    localvideo.Get().Snapshot(),
+		}, nil
 	})
 	add("audio.volume.set", "audio", func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var p struct {
@@ -101,54 +109,72 @@ func registerNodeConvenience(a *connection.NodeAccess) {
 		}
 		cfg := config.Get().Screen
 		w, h := display.Get().Size()
-		return map[string]any{"brightness": cfg.Backlight, "automatic": cfg.Mode == schema.ModeAuto, "width": w, "height": h}, nil
+		return map[string]any{
+			"brightness": cfg.Backlight,
+			"automatic":  cfg.Mode == schema.ModeAuto,
+			"width":      w,
+			"height":     h,
+		}, nil
 	})
-	add("display.brightness.set", "display", func(ctx context.Context, raw json.RawMessage) (any, error) {
-		var p struct {
-			Brightness *float64 `json:"brightness"`
-		}
-		if decodeNode(raw, &p) != nil || !nodePercent(p.Brightness) {
-			return nil, errors.New("invalid_params")
-		}
-		// An explicit brightness command selects manual mode. It cannot silently
-		// become a mere bias for automatic brightness.
-		if screen.Get().Set("auto", "off") != nil || screen.Get().Set("backlight", strconv.Itoa(int(math.Round(*p.Brightness)))) != nil {
-			return nil, errors.New("operation_failed")
-		}
-		return map[string]any{"brightness": config.Get().Screen.Backlight, "automatic": false}, nil
-	})
+	add(
+		"display.brightness.set",
+		"display",
+		func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var p struct {
+				Brightness *float64 `json:"brightness"`
+			}
+			if decodeNode(raw, &p) != nil || !nodePercent(p.Brightness) {
+				return nil, errors.New("invalid_params")
+			}
+			// An explicit brightness command selects manual mode. It cannot silently
+			// become a mere bias for automatic brightness.
+			if screen.Get().Set("auto", "off") != nil ||
+				screen.Get().Set("backlight", strconv.Itoa(int(math.Round(*p.Brightness)))) != nil {
+				return nil, errors.New("operation_failed")
+			}
+			return map[string]any{
+				"brightness": config.Get().Screen.Backlight,
+				"automatic":  false,
+			}, nil
+		},
+	)
 	var powerMu sync.Mutex
 	previous := 70
 	previousAuto := false
 	poweredOff := false
-	add("display.power.set", "display", func(ctx context.Context, raw json.RawMessage) (any, error) {
-		var p struct{ On *bool }
-		if decodeNode(raw, &p) != nil || p.On == nil {
-			return nil, errors.New("invalid_params")
-		}
-		powerMu.Lock()
-		defer powerMu.Unlock()
-		if *p.On {
-			idle.Get().Wake()
-			if poweredOff || config.Get().Screen.Backlight == 0 {
-				if screen.Get().Set("backlight", strconv.Itoa(previous)) != nil {
+	add(
+		"display.power.set",
+		"display",
+		func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var p struct{ On *bool }
+			if decodeNode(raw, &p) != nil || p.On == nil {
+				return nil, errors.New("invalid_params")
+			}
+			powerMu.Lock()
+			defer powerMu.Unlock()
+			if *p.On {
+				idle.Get().Wake()
+				if poweredOff || config.Get().Screen.Backlight == 0 {
+					if screen.Get().Set("backlight", strconv.Itoa(previous)) != nil {
+						return nil, errors.New("operation_failed")
+					}
+					if previousAuto && screen.Get().Set("auto", "on") != nil {
+						return nil, errors.New("operation_failed")
+					}
+					poweredOff = false
+				}
+			} else if !poweredOff {
+				cfg := config.Get().Screen
+				previous, previousAuto = cfg.Backlight, cfg.Mode == schema.ModeAuto
+				if screen.Get().Set("auto", "off") != nil ||
+					screen.Get().Set("backlight", "0") != nil {
 					return nil, errors.New("operation_failed")
 				}
-				if previousAuto && screen.Get().Set("auto", "on") != nil {
-					return nil, errors.New("operation_failed")
-				}
-				poweredOff = false
+				poweredOff = true
 			}
-		} else if !poweredOff {
-			cfg := config.Get().Screen
-			previous, previousAuto = cfg.Backlight, cfg.Mode == schema.ModeAuto
-			if screen.Get().Set("auto", "off") != nil || screen.Get().Set("backlight", "0") != nil {
-				return nil, errors.New("operation_failed")
-			}
-			poweredOff = true
-		}
-		return map[string]bool{"on": *p.On}, nil
-	})
+			return map[string]bool{"on": *p.On}, nil
+		},
+	)
 	add("alarm.list", "alarms", func(ctx context.Context, raw json.RawMessage) (any, error) {
 		if nodeEmpty(raw) != nil {
 			return nil, errors.New("invalid_params")
@@ -318,8 +344,14 @@ func registerNodeTimers(a *connection.NodeAccess) {
 		if _, err := rand.Read(id[:]); err != nil {
 			return nil, errors.New("operation_failed")
 		}
-		t := nodeTimer{ID: "echolocal-node-" + hex.EncodeToString(id[:]), Name: p.Name, Seconds: p.Seconds, EndsAtMS: time.Now().Add(time.Duration(p.Seconds) * time.Second).UnixMilli()}
-		timers.Get().Event(esphome.TimerEvent{Type: api.VoiceAssistantTimerEvent_VOICE_ASSISTANT_TIMER_STARTED, TimerID: t.ID, Name: t.Name, TotalSeconds: uint32(t.Seconds), SecondsLeft: uint32(t.Seconds), IsActive: true})
+		t := nodeTimer{
+			ID:       "echolocal-node-" + hex.EncodeToString(id[:]),
+			Name:     p.Name,
+			Seconds:  p.Seconds,
+			EndsAtMS: time.Now().Add(time.Duration(p.Seconds) * time.Second).UnixMilli(),
+		}
+		timers.Get().
+			Event(esphome.TimerEvent{Type: api.VoiceAssistantTimerEvent_VOICE_ASSISTANT_TIMER_STARTED, TimerID: t.ID, Name: t.Name, TotalSeconds: uint32(t.Seconds), SecondsLeft: uint32(t.Seconds), IsActive: true})
 		held[t.ID] = t
 		return t, nil
 	})
@@ -336,7 +368,8 @@ func registerNodeTimers(a *connection.NodeAccess) {
 		if _, ok := held[p.ID]; !ok {
 			return nil, errors.New("not_found")
 		}
-		timers.Get().Event(esphome.TimerEvent{Type: api.VoiceAssistantTimerEvent_VOICE_ASSISTANT_TIMER_CANCELLED, TimerID: p.ID})
+		timers.Get().
+			Event(esphome.TimerEvent{Type: api.VoiceAssistantTimerEvent_VOICE_ASSISTANT_TIMER_CANCELLED, TimerID: p.ID})
 		delete(held, p.ID)
 		return map[string]bool{"done": true}, nil
 	})

@@ -23,12 +23,21 @@ import (
 )
 
 func TestDesktopAttachOriginAndTicket(t *testing.T) {
-	good, err := desktopAttachURL("wss://gateway.invalid/mount/", "0123456789abcdef", "/node-desktop/attach?ticket=0123456789abcdef")
-	if err != nil || good != "wss://gateway.invalid/mount/node-desktop/attach?ticket=0123456789abcdef" {
+	good, err := desktopAttachURL(
+		"wss://gateway.invalid/mount/",
+		"0123456789abcdef",
+		"/node-desktop/attach?ticket=0123456789abcdef",
+	)
+	if err != nil ||
+		good != "wss://gateway.invalid/mount/node-desktop/attach?ticket=0123456789abcdef" {
 		t.Fatal("mount path not retained")
 	}
 	for _, path := range []string{"wss://other.invalid/node-desktop/attach?ticket=0123456789abcdef", "//other.invalid/node-desktop/attach?ticket=0123456789abcdef", "/node-desktop/attach?ticket=wrong", "/node-desktop/attach?ticket=0123456789abcdef&ticket=0123456789abcdef", "/node-desktop/attach?ticket=0123456789abcdef&x=1", "/node-desktop/../attach?ticket=0123456789abcdef", "/node-desktop/%61ttach?ticket=0123456789abcdef", "/node-desktop/attach?ticket=0123456789abcdef#x"} {
-		if _, err := desktopAttachURL("wss://gateway.invalid", "0123456789abcdef", path); err == nil {
+		if _, err := desktopAttachURL(
+			"wss://gateway.invalid",
+			"0123456789abcdef",
+			path,
+		); err == nil {
 			t.Fatal("unsafe attach accepted")
 		}
 	}
@@ -36,7 +45,13 @@ func TestDesktopAttachOriginAndTicket(t *testing.T) {
 func TestDesktopDefaultOptIn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "grants.json")
 	a := NewNodeAccess(path)
-	a.Register(NodeOperation{Command: "desktop.stream", Group: "desktop", Run: func(context.Context, json.RawMessage) (any, error) { t.Fatal("denied capture ran"); return nil, nil }})
+	a.Register(
+		NodeOperation{
+			Command: "desktop.stream",
+			Group:   "desktop",
+			Run:     func(context.Context, json.RawMessage) (any, error) { t.Fatal("denied capture ran"); return nil, nil },
+		},
+	)
 	if a.Granted("desktop") {
 		t.Fatal("sharing default on")
 	}
@@ -188,7 +203,35 @@ func TestRFBViewOnlyRawAndTight(t *testing.T) {
 				client.Write([]byte{2, 0, 0, 1, 0, 0, 0, 7})
 			}
 			// Real key, pointer and clipboard messages are consumed without side effects.
-			client.Write([]byte{4, 1, 0, 0, 0, 0, 0, 65, 5, 1, 0, 1, 0, 1, 6, 0, 0, 0, 0, 0, 0, 3, 'b', 'a', 'd'})
+			client.Write(
+				[]byte{
+					4,
+					1,
+					0,
+					0,
+					0,
+					0,
+					0,
+					65,
+					5,
+					1,
+					0,
+					1,
+					0,
+					1,
+					6,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0,
+					3,
+					'b',
+					'a',
+					'd',
+				},
+			)
 			client.Write(updateRequest())
 			readUpdate(t, client, tight)
 			// Malformed clipboard length must terminate rather than allocate.
@@ -223,28 +266,32 @@ func TestDesktopCarrierCleanupAndFraming(t *testing.T) {
 			a.SetGrants(map[string]bool{"desktop": true})
 			peerReady := make(chan *desktopPeer, 1)
 			bad := make(chan string, 1)
-			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
-				if err != nil {
-					return
-				}
-				conn.SetReadLimit(desktopFrameLimit)
-				typ, data, err := conn.ReadMessage()
-				var meta map[string]string
-				if err != nil || typ != websocket.BinaryMessage || json.Unmarshal(data, &meta) != nil || meta["auth"] != "vnc-password" {
-					bad <- "metadata"
-					return
-				}
-				p := &desktopPeer{conn: conn, timeout: 5 * time.Second}
-				// Fragment each RFB client write into at most three-byte binary messages.
-				peerReady <- p
-				clientRFBHandshake(t, &fragmentedPeer{p}, meta["vncPassword"], 4, 2)
-				p.Write(updateRequest())
-				readUpdate(t, p, false)
-				if cause == "peer-close" {
-					conn.Close()
-				}
-			}))
+			srv := httptest.NewTLSServer(
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+					if err != nil {
+						return
+					}
+					conn.SetReadLimit(desktopFrameLimit)
+					typ, data, err := conn.ReadMessage()
+					var meta map[string]string
+					if err != nil || typ != websocket.BinaryMessage ||
+						json.Unmarshal(data, &meta) != nil ||
+						meta["auth"] != "vnc-password" {
+						bad <- "metadata"
+						return
+					}
+					p := &desktopPeer{conn: conn, timeout: 5 * time.Second}
+					// Fragment each RFB client write into at most three-byte binary messages.
+					peerReady <- p
+					clientRFBHandshake(t, &fragmentedPeer{p}, meta["vncPassword"], 4, 2)
+					p.Write(updateRequest())
+					readUpdate(t, p, false)
+					if cause == "peer-close" {
+						conn.Close()
+					}
+				}),
+			)
 			defer srv.Close()
 			c := NewNode(filepath.Join(t.TempDir(), "node.json"), "test", NodeMetadata{})
 			c.AttachNodeAccess(a)
@@ -252,9 +299,21 @@ func TestDesktopCarrierCleanupAndFraming(t *testing.T) {
 			pool.AddCert(srv.Certificate())
 			c.dialer.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 			c.rpc = &rpcLink{origin: strings.Replace(srv.URL, "https:", "wss:", 1)}
-			a.Register(NodeOperation{Command: "desktop.stream", Group: "desktop", Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
-				return c.StreamDesktop(ctx, raw, 4, 2, func(context.Context) (image.Image, error) { return image.NewUniform(color.RGBA{10, 20, 30, 255}), nil })
-			}})
+			a.Register(
+				NodeOperation{
+					Command: "desktop.stream",
+					Group:   "desktop",
+					Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+						return c.StreamDesktop(
+							ctx,
+							raw,
+							4,
+							2,
+							func(context.Context) (image.Image, error) { return image.NewUniform(color.RGBA{10, 20, 30, 255}), nil },
+						)
+					},
+				},
+			)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if cause == "timeout" {
@@ -263,7 +322,13 @@ func TestDesktopCarrierCleanupAndFraming(t *testing.T) {
 			}
 			result := make(chan error, 1)
 			go func() {
-				_, err := a.Execute(ctx, "desktop.stream", json.RawMessage(`{"ticket":"0123456789abcdef","attachPath":"/node-desktop/attach?ticket=0123456789abcdef"}`))
+				_, err := a.Execute(
+					ctx,
+					"desktop.stream",
+					json.RawMessage(
+						`{"ticket":"0123456789abcdef","attachPath":"/node-desktop/attach?ticket=0123456789abcdef"}`,
+					),
+				)
 				result <- err
 			}()
 			var peer *desktopPeer

@@ -45,7 +45,13 @@ func decodeDesktopCapture(b []byte) (image.Image, error) {
 	if len(b) < 12 {
 		return nil, bad
 	}
-	w, h, format := int(binary.LittleEndian.Uint32(b)), int(binary.LittleEndian.Uint32(b[4:])), binary.LittleEndian.Uint32(b[8:])
+	w, h, format := int(
+		binary.LittleEndian.Uint32(b),
+	), int(
+		binary.LittleEndian.Uint32(b[4:]),
+	), binary.LittleEndian.Uint32(
+		b[8:],
+	)
 	if w < 1 || h < 1 || w > 2048 || h > 2048 || w*h > 2*1024*1024 || (format != 1 && format != 2) {
 		return nil, bad
 	}
@@ -58,20 +64,26 @@ func decodeDesktopCapture(b []byte) (image.Image, error) {
 }
 func registerNodeDesktop(a *connection.NodeAccess) {
 	// Transport-only command: bearer parameters must not appear as plugin tools.
-	_ = a.Register(connection.NodeOperation{Command: "desktop.stream", Group: "desktop", Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
-		select {
-		case nodeCaptureGate <- struct{}{}:
-			defer func() { <-nodeCaptureGate }()
-		default:
-			return nil, errors.New("busy")
-		}
-		w, h := display.Get().Size()
-		if longest := max(w, h); longest > 640 {
-			w = max(1, w*640/longest)
-			h = max(1, h*640/longest)
-		}
-		input := nodeDesktopInput(ctx, a, w, h)
-		defer input.Close()
-		return featureclaw.Get().Node.StreamDesktop(ctx, raw, w, h, captureDesktop, input)
-	}})
+	_ = a.Register(
+		connection.NodeOperation{
+			Command: "desktop.stream",
+			Group:   "desktop",
+			Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
+				select {
+				case nodeCaptureGate <- struct{}{}:
+					defer func() { <-nodeCaptureGate }()
+				default:
+					return nil, errors.New("busy")
+				}
+				w, h := display.Get().Size()
+				if longest := max(w, h); longest > 640 {
+					w = max(1, w*640/longest)
+					h = max(1, h*640/longest)
+				}
+				input := nodeDesktopInput(ctx, a, w, h)
+				defer input.Close()
+				return featureclaw.Get().Node.StreamDesktop(ctx, raw, w, h, captureDesktop, input)
+			},
+		},
+	)
 }

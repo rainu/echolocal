@@ -3,13 +3,15 @@
 package settings
 
 import (
+	"strings"
+	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/display/menu"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 	"github.com/ygelfand/echolocal/internal/openclaw"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	"github.com/ygelfand/libcountertop/pkg/display/menu"
-	"github.com/ygelfand/libcountertop/pkg/say"
-	"strings"
-	"testing"
 )
 
 func TestGreetingEditorDraftExplicitSaveAndRestoreDefault(t *testing.T) {
@@ -17,9 +19,15 @@ func TestGreetingEditorDraftExplicitSaveAndRestoreDefault(t *testing.T) {
 	defer say.Use(old)
 	say.Use("de")
 	saved := []string{}
-	p := greetingPromptPageFor("", func(s string) error { saved = append(saved, s); return nil }, func() {})
+	p := greetingPromptPageFor(
+		"",
+		func(s string) error { saved = append(saved, s); return nil },
+		func() {},
+	)
 	rows, _ := p.Build()
-	if p.Title != "Begrüßungsprompt" || rows[0].Value != talk.GreetingForLanguage("de") || len(rows) != 1 || len(saved) != 0 {
+	if p.Title != "Begrüßungsprompt" || rows[0].Value != talk.GreetingForLanguage("de") ||
+		len(rows) != 1 ||
+		len(saved) != 0 {
 		t.Fatal("default editor includes device placeholders or persisted on open")
 	}
 	custom := "Sage nur guten Abend.\nDann höre zu."
@@ -54,7 +62,11 @@ func TestGreetingEditorDraftExplicitSaveAndRestoreDefault(t *testing.T) {
 }
 
 func TestConversationContextHasTwoInlinePromptsAndAtomicSave(t *testing.T) {
-	initial := clawtalk.Slot{OpenClaw: true, DeviceContextTemplate: "Original node", GreetingPrompt: "Original greeting"}
+	initial := clawtalk.Slot{
+		OpenClaw:              true,
+		DeviceContextTemplate: "Original node",
+		GreetingPrompt:        "Original greeting",
+	}
 	writes := 0
 	saved := initial
 	render := func(s string) (string, error) { return s, openclaw.ValidateDeviceContextTemplate(s) }
@@ -80,7 +92,8 @@ func TestConversationContextHasTwoInlinePromptsAndAtomicSave(t *testing.T) {
 		return result
 	}
 	f := fields()
-	if len(f) != 2 || f[0].Label != greetingPromptTitle() || f[1].Label != promptText("title") || f[1].Open != nil {
+	if len(f) != 2 || f[0].Label != greetingPromptTitle() || f[1].Label != promptText("title") ||
+		f[1].Open != nil {
 		t.Fatal("prompts not separate inline fields")
 	}
 	f[0].Save("New greeting")
@@ -89,7 +102,8 @@ func TestConversationContextHasTwoInlinePromptsAndAtomicSave(t *testing.T) {
 		t.Fatal("draft writes immediately")
 	}
 	p.Actions[1].Do()
-	if writes != 1 || saved.DeviceContextTemplate != "New node" || saved.GreetingPrompt != "New greeting" {
+	if writes != 1 || saved.DeviceContextTemplate != "New node" ||
+		saved.GreetingPrompt != "New greeting" {
 		t.Fatal("save not one combined transaction")
 	}
 	f = fields()

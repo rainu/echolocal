@@ -20,7 +20,8 @@ func TestCaptionCacheBoundedIsolatedAndCopied(t *testing.T) {
 	log.Append(7, "user", "retired", "old")
 	log.Append(8, "tool", "hidden", "tool")
 	log.Append(8, "user", "duplicate", calls[5].Entries[0].ID)
-	if len(log.Snapshot()[5].Entries) != 32 || log.Snapshot()[5].Entries[31].Text != "synthetic text" {
+	if len(log.Snapshot()[5].Entries) != 32 ||
+		log.Snapshot()[5].Entries[31].Text != "synthetic text" {
 		t.Fatal("old/invalid/duplicate caption accepted")
 	}
 	calls[5].Entries[0].Text = "changed"

@@ -87,12 +87,23 @@ func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	h := http.Header{"Content-Type": {t.kind}, "Accept-Ranges": {"bytes"}}
 	if start < 0 || start >= t.size || end < start {
-		return &http.Response{StatusCode: 416, Header: h, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+		return &http.Response{
+			StatusCode: 416,
+			Header:     h,
+			Body:       io.NopCloser(strings.NewReader("")),
+			Request:    r,
+		}, nil
 	}
 	n := end - start + 1
 	h.Set("Content-Length", strconv.FormatInt(n, 10))
 	if status == 206 {
 		h.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, t.size))
 	}
-	return &http.Response{StatusCode: status, Header: h, Body: io.NopCloser(io.NewSectionReader(t.file, start, n)), ContentLength: n, Request: r}, nil
+	return &http.Response{
+		StatusCode:    status,
+		Header:        h,
+		Body:          io.NopCloser(io.NewSectionReader(t.file, start, n)),
+		ContentLength: n,
+		Request:       r,
+	}, nil
 }

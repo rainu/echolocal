@@ -3,13 +3,14 @@ package openclaw
 import (
 	"context"
 	"encoding/json"
-	"github.com/gorilla/websocket"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestNodeInvokeLargeMediaUsesBoundedResultLane(t *testing.T) {
@@ -25,7 +26,9 @@ func TestNodeInvokeLargeMediaUsesBoundedResultLane(t *testing.T) {
 			return
 		}
 		received <- f
-		_ = ws.WriteJSON(map[string]any{"type": "res", "id": f["id"], "ok": true, "payload": map[string]any{}})
+		_ = ws.WriteJSON(
+			map[string]any{"type": "res", "id": f["id"], "ok": true, "payload": map[string]any{}},
+		)
 		time.Sleep(50 * time.Millisecond)
 	}))
 	defer server.Close()
@@ -43,14 +46,28 @@ func TestNodeInvokeLargeMediaUsesBoundedResultLane(t *testing.T) {
 		}
 	}()
 	a := NewNodeAccess(filepath.Join(t.TempDir(), "grants"))
-	if err := a.Register(NodeOperation{Command: "device.info", Group: "state", Run: func(context.Context, json.RawMessage) (any, error) {
-		return map[string]string{"version": strings.Repeat("synthetic", 40000)}, nil
-	}}); err != nil {
+	if err := a.Register(
+		NodeOperation{
+			Command: "device.info",
+			Group:   "state",
+			Run: func(context.Context, json.RawMessage) (any, error) {
+				return map[string]string{"version": strings.Repeat("synthetic", 40000)}, nil
+			},
+		},
+	); err != nil {
 		t.Fatal(err)
 	}
 	c := NewNode(filepath.Join(t.TempDir(), "identity"), "test", NodeMetadata{})
 	c.AttachNodeAccess(a)
-	payload, _ := json.Marshal(map[string]any{"id": "invoke-test", "nodeId": "node-test", "command": "device.info", "paramsJSON": "{}", "timeoutMs": 1000})
+	payload, _ := json.Marshal(
+		map[string]any{
+			"id":         "invoke-test",
+			"nodeId":     "node-test",
+			"command":    "device.info",
+			"paramsJSON": "{}",
+			"timeoutMs":  1000,
+		},
+	)
 	c.nodeEvent(context.Background(), r, frame{Event: "node.invoke.request", Payload: payload})
 	select {
 	case f := <-received:
@@ -61,7 +78,8 @@ func TestNodeInvokeLargeMediaUsesBoundedResultLane(t *testing.T) {
 		if len(p["payloadJSON"].(string)) <= 128*1024 {
 			t.Fatal("test did not exercise a large result")
 		}
-		if p["id"] != "invoke-test" || p["ok"] != true || !strings.Contains(p["payloadJSON"].(string), "synthetic") {
+		if p["id"] != "invoke-test" || p["ok"] != true ||
+			!strings.Contains(p["payloadJSON"].(string), "synthetic") {
 			t.Fatal("incorrect result envelope")
 		}
 	case <-time.After(2 * time.Second):
@@ -71,10 +89,20 @@ func TestNodeInvokeLargeMediaUsesBoundedResultLane(t *testing.T) {
 
 func TestOrdinaryRPCDoesNotInheritMediaBudget(t *testing.T) {
 	r := &rpcLink{}
-	if err := r.call(context.Background(), "talk.client.create", strings.Repeat("x", 129*1024), nil); err == nil || err.Error() != "rpc_invalid_params" {
+	if err := r.call(
+		context.Background(),
+		"talk.client.create",
+		strings.Repeat("x", 129*1024),
+		nil,
+	); err == nil ||
+		err.Error() != "rpc_invalid_params" {
 		t.Fatal("ordinary RPC limit widened", err)
 	}
-	if err := r.nodeResult(context.Background(), strings.Repeat("x", 10*1024*1024)); err == nil || err.Error() != "rpc_invalid_params" {
+	if err := r.nodeResult(
+		context.Background(),
+		strings.Repeat("x", 10*1024*1024),
+	); err == nil ||
+		err.Error() != "rpc_invalid_params" {
 		t.Fatal("media lane unbounded", err)
 	}
 }

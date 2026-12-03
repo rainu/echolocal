@@ -11,14 +11,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ygelfand/echolocal/internal/board"
-	"github.com/ygelfand/echolocal/internal/feature/actions"
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	esphome "github.com/ygelfand/go-esphome-device"
 	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
 	setting "github.com/ygelfand/libcountertop/pkg/settings"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/board"
+	"github.com/ygelfand/echolocal/internal/feature/actions"
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 type talkSurfaceSettings struct{ value schema.Frontend }
@@ -34,7 +35,12 @@ type talkSurfaceActions struct {
 func (*talkSurfaceActions) Listen(func(esphome.State)) func()   { return func() {} }
 func (*talkSurfaceActions) States() []esphome.State             { return nil }
 func (*talkSurfaceActions) Descriptions() []esphome.Description { return nil }
-func (*talkSurfaceActions) Press(string) error                  { return errors.New("not supported") }
+
+func (*talkSurfaceActions) Press(
+	string,
+) error {
+	return errors.New("not supported")
+}
 func (s *talkSurfaceActions) Actions() []esphome.Action {
 	out := []esphome.Action{}
 	for _, a := range s.all {
@@ -66,8 +72,13 @@ func TestTransferSurfaceValidationAndOwnerAuthentication(t *testing.T) {
 		t.Fatal("native action missing")
 	}
 	states := &talkSurfaceActions{all: all}
-	owner := webapi.New(webapi.Options{Settings: &talkSurfaceSettings{schema.Frontend{Password: "synthetic-owner"}},
-		Registry: &setting.Registry{}, Device: func() webapi.Device { return webapi.Device{Name: "synthetic"} }, States: states}).Handler()
+	owner := webapi.New(webapi.Options{
+		Settings: &talkSurfaceSettings{schema.Frontend{Password: "synthetic-owner"}},
+		Registry: &setting.Registry{},
+		Device:   func() webapi.Device { return webapi.Device{Name: "synthetic"} },
+		States:   states,
+	}).
+		Handler()
 	node := connection.NewNodeAccess(filepath.Join(t.TempDir(), "grants"))
 	registerNodeTalk(node)
 	for _, tc := range []struct{ id, want string }{
@@ -86,7 +97,11 @@ func TestTransferSurfaceValidationAndOwnerAuthentication(t *testing.T) {
 			t.Fatal("node", nodeErr)
 		}
 		body, _ := json.Marshal(map[string]any{"args": map[string]string{"session_id": tc.id}})
-		req := httptest.NewRequest("POST", "https://device.invalid/api/v1/actions/openclaw_talk_transfer", strings.NewReader(string(body)))
+		req := httptest.NewRequest(
+			"POST",
+			"https://device.invalid/api/v1/actions/openclaw_talk_transfer",
+			strings.NewReader(string(body)),
+		)
 		req.SetBasicAuth("owner", "synthetic-owner")
 		response := httptest.NewRecorder()
 		owner.ServeHTTP(response, req)
@@ -99,7 +114,11 @@ func TestTransferSurfaceValidationAndOwnerAuthentication(t *testing.T) {
 		{"GET", "/actions", ""}, {"POST", "/actions/openclaw_talk_transfer", `{"args":{"session_id":"agent:test:next"}}`},
 		{"POST", "/actions/openclaw_sessions", `{"args":{}}`}, {"POST", "/actions/openclaw_talk_status", `{"args":{}}`},
 	} {
-		req := httptest.NewRequest(operation.method, "https://device.invalid/api/v1"+operation.path, strings.NewReader(operation.body))
+		req := httptest.NewRequest(
+			operation.method,
+			"https://device.invalid/api/v1"+operation.path,
+			strings.NewReader(operation.body),
+		)
 		response := httptest.NewRecorder()
 		owner.ServeHTTP(response, req)
 		if response.Code != 401 {
@@ -112,7 +131,12 @@ func TestTransferSurfaceValidationAndOwnerAuthentication(t *testing.T) {
 	if err := node.SetGrants(map[string]bool{"talk": false}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := node.Execute(context.Background(), "echolocal.talk.transfer", []byte(`{"sessionId":"agent:test:next"}`)); err == nil || err.Error() != "permission_denied" {
+	if _, err := node.Execute(
+		context.Background(),
+		"echolocal.talk.transfer",
+		[]byte(`{"sessionId":"agent:test:next"}`),
+	); err == nil ||
+		err.Error() != "permission_denied" {
 		t.Fatal("Node grant bypass", err)
 	}
 }

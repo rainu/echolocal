@@ -32,7 +32,9 @@ func TestYouTubeNativeFailureCategories(t *testing.T) {
 		noCode := youtubeFailureText("No activation code received. Try again.")
 		load := youtubeFailureText("YouTube could not load. Check the network and try again.")
 		browser := youtubeFailureText("Could not open YouTube. Try again.")
-		unknown := youtubeFailureText("YouTube sign-in status could not be confirmed. Check again; your saved sign-in is unchanged.")
+		unknown := youtubeFailureText(
+			"YouTube sign-in status could not be confirmed. Check again; your saved sign-in is unchanged.",
+		)
 		if unknown != youtubeText("status_unknown") || unknown == load || unknown == browser {
 			t.Fatal("unclear status confused with a loading or browser failure", lang)
 		}

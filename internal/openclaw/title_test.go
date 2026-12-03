@@ -23,7 +23,11 @@ func TestSessionTitleMetadataPrecedenceAndSanitization(t *testing.T) {
 			t.Fatalf("%q != %q", got, c.want)
 		}
 	}
-	if got := sessionTitle("agent:test:one", strings.Repeat("界", 900)); utf8.RuneCountInString(got) != 512 || !strings.HasSuffix(got, "…") {
+	if got := sessionTitle(
+		"agent:test:one",
+		strings.Repeat("界", 900),
+	); utf8.RuneCountInString(got) != 512 ||
+		!strings.HasSuffix(got, "…") {
 		t.Fatal("unbounded title")
 	}
 }

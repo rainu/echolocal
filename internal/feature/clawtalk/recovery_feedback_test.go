@@ -183,7 +183,8 @@ func TestRecoveryFailureCueAndExplicitStopAreDifferent(t *testing.T) {
 			if stop {
 				want = 0
 			}
-			if countCue(events, "recovery-failure") != want || countCue(events, "recovery-ready") != 0 {
+			if countCue(events, "recovery-failure") != want ||
+				countCue(events, "recovery-ready") != 0 {
 				t.Fatal(events)
 			}
 		})

@@ -44,7 +44,12 @@ func (b *TalkBinding) SubscribeTalk() (<-chan TalkEvent, func(), error) {
 	}
 	return b.link.subscribe()
 }
-func (b *TalkBinding) ExchangeOffer(ctx context.Context, launch TalkLaunch, offer string) (string, error) {
+
+func (b *TalkBinding) ExchangeOffer(
+	ctx context.Context,
+	launch TalkLaunch,
+	offer string,
+) (string, error) {
 	if !b.current() || launch.owner != b.link {
 		return "", errors.New("talk_connection_changed")
 	}

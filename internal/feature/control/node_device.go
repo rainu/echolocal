@@ -11,12 +11,13 @@ import (
 	"strings"
 	"syscall"
 
+	"time"
+
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/feature/message"
 	"github.com/ygelfand/echolocal/internal/feature/mute"
 	"github.com/ygelfand/echolocal/internal/layout"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	"time"
 )
 
 func registerNodeDevice(a *connection.NodeAccess) {
@@ -40,7 +41,11 @@ func registerNodeDevice(a *connection.NodeAccess) {
 		if syscall.Statfs(layout.StateDir, &st) == nil {
 			total := uint64(st.Blocks) * uint64(st.Bsize)
 			free := uint64(st.Bavail) * uint64(st.Bsize)
-			out["storage"] = map[string]uint64{"totalBytes": total, "freeBytes": free, "usedBytes": total - free}
+			out["storage"] = map[string]uint64{
+				"totalBytes": total,
+				"freeBytes":  free,
+				"usedBytes":  total - free,
+			}
 		}
 		return out, nil
 	})
@@ -62,7 +67,11 @@ func registerNodeDevice(a *connection.NodeAccess) {
 			}
 			total, avail := vals["MemTotal:"], vals["MemAvailable:"]
 			if total > 0 && avail <= total {
-				out["memory"] = map[string]any{"totalRamBytes": total, "availableRamBytes": avail, "usedRamBytes": total - avail}
+				out["memory"] = map[string]any{
+					"totalRamBytes":     total,
+					"availableRamBytes": avail,
+					"usedRamBytes":      total - avail,
+				}
 			}
 		}
 		return out, nil

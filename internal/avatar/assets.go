@@ -43,7 +43,9 @@ func cleanLabel(s string) string {
 	return strings.TrimSpace(string(r))
 }
 func glbDocument(data []byte, limit int) (map[string]json.RawMessage, error) {
-	if len(data) < 28 || len(data) > limit || string(data[:4]) != "glTF" || binary.LittleEndian.Uint32(data[4:]) != 2 || int(binary.LittleEndian.Uint32(data[8:])) != len(data) {
+	if len(data) < 28 || len(data) > limit || string(data[:4]) != "glTF" ||
+		binary.LittleEndian.Uint32(data[4:]) != 2 ||
+		int(binary.LittleEndian.Uint32(data[8:])) != len(data) {
 		return nil, errors.New("invalid GLB header or size")
 	}
 	n := int(binary.LittleEndian.Uint32(data[12:]))
@@ -103,7 +105,12 @@ func PrepareAssets(model, motion []byte) (AssetSet, error) {
 	} else {
 		return AssetSet{}, errors.New("VRM extension required")
 	}
-	a := AssetSet{Version: 1, Model: fmt.Sprintf("%x", sha256.Sum256(model)), Name: cleanLabel(name), Credit: cleanLabel(credit)}
+	a := AssetSet{
+		Version: 1,
+		Model:   fmt.Sprintf("%x", sha256.Sum256(model)),
+		Name:    cleanLabel(name),
+		Credit:  cleanLabel(credit),
+	}
 	if len(motion) > 0 {
 		d, err := glbDocument(motion, MaxMotionBytes)
 		if err != nil {

@@ -18,12 +18,14 @@ func TestGreetingUsesExplicitSpeakableContractWithoutIdentityOrFakeUser(t *testi
 		if model == "gpt-live-1" && event["type"] != "session.commentary.append" {
 			t.Fatal("public greeting is not speakable")
 		}
-		if model != "gpt-live-1" && (event["type"] != "session.context.append" || event["channel"] != "speakable") {
+		if model != "gpt-live-1" &&
+			(event["type"] != "session.context.append" || event["channel"] != "speakable") {
 			t.Fatal("legacy greeting is not speakable")
 		}
 	}
 	for _, lang := range []string{"en", "de", "it", "vi"} {
-		if GreetingForLanguage(lang) == "" || GreetingForLanguage(lang) != GreetingForLanguage(lang+"-XX") {
+		if GreetingForLanguage(lang) == "" ||
+			GreetingForLanguage(lang) != GreetingForLanguage(lang+"-XX") {
 			t.Fatal("missing language fallback", lang)
 		}
 	}

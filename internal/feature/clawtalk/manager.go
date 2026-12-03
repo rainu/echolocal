@@ -5,6 +5,13 @@ package clawtalk
 import (
 	"context"
 	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/board"
 	"github.com/ygelfand/echolocal/internal/component"
@@ -16,11 +23,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/layout"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
-	"github.com/ygelfand/libcountertop/pkg/say"
-	"strings"
-	"sync"
-	"time"
 )
 
 type Manager struct {
@@ -49,7 +51,11 @@ type Manager struct {
 }
 
 var Get = sync.OnceValue(func() *Manager {
-	m := &Manager{Store: load(layout.StateDir + "/openclaw-assistants.json"), Controller: talk.New(), ctx: context.Background()}
+	m := &Manager{
+		Store:      load(layout.StateDir + "/openclaw-assistants.json"),
+		Controller: talk.New(),
+		ctx:        context.Background(),
+	}
 	m.lifecycle = newLifecycleExposure(func(e sharedcomponent.Event) { component.Fire.Emit(e) })
 	m.Controller.ActiveChanged = m.lifecycle.changed
 	mute.Get().Changed.Listen(m.SetMuted)
@@ -58,7 +64,12 @@ var Get = sync.OnceValue(func() *Manager {
 
 func init() {
 	mictest.PauseWhen(func() bool { return Get().Busy() })
-	component.Register(sharedcomponent.Device, Get, sharedcomponent.Order(33), component.Needs(board.Panel))
+	component.Register(
+		sharedcomponent.Device,
+		Get,
+		sharedcomponent.Order(33),
+		component.Needs(board.Panel),
+	)
 }
 func (m *Manager) Name() string { return "openclaw talk" }
 func (m *Manager) Run(ctx context.Context) error {
@@ -69,6 +80,7 @@ func (m *Manager) Run(ctx context.Context) error {
 	m.Controller.Stop()
 	return nil
 }
+
 func (m *Manager) Busy() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.active || m.transfer != nil }
 func (m *Manager) Stop() bool {
 	m.mu.Lock()
@@ -121,7 +133,8 @@ func (m *Manager) Route(slot int, haBusy bool) bool {
 // It exposes neither target configuration nor operator credentials.
 func (m *Manager) StartOwned(slot int, haBusy bool) (uint64, error) {
 	m.mu.Lock()
-	if mictest.Active() || slot < 0 || slot > 1 || m.active || m.transfer != nil || haBusy || !m.Store.Get(slot).OpenClaw {
+	if mictest.Active() || slot < 0 || slot > 1 || m.active || m.transfer != nil || haBusy ||
+		!m.Store.Get(slot).OpenClaw {
 		m.mu.Unlock()
 		return 0, errors.New("talk_unavailable")
 	}
@@ -160,17 +173,39 @@ func (m *Manager) StopOwned(generation uint64) bool {
 	m.cancel()
 	return true
 }
-func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot int, generation uint64, selected *Slot, launch *automationLaunch) {
+
+func (m *Manager) activate(
+	ctx context.Context,
+	cancel context.CancelFunc,
+	slot int,
+	generation uint64,
+	selected *Slot,
+	launch *automationLaunch,
+) {
 	startErr := errors.New("talk_start_failed")
 	defer func() { launch.notify(startErr) }()
 	defer cancel()
 	defer func() {
 		status := m.Status()
-		m.history.Add(talk.ActivationReport{EndedAtMS: time.Now().UnixMilli(), State: status.State, Transport: status.Transport, Captured: status.Captured, InputDropped: status.InputDropped, Decoded: status.Decoded, PlayoutDropped: status.PlayoutDropped, SpeakerUnderruns: status.SpeakerUnderruns, MaxReceiveGapMS: status.MaxReceiveGapMS, MaxPlayoutGapMS: status.MaxPlayoutGapMS})
+		m.history.Add(
+			talk.ActivationReport{
+				EndedAtMS:        time.Now().UnixMilli(),
+				State:            status.State,
+				Transport:        status.Transport,
+				Captured:         status.Captured,
+				InputDropped:     status.InputDropped,
+				Decoded:          status.Decoded,
+				PlayoutDropped:   status.PlayoutDropped,
+				SpeakerUnderruns: status.SpeakerUnderruns,
+				MaxReceiveGapMS:  status.MaxReceiveGapMS,
+				MaxPlayoutGapMS:  status.MaxPlayoutGapMS,
+			},
+		)
 		m.mu.Lock()
 		// Natural end/provider failure while waiting for confirmation cancels
 		// the pending command. Only the deliberate retirement keeps it alive.
-		if m.transfer != nil && m.transfer.generation == generation && m.transferState != "opening" {
+		if m.transfer != nil && m.transfer.generation == generation &&
+			m.transferState != "opening" {
 			m.transfer.cancel()
 		}
 		m.active = false
@@ -188,15 +223,16 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 		return
 	}
 	// One speaker claim owns this entire activation. Preemption ends Talk.
-	claim := speaker.Sound().Claim("openclaw-talk", func(claimCtx context.Context, _ *speaker.Player) error {
-		select {
-		case <-claimCtx.Done():
-			// A retiring claim must never cancel the next activation.
-			cancel()
-		case <-ctx.Done():
-		}
-		return nil
-	})
+	claim := speaker.Sound().
+		Claim("openclaw-talk", func(claimCtx context.Context, _ *speaker.Player) error {
+			select {
+			case <-claimCtx.Done():
+				// A retiring claim must never cancel the next activation.
+				cancel()
+			case <-ctx.Done():
+			}
+			return nil
+		})
 	_ = claim
 	sink := &deviceFeedback{progressChoice: m.Store.Get(slot).ProgressTone}
 	feedback := beginFeedback(ctx, sink, 900*time.Millisecond)
@@ -251,7 +287,9 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 		}
 		return
 	}
-	deviceContext, err := claw.Get().Node.ConversationDeviceContextWithTemplate(v.DeviceContextTemplate)
+	deviceContext, err := claw.Get().Node.ConversationDeviceContextWithTemplate(
+		v.DeviceContextTemplate,
+	)
 	if err != nil {
 		if ctx.Err() == nil {
 			m.setError()
@@ -297,7 +335,8 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 		owned := func(fn func()) {
 			m.mu.Lock()
 			defer m.mu.Unlock()
-			if m.active && m.generation == generation && m.lastBackend == b && attempt.Err() == nil {
+			if m.active && m.generation == generation && m.lastBackend == b &&
+				attempt.Err() == nil {
 				fn()
 			}
 		}
@@ -359,7 +398,9 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 		if b != nil {
 			reason = b.Diagnostics().Reason
 		}
-		if strings.HasPrefix(reason, "rpc_") || reason == "talk_connection_changed" || reason == "talk_control_unavailable" || reason == "control_stream_closed" {
+		if strings.HasPrefix(reason, "rpc_") || reason == "talk_connection_changed" ||
+			reason == "talk_control_unavailable" ||
+			reason == "control_stream_closed" {
 			startErr = errors.New("talk_connection_unavailable")
 		}
 		if ctx.Err() != nil {
@@ -404,7 +445,9 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 			if activityPage != nil {
 				activityPage.TickActivity(time.Now(), activity.Working)
 			}
-			if dirty || turn != previousTurn || state != previousState || live != previousMic || activity != previousActivity || title != previousTitle {
+			if dirty || turn != previousTurn || state != previousState || live != previousMic ||
+				activity != previousActivity ||
+				title != previousTitle {
 				previousTitle = title
 				previousTurn = turn
 				previousActivity = activity
@@ -414,6 +457,7 @@ func (m *Manager) activate(ctx context.Context, cancel context.CancelFunc, slot 
 		}
 	}
 }
+
 func (m *Manager) setError() { m.mu.Lock(); m.error = true; m.mu.Unlock(); shellfeature.Get().Redraw() }
 func (m *Manager) state() talk.State {
 	m.mu.Lock()
@@ -483,11 +527,20 @@ type Status struct {
 
 func (m *Manager) Status() Status {
 	m.mu.Lock()
-	active, b, a, renderer := m.active || m.transfer != nil, m.lastBackend, m.lastAudio, m.avatarRenderer
+	active, b, a, renderer := m.active ||
+		m.transfer != nil, m.lastBackend, m.lastAudio, m.avatarRenderer
 	transferState, transferReason := m.transferState, m.transferReason
 	recovery := m.recovery
 	m.mu.Unlock()
-	out := Status{TurnIndicator: m.turnIndicator(), AgentActivity: m.agentActivity(), State: m.state(), Active: active, Transfer: transferState, TransferReason: transferReason, Recent: m.history.Snapshot()}
+	out := Status{
+		TurnIndicator:  m.turnIndicator(),
+		AgentActivity:  m.agentActivity(),
+		State:          m.state(),
+		Active:         active,
+		Transfer:       transferState,
+		TransferReason: transferReason,
+		Recent:         m.history.Snapshot(),
+	}
 	if recovery != nil {
 		out.Recovery = recovery.Status()
 	}

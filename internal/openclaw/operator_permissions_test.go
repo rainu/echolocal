@@ -1,12 +1,13 @@
 package openclaw
 
 import (
-	"github.com/gorilla/websocket"
 	"os"
 	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestOperatorDefaultsMigrationAndPersistence(t *testing.T) {
@@ -34,10 +35,14 @@ func TestOperatorDefaultsMigrationAndPersistence(t *testing.T) {
 		if !reflect.DeepEqual(c.RequestedOperatorScopes(), scopes) {
 			t.Fatal("selection lost")
 		}
-		if !reflect.DeepEqual(c.saved.Private, key) || c.saved.Bootstrap != "synthetic" || !c.saved.Talk {
+		if !reflect.DeepEqual(c.saved.Private, key) || c.saved.Bootstrap != "synthetic" ||
+			!c.saved.Talk {
 			t.Fatal("identity/auth/talk changed")
 		}
-		if got := connectParams(c.saved, "nonce", 123, "test")["scopes"]; !reflect.DeepEqual(got, scopes) {
+		if got := connectParams(c.saved, "nonce", 123, "test")["scopes"]; !reflect.DeepEqual(
+			got,
+			scopes,
+		) {
 			t.Fatal("handshake mismatch", got)
 		}
 	}
@@ -62,7 +67,22 @@ func TestOperatorReauthenticationAndActiveGrants(t *testing.T) {
 	srv, endpoint := server(t, func(conn *websocket.Conn) {
 		req := challenge(conn)
 		scopes := req["params"].(map[string]any)["scopes"]
-		conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": true, "payload": map[string]any{"type": "hello-ok", "protocol": Protocol, "auth": map[string]any{"role": "operator", "scopes": scopes, "deviceToken": "synthetic-device-token"}}})
+		conn.WriteJSON(
+			map[string]any{
+				"type": "res",
+				"id":   req["id"],
+				"ok":   true,
+				"payload": map[string]any{
+					"type":     "hello-ok",
+					"protocol": Protocol,
+					"auth": map[string]any{
+						"role":        "operator",
+						"scopes":      scopes,
+						"deviceToken": "synthetic-device-token",
+					},
+				},
+			},
+		)
 		var ignored any
 		conn.ReadJSON(&ignored)
 	})
@@ -98,7 +118,17 @@ func TestOperatorUpgradePendingApprovalAndRetry(t *testing.T) {
 	srv, endpoint := server(t, func(conn *websocket.Conn) {
 		req := challenge(conn)
 		if !approved.Load() {
-			conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": false, "error": map[string]any{"code": "NOT_PAIRED", "details": map[string]any{"code": "PAIRING_REQUIRED"}}})
+			conn.WriteJSON(
+				map[string]any{
+					"type": "res",
+					"id":   req["id"],
+					"ok":   false,
+					"error": map[string]any{
+						"code":    "NOT_PAIRED",
+						"details": map[string]any{"code": "PAIRING_REQUIRED"},
+					},
+				},
+			)
 			return
 		}
 		hello(conn, req)
@@ -147,14 +177,37 @@ func TestOperatorLiveScopeUpgradeProtocol(t *testing.T) {
 				p := req["params"].(map[string]any)
 				n := attempts.Add(1)
 				if n == 1 {
-					conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": false, "error": map[string]any{"details": map[string]any{"code": "AUTH_SCOPE_MISMATCH"}}})
+					conn.WriteJSON(
+						map[string]any{
+							"type": "res",
+							"id":   req["id"],
+							"ok":   false,
+							"error": map[string]any{
+								"details": map[string]any{"code": "AUTH_SCOPE_MISMATCH"},
+							},
+						},
+					)
 					return
 				}
 				if n == 2 {
 					if len(p["scopes"].([]any)) != 0 {
 						t.Error("upgrade fallback retained authority")
 					}
-					conn.WriteJSON(map[string]any{"type": "res", "id": req["id"], "ok": true, "payload": map[string]any{"type": "hello-ok", "protocol": Protocol, "auth": map[string]any{"role": "operator", "scopes": []string{}}}})
+					conn.WriteJSON(
+						map[string]any{
+							"type": "res",
+							"id":   req["id"],
+							"ok":   true,
+							"payload": map[string]any{
+								"type":     "hello-ok",
+								"protocol": Protocol,
+								"auth": map[string]any{
+									"role":   "operator",
+									"scopes": []string{},
+								},
+							},
+						},
+					)
 					var call map[string]any
 					conn.ReadJSON(&call)
 					if len(call["params"].(map[string]any)["scopes"].([]any)) > 8 {
@@ -163,17 +216,36 @@ func TestOperatorLiveScopeUpgradeProtocol(t *testing.T) {
 					if call["method"] != "device.scopes.requestUpgrade" {
 						t.Error("wrong upgrade method")
 					}
-					conn.WriteJSON(map[string]any{"type": "res", "id": call["id"], "ok": true, "payload": map[string]any{"requestId": "synthetic-upgrade"}})
+					conn.WriteJSON(
+						map[string]any{
+							"type":    "res",
+							"id":      call["id"],
+							"ok":      true,
+							"payload": map[string]any{"requestId": "synthetic-upgrade"},
+						},
+					)
 					conn.ReadJSON(&call)
 					if call["method"] != "device.scopes.waitUpgrade" {
 						t.Error("wrong wait method")
 					}
-					conn.WriteJSON(map[string]any{"type": "res", "id": call["id"], "ok": true, "payload": map[string]any{"status": decision, "deviceToken": "synthetic-upgraded-token", "scopes": SupportedOperatorScopes()}})
+					conn.WriteJSON(
+						map[string]any{
+							"type": "res",
+							"id":   call["id"],
+							"ok":   true,
+							"payload": map[string]any{
+								"status":      decision,
+								"deviceToken": "synthetic-upgraded-token",
+								"scopes":      SupportedOperatorScopes(),
+							},
+						},
+					)
 					var ignored any
 					conn.ReadJSON(&ignored)
 					return
 				}
-				if p["auth"].(map[string]any)["token"] != "synthetic-upgraded-token" || len(p["scopes"].([]any)) != len(SupportedOperatorScopes()) {
+				if p["auth"].(map[string]any)["token"] != "synthetic-upgraded-token" ||
+					len(p["scopes"].([]any)) != len(SupportedOperatorScopes()) {
 					t.Error("approved handshake wrong")
 				}
 				hello(conn, req)
@@ -211,7 +283,8 @@ func TestOperatorLiveScopeUpgradeProtocol(t *testing.T) {
 					t.Fatal("rejection left active grants")
 				}
 			}
-			if !reflect.DeepEqual(key, c.saved.Private) || !reflect.DeepEqual(c.RequestedOperatorScopes(), SupportedOperatorScopes()) {
+			if !reflect.DeepEqual(key, c.saved.Private) ||
+				!reflect.DeepEqual(c.RequestedOperatorScopes(), SupportedOperatorScopes()) {
 				t.Fatal("upgrade reset identity or selection")
 			}
 		})

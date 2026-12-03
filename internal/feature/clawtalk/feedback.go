@@ -27,7 +27,13 @@ type setupFeedback struct {
 func beginFeedback(ctx context.Context, sink feedbackSink, interval time.Duration) *setupFeedback {
 	return beginFeedbackCue(ctx, sink, interval, "ack")
 }
-func beginFeedbackCue(ctx context.Context, sink feedbackSink, interval time.Duration, first string) *setupFeedback {
+
+func beginFeedbackCue(
+	ctx context.Context,
+	sink feedbackSink,
+	interval time.Duration,
+	first string,
+) *setupFeedback {
 	loop, cancel := context.WithCancel(ctx)
 	f := &setupFeedback{sink: sink, cancel: cancel, done: make(chan struct{})}
 	// The first cue precedes the associated connection work.

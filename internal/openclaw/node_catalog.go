@@ -54,7 +54,10 @@ func (a *NodeAccess) Tools() []NodeTool {
 		if !a.granted(op.Group) || op.Description == "" || op.Parameters == nil {
 			continue
 		}
-		out = append(out, NodeTool{"echolocal", toolName(op.Command), op.Description, op.Parameters, op.Command})
+		out = append(
+			out,
+			NodeTool{"echolocal", toolName(op.Command), op.Description, op.Parameters, op.Command},
+		)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Command < out[j].Command })
 	raw, _ := json.Marshal(out)

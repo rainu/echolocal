@@ -51,11 +51,23 @@ func Start(pic photos.Picture, area func() ui.Rect) (idleview.VideoSession, erro
 		},
 	})
 	p := urlplayer.New(urlplayer.Options{
-		Output: playout.NewSilent(screen), Screen: true, HTTP: client, Native: nativeDecoder(),
+		Output:   playout.NewSilent(screen),
+		Screen:   true,
+		HTTP:     client,
+		Native:   nativeDecoder(),
 		Target:   func() playback.Target { return video.Target(display.Get(), component.Board().MaxFPS) },
 		Resample: func(from int) func([]int16) []int16 { return resample.NewRational(from, 48000, 2).Run },
 	})
-	if err = p.Load(cast.Media{ContentID: target, ContentType: pic.MIME, StreamType: cast.StreamBuffered, Metadata: cast.Metadata{Title: "Feed saver video"}}, 0, true); err != nil {
+	if err = p.Load(
+		cast.Media{
+			ContentID:   target,
+			ContentType: pic.MIME,
+			StreamType:  cast.StreamBuffered,
+			Metadata:    cast.Metadata{Title: "Feed saver video"},
+		},
+		0,
+		true,
+	); err != nil {
 		return nil, err
 	}
 	scope := p.ScopeFor(target)

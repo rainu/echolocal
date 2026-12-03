@@ -6,11 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ygelfand/libcountertop/pkg/say"
 )
 
 // ConversationDeviceContext is a client-reported conversational hint, not an
@@ -58,10 +59,20 @@ func (c *Client) ConversationDeviceContextWithTemplate(template string) (string,
 	hint.Model = boundedContextLabel(hint.Model)
 	for {
 		data, _ := json.Marshal(hint)
-		values := map[string]string{"device_context": string(data), "node_id": hint.ID, "device_name": hint.Name, "device_model": hint.Model, "connected": strconv.FormatBool(hint.Connected), "commands_omitted": strconv.Itoa(hint.CommandsOmitted)}
+		values := map[string]string{
+			"device_context":   string(data),
+			"node_id":          hint.ID,
+			"device_name":      hint.Name,
+			"device_model":     hint.Model,
+			"connected":        strconv.FormatBool(hint.Connected),
+			"commands_omitted": strconv.Itoa(hint.CommandsOmitted),
+		}
 		commands, _ := json.Marshal(hint.Commands)
 		values["allowed_commands"] = string(commands)
-		context := deviceContextPlaceholder.ReplaceAllStringFunc(template, func(token string) string { return values[strings.TrimSpace(token[2:len(token)-2])] })
+		context := deviceContextPlaceholder.ReplaceAllStringFunc(
+			template,
+			func(token string) string { return values[strings.TrimSpace(token[2:len(token)-2])] },
+		)
 		if len(context) <= maxConversationDeviceContextBytes {
 			return context, nil
 		}
@@ -85,7 +96,15 @@ func boundedContextLabel(value string) string {
 }
 
 // DeviceContextPlaceholders documents the only supported substitution keys.
-var DeviceContextPlaceholders = []string{"device_context", "node_id", "device_name", "device_model", "connected", "allowed_commands", "commands_omitted"}
+var DeviceContextPlaceholders = []string{
+	"device_context",
+	"node_id",
+	"device_name",
+	"device_model",
+	"connected",
+	"allowed_commands",
+	"commands_omitted",
+}
 
 // Resolve from the selected app language both in the editor and at activation.
 // A custom saved string never passes through this default selector.
@@ -111,7 +130,8 @@ func ValidateDeviceContextTemplate(template string) error {
 	if template == "" {
 		return nil
 	}
-	if !utf8.ValidString(template) || strings.TrimSpace(template) == "" || strings.ContainsRune(template, 0) {
+	if !utf8.ValidString(template) || strings.TrimSpace(template) == "" ||
+		strings.ContainsRune(template, 0) {
 		return errors.New("talk_context_invalid")
 	}
 	if len(template) > DeviceContextMaxBytes {

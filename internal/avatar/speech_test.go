@@ -40,7 +40,12 @@ func TestIntensityChangesLivePlaybackWithoutCaptureOrRestart(t *testing.T) {
 	var starts, listens atomic.Int32
 	var level atomic.Uint64
 	level.Store(math.Float64bits(.8))
-	c := New(t.TempDir(), func() (<-chan []int16, func()) { listens.Add(1); return nil, func() {} }, func() bool { return false }, func() {})
+	c := New(
+		t.TempDir(),
+		func() (<-chan []int16, func()) { listens.Add(1); return nil, func() {} },
+		func() bool { return false },
+		func() {},
+	)
 	helper(c, "normal", &starts)
 	c.SetOutput(func() float64 { return math.Float64frombits(level.Load()) }, time.Minute)
 	c.Start()
@@ -59,7 +64,12 @@ func TestIntensityChangesLivePlaybackWithoutCaptureOrRestart(t *testing.T) {
 }
 func TestSpeechPreviewNeverCaptures(t *testing.T) {
 	var starts, listens atomic.Int32
-	c := New(t.TempDir(), func() (<-chan []int16, func()) { listens.Add(1); return nil, func() {} }, func() bool { return false }, func() {})
+	c := New(
+		t.TempDir(),
+		func() (<-chan []int16, func()) { listens.Add(1); return nil, func() {} },
+		func() bool { return false },
+		func() {},
+	)
 	helper(c, "normal", &starts)
 	c.Configure(Options{Mouth: MouthSpeechPreview, MouthIntensity: .5})
 	c.Start()

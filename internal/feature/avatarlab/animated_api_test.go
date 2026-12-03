@@ -4,11 +4,6 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
-	"github.com/gen2brain/webp"
-	"github.com/ygelfand/echolocal/internal/config"
-	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"image"
 	"image/color"
 	"net/http"
@@ -17,6 +12,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gen2brain/webp"
+	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/config"
 )
 
 func TestAnimatedOwnerSettingsRoundTrip(t *testing.T) {
@@ -28,21 +30,40 @@ func TestAnimatedOwnerSettingsRoundTrip(t *testing.T) {
 	second.SetNRGBA(0, 0, color.NRGBA{0, 255, 0, 128})
 	p := filepath.Join(root, "scene.webp")
 	var b bytes.Buffer
-	if e := webp.EncodeAll(&b, &webp.WEBP{Image: []image.Image{first, second}, Delay: []int{100, 200}}, webp.Options{Lossless: true}); e != nil {
+	if e := webp.EncodeAll(
+		&b,
+		&webp.WEBP{Image: []image.Image{first, second}, Delay: []int{100, 200}},
+		webp.Options{Lossless: true},
+	); e != nil {
 		t.Fatal(e)
 	}
 	os.WriteFile(p, b.Bytes(), 0600)
 	bad := filepath.Join(root, "bad.webp")
 	os.WriteFile(bad, b.Bytes()[:20], 0600)
 	registry := &setting.Registry{}
-	registry.Add(&setting.Controls[config.Avatar]{Table: NewTable(), Read: config.AvatarSection.Read, Save: func(row setting.Setting[config.Avatar], v string) error {
-		return setting.Store(config.AvatarSection, row, v)
-	}})
-	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
+	registry.Add(
+		&setting.Controls[config.Avatar]{
+			Table: NewTable(),
+			Read:  config.AvatarSection.Read,
+			Save: func(row setting.Setting[config.Avatar], v string) error {
+				return setting.Store(config.AvatarSection, row, v)
+			},
+		},
+	)
+	api := webapi.New(
+		webapi.Options{
+			Registry: registry,
+			Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}},
+		},
+	)
 	for _, name := range []string{"background", "foreground", "background", "foreground"} {
 		request := func(method, value string, auth bool) *httptest.ResponseRecorder {
 			data, _ := json.Marshal(map[string]string{"value": value})
-			req := httptest.NewRequest(method, "/api/v1/settings/avatar/"+name, bytes.NewReader(data))
+			req := httptest.NewRequest(
+				method,
+				"/api/v1/settings/avatar/"+name,
+				bytes.NewReader(data),
+			)
 			req.TLS = &tls.ConnectionState{}
 			if auth {
 				req.SetBasicAuth("admin", "synthetic-owner")
@@ -60,7 +81,8 @@ func TestAnimatedOwnerSettingsRoundTrip(t *testing.T) {
 		config.Use(state)
 		out := request(http.MethodGet, "", true)
 		var field setting.Field
-		if json.Unmarshal(out.Body.Bytes(), &field) != nil || field.Value != p || !strings.Contains(field.Help, "WebP") {
+		if json.Unmarshal(out.Body.Bytes(), &field) != nil || field.Value != p ||
+			!strings.Contains(field.Help, "WebP") {
 			t.Fatal("persist/metadata", name, out.Body.String())
 		}
 		if request(http.MethodPut, bad, true).Code == 200 {

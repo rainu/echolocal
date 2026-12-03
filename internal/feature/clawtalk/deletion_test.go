@@ -3,11 +3,13 @@
 package clawtalk
 
 import (
-	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
+	"testing"
+
 	"github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/say"
-	"testing"
+
+	shellfeature "github.com/ygelfand/echolocal/internal/feature/shell"
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 func TestDeleteConfirmationAndOpenDetailDoNotRetainDeletedText(t *testing.T) {

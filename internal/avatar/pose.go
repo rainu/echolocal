@@ -15,7 +15,62 @@ import (
 )
 
 // PoseBoneNames is a fixed wire catalog, not a claim that any particular rig has every bone.
-var PoseBoneNames = []string{"hips", "spine", "chest", "upperChest", "neck", "head", "leftShoulder", "leftUpperArm", "leftLowerArm", "leftHand", "rightShoulder", "rightUpperArm", "rightLowerArm", "rightHand", "leftUpperLeg", "leftLowerLeg", "leftFoot", "leftToes", "rightUpperLeg", "rightLowerLeg", "rightFoot", "rightToes", "leftThumbMetacarpal", "leftThumbProximal", "leftThumbDistal", "leftIndexProximal", "leftIndexIntermediate", "leftIndexDistal", "leftMiddleProximal", "leftMiddleIntermediate", "leftMiddleDistal", "leftRingProximal", "leftRingIntermediate", "leftRingDistal", "leftLittleProximal", "leftLittleIntermediate", "leftLittleDistal", "rightThumbMetacarpal", "rightThumbProximal", "rightThumbDistal", "rightIndexProximal", "rightIndexIntermediate", "rightIndexDistal", "rightMiddleProximal", "rightMiddleIntermediate", "rightMiddleDistal", "rightRingProximal", "rightRingIntermediate", "rightRingDistal", "rightLittleProximal", "rightLittleIntermediate", "rightLittleDistal", "leftThumbIntermediate", "rightThumbIntermediate"}
+var PoseBoneNames = []string{
+	"hips",
+	"spine",
+	"chest",
+	"upperChest",
+	"neck",
+	"head",
+	"leftShoulder",
+	"leftUpperArm",
+	"leftLowerArm",
+	"leftHand",
+	"rightShoulder",
+	"rightUpperArm",
+	"rightLowerArm",
+	"rightHand",
+	"leftUpperLeg",
+	"leftLowerLeg",
+	"leftFoot",
+	"leftToes",
+	"rightUpperLeg",
+	"rightLowerLeg",
+	"rightFoot",
+	"rightToes",
+	"leftThumbMetacarpal",
+	"leftThumbProximal",
+	"leftThumbDistal",
+	"leftIndexProximal",
+	"leftIndexIntermediate",
+	"leftIndexDistal",
+	"leftMiddleProximal",
+	"leftMiddleIntermediate",
+	"leftMiddleDistal",
+	"leftRingProximal",
+	"leftRingIntermediate",
+	"leftRingDistal",
+	"leftLittleProximal",
+	"leftLittleIntermediate",
+	"leftLittleDistal",
+	"rightThumbMetacarpal",
+	"rightThumbProximal",
+	"rightThumbDistal",
+	"rightIndexProximal",
+	"rightIndexIntermediate",
+	"rightIndexDistal",
+	"rightMiddleProximal",
+	"rightMiddleIntermediate",
+	"rightMiddleDistal",
+	"rightRingProximal",
+	"rightRingIntermediate",
+	"rightRingDistal",
+	"rightLittleProximal",
+	"rightLittleIntermediate",
+	"rightLittleDistal",
+	"leftThumbIntermediate",
+	"rightThumbIntermediate",
+}
 
 type Rotation [3]float64
 type Joint struct {
@@ -62,7 +117,8 @@ func pushPoseEdit(stack []poseEdit, edit poseEdit) []poseEdit {
 	return append(stack, edit)
 }
 func (c *Controller) recordPoseEdit(before poseEdit) {
-	if maps.Equal(before.Bones, c.pose.Rotations) && before.Name == c.pose.Name && before.Active == c.pose.Active {
+	if maps.Equal(before.Bones, c.pose.Rotations) && before.Name == c.pose.Name &&
+		before.Active == c.pose.Active {
 		return
 	}
 	if !c.pose.grouping || !c.pose.grouped {
@@ -108,7 +164,8 @@ func (c *Controller) PoseSnapshot() PoseState {
 	return s
 }
 func validPoseName(s string) bool {
-	if s == "" || s != strings.TrimSpace(s) || utf8.RuneCountInString(s) > 40 || !utf8.ValidString(s) {
+	if s == "" || s != strings.TrimSpace(s) || utf8.RuneCountInString(s) > 40 ||
+		!utf8.ValidString(s) {
 		return false
 	}
 	for _, r := range s {
@@ -141,6 +198,7 @@ func validRotations(b map[string]Rotation) bool {
 	}
 	return true
 }
+
 func (c *Controller) posePath() string { return filepath.Join(c.dir, "poses-"+c.pose.Model+".json") }
 
 type poseFile struct {
@@ -150,7 +208,12 @@ type poseFile struct {
 }
 
 func (c *Controller) loadPoses(model string) {
-	c.pose = PoseState{Model: model, Selected: -1, Rotations: map[string]Rotation{}, revision: c.pose.revision + 1}
+	c.pose = PoseState{
+		Model:     model,
+		Selected:  -1,
+		Rotations: map[string]Rotation{},
+		revision:  c.pose.revision + 1,
+	}
 	if !validDigest(model) {
 		return
 	}
@@ -168,7 +231,9 @@ func (c *Controller) loadPoses(model string) {
 	d := json.NewDecoder(io.LimitReader(f, 256<<10))
 	d.DisallowUnknownFields()
 	var extra any
-	if d.Decode(&file) != nil || d.Decode(&extra) != io.EOF || file.Version != 1 || file.Model != model || len(file.Poses) > 32 {
+	if d.Decode(&file) != nil || d.Decode(&extra) != io.EOF || file.Version != 1 ||
+		file.Model != model ||
+		len(file.Poses) > 32 {
 		c.pose.Error = "pose_read_failed"
 		c.pose.readFailed = true
 		return
@@ -419,7 +484,13 @@ func (c *Controller) poseStats(gen uint64, line string) bool {
 	var visible int
 	var extra string
 	n, e := fmt.Sscanf(line, "AVATAR_JOINT %d %f %f %d %s", &j.ID, &j.X, &j.Y, &visible, &extra)
-	if n != 4 || (e != nil && e != io.EOF) || j.ID < 0 || j.ID >= len(PoseBoneNames) || !finite(j.X) || !finite(j.Y) || math.Abs(j.X) > 1e6 || math.Abs(j.Y) > 1e6 || visible < 0 || visible > 1 {
+	if n != 4 || (e != nil && e != io.EOF) || j.ID < 0 || j.ID >= len(PoseBoneNames) ||
+		!finite(j.X) ||
+		!finite(j.Y) ||
+		math.Abs(j.X) > 1e6 ||
+		math.Abs(j.Y) > 1e6 ||
+		visible < 0 ||
+		visible > 1 {
 		return true
 	}
 	j.Visible = visible == 1

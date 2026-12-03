@@ -87,7 +87,8 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		}
 	}
 	consume := func(b toolBlock, m Message, index int, isResult bool) {
-		if b.Display != nil && !*b.Display || b.HideFromChannelProgress || b.SuppressChannelProgress {
+		if b.Display != nil && !*b.Display || b.HideFromChannelProgress ||
+			b.SuppressChannelProgress {
 			hidden[scope+"\x00"+b.callID()] = true
 			return
 		}
@@ -101,13 +102,15 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		var activity *ToolActivity
 		for i := range m.Activity {
 			a := &m.Activity[i]
-			if a.ToolCallID == id && id != "" && !a.HideFromChannelProgress && !a.SuppressChannelProgress {
+			if a.ToolCallID == id && id != "" && !a.HideFromChannelProgress &&
+				!a.SuppressChannelProgress {
 				activity = a
 				break
 			}
 		}
 		// An explicit projection (even an empty one) is authoritative for visibility.
-		if m.ActivityProvided && (activity == nil || activity.HideFromChannelProgress || activity.SuppressChannelProgress) {
+		if m.ActivityProvided &&
+			(activity == nil || activity.HideFromChannelProgress || activity.SuppressChannelProgress) {
 			return
 		}
 		if id == "" {
@@ -123,7 +126,13 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 			if name == "" {
 				name = "Tool"
 			}
-			t = &Tool{Key: key, CallID: b.callID(), Name: safeToolText(name), Title: safeToolText(name), Status: "unknown"}
+			t = &Tool{
+				Key:    key,
+				CallID: b.callID(),
+				Name:   safeToolText(name),
+				Title:  safeToolText(name),
+				Status: "unknown",
+			}
 			calls[key] = t
 			appendTool(t)
 		}
@@ -182,13 +191,32 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		}
 		if resultType(m.Role) {
 			// Older unsupported envelopes without a call/name cannot be safely paired.
-			if m.ToolCallID == "" && m.AlternateCallID == "" && m.ToolUseID == "" && m.AlternateUseID == "" && m.ToolName == "" && m.Name == "" {
+			if m.ToolCallID == "" && m.AlternateCallID == "" && m.ToolUseID == "" &&
+				m.AlternateUseID == "" &&
+				m.ToolName == "" &&
+				m.Name == "" {
 				continue
 			}
-			consume(toolBlock{ToolCallID: m.ToolCallID, AlternateCallID: m.AlternateCallID, ToolUseID: m.ToolUseID, AlternateUseID: m.AlternateUseID, Name: m.Name, ToolName: m.ToolName, Content: m.Content, IsError: m.IsError}, m, 0, true)
+			consume(
+				toolBlock{
+					ToolCallID:      m.ToolCallID,
+					AlternateCallID: m.AlternateCallID,
+					ToolUseID:       m.ToolUseID,
+					AlternateUseID:  m.AlternateUseID,
+					Name:            m.Name,
+					ToolName:        m.ToolName,
+					Content:         m.Content,
+					IsError:         m.IsError,
+				},
+				m,
+				0,
+				true,
+			)
 			continue
 		}
-		nested := m.Role == "custom" && m.CustomType == "openclaw.nested-tool.v1" && m.Display != nil && *m.Display
+		nested := m.Role == "custom" && m.CustomType == "openclaw.nested-tool.v1" &&
+			m.Display != nil &&
+			*m.Display
 		if m.Role != "assistant" && !nested {
 			continue
 		}
@@ -233,7 +261,9 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		visibleItems := map[string]bool{}
 		for _, e := range live.Events {
 			d := e.Data
-			if e.Stream != "item" || d.Kind != "tool" || d.HideFromChannelProgress || d.SuppressChannelProgress || d.Display != nil && !*d.Display {
+			if e.Stream != "item" || d.Kind != "tool" || d.HideFromChannelProgress ||
+				d.SuppressChannelProgress ||
+				d.Display != nil && !*d.Display {
 				continue
 			}
 			id := d.ToolCallID
@@ -255,7 +285,8 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 			if d.ToolCallID == "" {
 				continue
 			}
-			if d.Display != nil && !*d.Display || d.HideFromChannelProgress || d.SuppressChannelProgress {
+			if d.Display != nil && !*d.Display || d.HideFromChannelProgress ||
+				d.SuppressChannelProgress {
 				if !visibleItems[d.ToolCallID] {
 					hidden[scope+"\x00"+d.ToolCallID] = true
 				}
@@ -271,16 +302,30 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 				if title == "" {
 					title = "Tool"
 				}
-				t = &Tool{Key: key, CallID: d.ToolCallID, Name: name, Title: title, Status: "unknown"}
+				t = &Tool{
+					Key:    key,
+					CallID: d.ToolCallID,
+					Name:   name,
+					Title:  title,
+					Status: "unknown",
+				}
 				calls[key] = t
 				appendTool(t)
 			}
 			if e.Stream == "tool" {
-				if d.Phase != "start" && d.Phase != "update" && d.Phase != "result" && d.Phase != "input_delta" && d.Phase != "review" {
+				if d.Phase != "start" && d.Phase != "update" && d.Phase != "result" &&
+					d.Phase != "input_delta" &&
+					d.Phase != "review" {
 					continue
 				}
 				if t == nil {
-					t = &Tool{Key: key, CallID: d.ToolCallID, Name: safeToolText(d.Name), Title: safeToolText(d.Name), Status: "unknown"}
+					t = &Tool{
+						Key:    key,
+						CallID: d.ToolCallID,
+						Name:   safeToolText(d.Name),
+						Title:  safeToolText(d.Name),
+						Status: "unknown",
+					}
 					if t.Title == "" {
 						t.Title = "Tool"
 					}
@@ -310,7 +355,8 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 		// preserves blocked/skipped and command failures (even isError=false).
 		for _, e := range live.Events {
 			d := e.Data
-			if d.HideFromChannelProgress || d.SuppressChannelProgress || d.Display != nil && !*d.Display {
+			if d.HideFromChannelProgress || d.SuppressChannelProgress ||
+				d.Display != nil && !*d.Display {
 				continue
 			}
 			if e.Stream == "item" && d.Kind == "tool" && d.ToolCallID == "" {
@@ -325,7 +371,8 @@ func Conversation(messages []Message, inFlight json.RawMessage) []ConversationEn
 				if status == "unknown" && (d.Phase == "start" || d.Phase == "update") {
 					status = "running"
 				}
-				if (t.Status != "failed" || status != "completed") && (status != "running" || (t.Status == "running" || t.Status == "unknown")) {
+				if (t.Status != "failed" || status != "completed") &&
+					(status != "running" || (t.Status == "running" || t.Status == "unknown")) {
 					t.Status = status
 				}
 				t.Summary = safeToolText(d.Summary)
@@ -390,12 +437,26 @@ func liveToolOutput(raw json.RawMessage) string {
 
 const toolDetailLimit = 24000
 
-var secretField = regexp.MustCompile(`(?i)(password|passwd|secret|token|authorization|credential|private.?key|api.?key|cookie|pairing.?code|client.?key)`)
-var secretAssignment = regexp.MustCompile(`(?im)((?:password|passwd|secret|token|authorization|api[_-]?key|cookie|pairing[_-]?code)\s*["']?\s*[:=]\s*)[^\r\n,;]+`)
-var binaryPayload = regexp.MustCompile(`(?im)((?:base64|blob|pcm|(?:audio|image|video)_?(?:data|bytes))\s*["']?\s*[:=]\s*)[^\r\n,;]+`)
-var mediaDataURL = regexp.MustCompile(`(?i)data:(?:image|audio|video)/[^\s;,]+;base64,[A-Za-z0-9+/=_-]*`)
+var secretField = regexp.MustCompile(
+	`(?i)(password|passwd|secret|token|authorization|credential|private.?key|api.?key|cookie|pairing.?code|client.?key)`,
+)
+
+var secretAssignment = regexp.MustCompile(
+	`(?im)((?:password|passwd|secret|token|authorization|api[_-]?key|cookie|pairing[_-]?code)\s*["']?\s*[:=]\s*)[^\r\n,;]+`,
+)
+
+var binaryPayload = regexp.MustCompile(
+	`(?im)((?:base64|blob|pcm|(?:audio|image|video)_?(?:data|bytes))\s*["']?\s*[:=]\s*)[^\r\n,;]+`,
+)
+
+var mediaDataURL = regexp.MustCompile(
+	`(?i)data:(?:image|audio|video)/[^\s;,]+;base64,[A-Za-z0-9+/=_-]*`,
+)
 var bearerSecret = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*`)
-var privateKey = regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|$)`)
+
+var privateKey = regexp.MustCompile(
+	`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|$)`,
+)
 var urlSecrets = regexp.MustCompile(`(https?://)[^\s/@]+:[^\s/@]+@`)
 var urlQuery = regexp.MustCompile(`(https?://[^\s?"<>]+)\?[^\s"<>]+`)
 
@@ -421,7 +482,8 @@ func toolInput(name string, raw json.RawMessage) string {
 		return ""
 	}
 	// sessions_yield.message is private assistant context, not a chat detail.
-	if name == "sessions_yield" || strings.HasSuffix(name, ".sessions_yield") || strings.HasSuffix(name, "__sessions_yield") {
+	if name == "sessions_yield" || strings.HasSuffix(name, ".sessions_yield") ||
+		strings.HasSuffix(name, "__sessions_yield") {
 		return ""
 	}
 	var v any
@@ -438,7 +500,8 @@ func toolInput(name string, raw json.RawMessage) string {
 			out := map[string]any{}
 			for k, v := range x {
 				lower := strings.ToLower(k)
-				if strings.EqualFold(k, "base64") || strings.EqualFold(k, "blob") || strings.EqualFold(k, "pcm") {
+				if strings.EqualFold(k, "base64") || strings.EqualFold(k, "blob") ||
+					strings.EqualFold(k, "pcm") {
 					out[k] = "[binary content omitted]"
 					continue
 				}
@@ -446,7 +509,9 @@ func toolInput(name string, raw json.RawMessage) string {
 					out[k] = "[redacted]"
 					continue
 				}
-				if strings.HasPrefix(k, "__") || lower == "thinking" || lower == "reasoning" || lower == "providerreplay" || lower == "internal" {
+				if strings.HasPrefix(k, "__") || lower == "thinking" || lower == "reasoning" ||
+					lower == "providerreplay" ||
+					lower == "internal" {
 					continue
 				}
 				out[k] = clean(v, depth+1)
@@ -491,7 +556,8 @@ func liveToolStatus(raw json.RawMessage, flag *bool) string {
 	case "failed", "error":
 		return "failed"
 	}
-	if r.Details.ExitCode != nil && *r.Details.ExitCode != 0 && r.Details.ExitReason != "manual-cancel" {
+	if r.Details.ExitCode != nil && *r.Details.ExitCode != 0 &&
+		r.Details.ExitReason != "manual-cancel" {
 		return "failed"
 	}
 	if flag != nil || r.IsError != nil {

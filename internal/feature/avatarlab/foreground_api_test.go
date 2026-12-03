@@ -3,10 +3,6 @@ package avatarlab
 import (
 	"crypto/tls"
 	"encoding/json"
-	"github.com/ygelfand/echolocal/internal/config"
-	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
-	setting "github.com/ygelfand/libcountertop/pkg/settings"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"image"
 	"image/png"
 	"net/http"
@@ -15,6 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/runtime/webapi"
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/config"
 )
 
 func TestOwnerForegroundWebContract(t *testing.T) {
@@ -26,14 +28,27 @@ func TestOwnerForegroundWebContract(t *testing.T) {
 	png.Encode(f, image.NewGray(image.Rect(0, 0, 8, 4)))
 	f.Close()
 	registry := &setting.Registry{}
-	c := &setting.Controls[config.Avatar]{Table: NewTable(), Read: config.AvatarSection.Read, Save: func(row setting.Setting[config.Avatar], v string) error {
-		return setting.Store(config.AvatarSection, row, v)
-	}}
+	c := &setting.Controls[config.Avatar]{
+		Table: NewTable(),
+		Read:  config.AvatarSection.Read,
+		Save: func(row setting.Setting[config.Avatar], v string) error {
+			return setting.Store(config.AvatarSection, row, v)
+		},
+	}
 	registry.Add(c)
-	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
+	api := webapi.New(
+		webapi.Options{
+			Registry: registry,
+			Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}},
+		},
+	)
 	request := func(method, value string, auth bool) *httptest.ResponseRecorder {
 		data, _ := json.Marshal(map[string]string{"value": value})
-		req := httptest.NewRequest(method, "/api/v1/settings/avatar/foreground", strings.NewReader(string(data)))
+		req := httptest.NewRequest(
+			method,
+			"/api/v1/settings/avatar/foreground",
+			strings.NewReader(string(data)),
+		)
 		req.TLS = &tls.ConnectionState{}
 		if auth {
 			req.SetBasicAuth("admin", "synthetic-owner")
@@ -59,7 +74,8 @@ func TestOwnerForegroundWebContract(t *testing.T) {
 	if request(http.MethodPut, p, true).Code != 200 {
 		t.Fatal("write")
 	}
-	if request(http.MethodPut, "/missing.png", true).Code == 200 || config.AvatarSection.Read().Foreground != p {
+	if request(http.MethodPut, "/missing.png", true).Code == 200 ||
+		config.AvatarSection.Read().Foreground != p {
 		t.Fatal("invalid changed selection")
 	}
 }
@@ -73,14 +89,27 @@ func TestOwnerForegroundWebValidation(t *testing.T) {
 	png.Encode(f, image.NewGray(image.Rect(0, 0, 8, 4)))
 	f.Close()
 	registry := &setting.Registry{}
-	c := &setting.Controls[config.Avatar]{Table: NewTable(), Read: config.AvatarSection.Read, Save: func(row setting.Setting[config.Avatar], v string) error {
-		return setting.Store(config.AvatarSection, row, v)
-	}}
+	c := &setting.Controls[config.Avatar]{
+		Table: NewTable(),
+		Read:  config.AvatarSection.Read,
+		Save: func(row setting.Setting[config.Avatar], v string) error {
+			return setting.Store(config.AvatarSection, row, v)
+		},
+	}
 	registry.Add(c)
-	api := webapi.New(webapi.Options{Registry: registry, Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}}})
+	api := webapi.New(
+		webapi.Options{
+			Registry: registry,
+			Settings: &zoomOwnerSettings{schema.Frontend{Password: "synthetic-owner"}},
+		},
+	)
 	request := func(method, value string, auth bool) *httptest.ResponseRecorder {
 		data, _ := json.Marshal(map[string]string{"value": value})
-		req := httptest.NewRequest(method, "/api/v1/settings/avatar/foreground", strings.NewReader(string(data)))
+		req := httptest.NewRequest(
+			method,
+			"/api/v1/settings/avatar/foreground",
+			strings.NewReader(string(data)),
+		)
 		req.TLS = &tls.ConnectionState{}
 		if auth {
 			req.SetBasicAuth("admin", "synthetic-owner")
@@ -106,7 +135,8 @@ func TestOwnerForegroundWebValidation(t *testing.T) {
 	if request(http.MethodPut, p, true).Code != 200 {
 		t.Fatal("write")
 	}
-	if request(http.MethodPut, "/missing.png", true).Code == 200 || config.AvatarSection.Read().Foreground != p {
+	if request(http.MethodPut, "/missing.png", true).Code == 200 ||
+		config.AvatarSection.Read().Foreground != p {
 		t.Fatal("invalid changed selection")
 	}
 }

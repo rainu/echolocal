@@ -70,7 +70,10 @@ func classifyNativeProviderError(e providerErrorEvent) (reason, code, kind strin
 		return
 	}
 	switch code {
-	case "session_expired", "session_timeout", "session_duration_exceeded", "max_session_duration_exceeded":
+	case "session_expired",
+		"session_timeout",
+		"session_duration_exceeded",
+		"max_session_duration_exceeded":
 		reason = "provider_session_expired"
 		return
 	case "rate_limit_exceeded":

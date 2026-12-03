@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"github.com/gen2brain/webp"
 	"image"
 	"image/color"
 	"os"
@@ -12,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gen2brain/webp"
 )
 
 func sceneFixture(t *testing.T, root string, lossless bool) []byte {
@@ -34,7 +35,11 @@ func sceneFixture(t *testing.T, root string, lossless bool) []byte {
 		frames = append(frames, img)
 	}
 	var b bytes.Buffer
-	if e := webp.EncodeAll(&b, &webp.WEBP{Image: frames, Delay: []int{80, 160, 240}, LoopCount: 2}, webp.Options{Lossless: lossless, Exact: true}); e != nil {
+	if e := webp.EncodeAll(
+		&b,
+		&webp.WEBP{Image: frames, Delay: []int{80, 160, 240}, LoopCount: 2},
+		webp.Options{Lossless: lossless, Exact: true},
+	); e != nil {
 		t.Fatal(e)
 	}
 	data := b.Bytes()
@@ -74,15 +79,18 @@ func TestAnimatedWebPAlphaTimingAndSnapshot(t *testing.T) {
 			t.Fatal(e)
 		}
 		stride := 8*4*4 + 4
-		if string(b[:4]) != "BG02" || len(b) != 24+3*stride || binary.LittleEndian.Uint32(b[16:20]) != 2 {
+		if string(b[:4]) != "BG02" || len(b) != 24+3*stride ||
+			binary.LittleEndian.Uint32(b[16:20]) != 2 {
 			t.Fatal("snapshot")
 		}
 		for i, d := range []uint32{80, 160, 240} {
 			offset := 24 + i*stride
-			if binary.LittleEndian.Uint32(b[offset:offset+4]) != d || b[offset+4+3] != 0 || b[offset+4+3*4+3] != 128 {
+			if binary.LittleEndian.Uint32(b[offset:offset+4]) != d || b[offset+4+3] != 0 ||
+				b[offset+4+3*4+3] != 128 {
 				t.Fatal("frame/alpha", i)
 			}
-			if lossless && (b[offset+4+3*4] < uint8(218-i*40) || b[offset+4+3*4] > uint8(222-i*40)) {
+			if lossless &&
+				(b[offset+4+3*4] < uint8(218-i*40) || b[offset+4+3*4] > uint8(222-i*40)) {
 				t.Fatal("straight alpha lost", b[offset+4+3*4:offset+4+4*4])
 			}
 		}
@@ -114,8 +122,12 @@ func TestAnimatedBudgetsAndDamage(t *testing.T) {
 		"truncated": data[:len(data)-1],
 		"canvas":    mutateChunk(data, "VP8X", func(b []byte) { b[4] = 0xff; b[5] = 0xff }),
 		"fast":      mutateChunk(data, "ANMF", func(b []byte) { b[12] = 10; b[13] = 0; b[14] = 0 }),
-		"long":      mutateChunk(data, "ANMF", func(b []byte) { b[12] = 0xff; b[13] = 0xff; b[14] = 0 }),
-		"outside":   mutateChunk(data, "ANMF", func(b []byte) { b[0] = 100 }),
+		"long": mutateChunk(
+			data,
+			"ANMF",
+			func(b []byte) { b[12] = 0xff; b[13] = 0xff; b[14] = 0 },
+		),
+		"outside": mutateChunk(data, "ANMF", func(b []byte) { b[0] = 100 }),
 		"damage": mutateChunk(data, "ANMF", func(b []byte) {
 			for i := 24; i < len(b); i++ {
 				b[i] = 0xff
@@ -163,7 +175,12 @@ func TestAPNGExplicitlyUnsupported(t *testing.T) {
 	if _, e := readScene(root, "/animated.png"); e == nil || e.Error() != "background_unsupported" {
 		t.Fatal(e)
 	}
-	if e := foregroundError(errorsForTest("background_animation_limit")); !strings.HasPrefix(e.Error(), "foreground_") {
+	if e := foregroundError(
+		errorsForTest("background_animation_limit"),
+	); !strings.HasPrefix(
+		e.Error(),
+		"foreground_",
+	) {
 		t.Fatal(e)
 	}
 }

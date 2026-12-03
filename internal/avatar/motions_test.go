@@ -44,7 +44,8 @@ func TestMotionDiscoveryRefreshAndBoundaries(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.File)
 	}
-	if notice != "" || !reflect.DeepEqual(names, []string{"Alpha.vrma", "alpha.VRMA", "bad.vrma", "z.vrma"}) {
+	if notice != "" ||
+		!reflect.DeepEqual(names, []string{"Alpha.vrma", "alpha.VRMA", "bad.vrma", "z.vrma"}) {
 		t.Fatal(names, notice)
 	}
 	for _, name := range []string{"linked.vrma", "pipe.vrma", "directory.vrma", "../outside.vrma", "/outside.vrma", "bad\nname.vrma"} {
@@ -107,7 +108,8 @@ func TestMotionSnapshotAndInvalidRecovery(t *testing.T) {
 	c.pose.Rotations = map[string]Rotation{"head": {1, 2, 3}}
 	c.pose.Active = true
 	c.SelectMotion("good.vrma")
-	if c.Snapshot().Options != before || c.pose.Rotations["head"] != (Rotation{1, 2, 3}) || c.pose.Active {
+	if c.Snapshot().Options != before || c.pose.Rotations["head"] != (Rotation{1, 2, 3}) ||
+		c.pose.Active {
 		t.Fatal("selection changed framing/pose edits")
 	}
 	var sent uint64

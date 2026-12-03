@@ -1,10 +1,11 @@
 package speaker
 
 import (
-	"github.com/ygelfand/echolocal/internal/config"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/echolocal/internal/config"
 )
 
 func TestPlaybackLevelsWaitForHardwareAndExpire(t *testing.T) {

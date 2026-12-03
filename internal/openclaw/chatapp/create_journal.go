@@ -31,7 +31,8 @@ func (a *App) CreationJournal(path string) {
 			err = json.Unmarshal(data, &request)
 		}
 	}
-	if err == nil && (request.ID == "" || request.AgentID == "" || request.Key != "agent:"+request.AgentID+":dashboard:"+request.ID) {
+	if err == nil &&
+		(request.ID == "" || request.AgentID == "" || request.Key != "agent:"+request.AgentID+":dashboard:"+request.ID) {
 		err = errors.New("invalid_journal")
 	}
 	if err != nil {
@@ -40,7 +41,15 @@ func (a *App) CreationJournal(path string) {
 		return
 	}
 	a.creation = &request
-	a.state.Creation = Creation{Open: true, Submitted: true, AgentID: request.AgentID, Model: request.Model, Effort: request.Effort, Message: request.Message, Notice: "create_uncertain"}
+	a.state.Creation = Creation{
+		Open:      true,
+		Submitted: true,
+		AgentID:   request.AgentID,
+		Model:     request.Model,
+		Effort:    request.Effort,
+		Message:   request.Message,
+		Notice:    "create_uncertain",
+	}
 }
 func (a *App) saveCreation() error {
 	if a.creationPath == "" {

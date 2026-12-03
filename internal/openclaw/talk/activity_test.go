@@ -3,10 +3,11 @@ package talk
 import (
 	"context"
 	"errors"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 type activityReply struct {
@@ -18,7 +19,10 @@ type fakeActivityReader struct {
 	targets chan string
 }
 
-func (f fakeActivityReader) ReadSessionActivity(ctx context.Context, target string) (connection.SessionActivity, error) {
+func (f fakeActivityReader) ReadSessionActivity(
+	ctx context.Context,
+	target string,
+) (connection.SessionActivity, error) {
 	select {
 	case f.targets <- target:
 	case <-ctx.Done():
@@ -95,7 +99,12 @@ func TestActivityNormalToolBackgroundAndTransfer(t *testing.T) {
 }
 func TestActivityFreshnessAndTerminalFences(t *testing.T) {
 	s := NewSession(nil, "agent:test:one", &fakeDevice{})
-	s.agentActivity.Store(&activitySample{AgentActivity: AgentActivity{true, true}, at: time.Now().Add(-activityFreshness - time.Millisecond)})
+	s.agentActivity.Store(
+		&activitySample{
+			AgentActivity: AgentActivity{true, true},
+			at:            time.Now().Add(-activityFreshness - time.Millisecond),
+		},
+	)
 	if s.AgentActivity() != (AgentActivity{}) {
 		t.Fatal("stale sample shown")
 	}
@@ -161,7 +170,9 @@ func TestNativeDelegationDrivesBadgeWithoutSessionRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, _, ctx := nativeHarness(t)
 			s.nativeEnabled.Store(true)
-			s.agentActivity.Store(&activitySample{AgentActivity: AgentActivity{Available: true}, at: time.Now()})
+			s.agentActivity.Store(
+				&activitySample{AgentActivity: AgentActivity{Available: true}, at: time.Now()},
+			)
 			input := s.controlLink(ctx).Received
 			created := `{"type":"delegation.created","item":{"id":"work","target":"client"}}`
 			finished := `{"type":"delegation.context.appended","delegation_item_id":"work"}`
@@ -171,12 +182,20 @@ func TestNativeDelegationDrivesBadgeWithoutSessionRun(t *testing.T) {
 				finished = `{"type":"session.commentary.appended","delegation_id":"work"}`
 				unrelated = `{"type":"session.commentary.appended","delegation_id":"other"}`
 			}
-			input([]byte(`{"type":"turn.done","turn":{"id":"speech","role":"assistant","transcript":"neutral"}}`))
+			input(
+				[]byte(
+					`{"type":"turn.done","turn":{"id":"speech","role":"assistant","transcript":"neutral"}}`,
+				),
+			)
 			eventually(t, func() bool { return s.native.responses.Load() == 1 })
 			if s.AgentActivity().Working {
 				t.Fatal("speech invented agent work")
 			}
-			input([]byte(`{"type":"session.delegation.created","delegation":{"id":"not-client","target":"server"}}`))
+			input(
+				[]byte(
+					`{"type":"session.delegation.created","delegation":{"id":"not-client","target":"server"}}`,
+				),
+			)
 			input([]byte(`{"type":"session.delegation.created","delegation":{"target":"client"}}`))
 			input([]byte(created))
 			eventually(t, func() bool { return s.native.delegations.Load() == 1 })
@@ -185,7 +204,11 @@ func TestNativeDelegationDrivesBadgeWithoutSessionRun(t *testing.T) {
 			}
 			input([]byte(created)) // duplicate must not require a second result
 			input([]byte(unrelated))
-			input([]byte(`{"type":"turn.done","turn":{"id":"ack","role":"assistant","transcript":"neutral"}}`))
+			input(
+				[]byte(
+					`{"type":"turn.done","turn":{"id":"ack","role":"assistant","transcript":"neutral"}}`,
+				),
+			)
 			eventually(t, func() bool { return s.native.responses.Load() == 2 })
 			if !s.AgentActivity().Working {
 				t.Fatal("acknowledgement or unrelated result cleared work")
@@ -207,21 +230,37 @@ func TestNativeDelegationDrivesBadgeWithoutSessionRun(t *testing.T) {
 func TestNativeActivitySupersessionAndTerminalFences(t *testing.T) {
 	for _, terminal := range []string{"result", "error", "session.closed", "channel.closed", "cancel"} {
 		t.Run(terminal, func(t *testing.T) {
-			s := NewSession(nil, "agent:synthetic:test", &nativeDevice{fakeDevice: fakeDevice{frames: make(chan []int16, 8)}})
+			s := NewSession(
+				nil,
+				"agent:synthetic:test",
+				&nativeDevice{fakeDevice: fakeDevice{frames: make(chan []int16, 8)}},
+			)
 			s.nativeEnabled.Store(true)
 			ctx, cancel := context.WithCancel(context.Background())
 			go s.nativeLoop(ctx)
 			defer func() { cancel(); <-s.native.done }()
 			hooks := s.controlLink(ctx)
 			input := hooks.Received
-			input([]byte(`{"type":"session.delegation.created","delegation":{"id":"old","target":"client"}}`))
+			input(
+				[]byte(
+					`{"type":"session.delegation.created","delegation":{"id":"old","target":"client"}}`,
+				),
+			)
 			eventually(t, func() bool { return s.native.delegations.Load() == 1 })
 			if !s.AgentActivity().Working {
 				t.Fatal("old delegation not active")
 			}
-			input([]byte(`{"type":"session.delegation.created","delegation":{"id":"new","target":"client"}}`))
+			input(
+				[]byte(
+					`{"type":"session.delegation.created","delegation":{"id":"new","target":"client"}}`,
+				),
+			)
 			input([]byte(`{"type":"session.commentary.appended","delegation_id":"old"}`))
-			input([]byte(`{"type":"turn.done","turn":{"id":"barrier","role":"assistant","transcript":"neutral"}}`))
+			input(
+				[]byte(
+					`{"type":"turn.done","turn":{"id":"barrier","role":"assistant","transcript":"neutral"}}`,
+				),
+			)
 			eventually(t, func() bool { return s.native.responses.Load() == 1 })
 			if !s.AgentActivity().Working {
 				t.Fatal("late old result cleared new request")
@@ -230,7 +269,11 @@ func TestNativeActivitySupersessionAndTerminalFences(t *testing.T) {
 			case "result":
 				input([]byte(`{"type":"session.commentary.appended","delegation_id":"new"}`))
 			case "error":
-				input([]byte(`{"type":"error","error":{"type":"server_error","code":"server_error","message":"synthetic"}}`))
+				input(
+					[]byte(
+						`{"type":"error","error":{"type":"server_error","code":"server_error","message":"synthetic"}}`,
+					),
+				)
 			case "session.closed":
 				input([]byte(`{"type":"session.closed"}`))
 			case "channel.closed":
@@ -240,7 +283,9 @@ func TestNativeActivitySupersessionAndTerminalFences(t *testing.T) {
 			}
 			eventually(t, func() bool { return !s.AgentActivity().Working })
 			if terminal == "result" {
-				s.agentActivity.Store(&activitySample{AgentActivity: AgentActivity{true, true}, at: time.Now()})
+				s.agentActivity.Store(
+					&activitySample{AgentActivity: AgentActivity{true, true}, at: time.Now()},
+				)
 				if !s.AgentActivity().Working {
 					t.Fatal("native result erased independently running work")
 				}

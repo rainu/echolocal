@@ -7,20 +7,27 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ygelfand/libcountertop/pkg/runtime/startup"
+
 	"github.com/ygelfand/echolocal/internal/feature/dhcp"
 	"github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/feature/timesync"
-	"github.com/ygelfand/libcountertop/pkg/runtime/startup"
+
+	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
 
 	"github.com/ygelfand/echolocal/internal/board"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/layout"
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
-	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
 )
 
 func init() {
-	component.Register(sharedcomponent.Network, Get, sharedcomponent.Order(25), component.Needs(board.Panel))
+	component.Register(
+		sharedcomponent.Network,
+		Get,
+		sharedcomponent.Order(25),
+		component.Needs(board.Panel),
+	)
 }
 
 type Service struct {
@@ -33,9 +40,24 @@ var NodeSetup func(*connection.NodeAccess)
 
 var get = sync.OnceValue(func() *Service {
 	b := board.Detect()
-	s := &Service{Client: connection.New(layout.StateDir+"/openclaw.json", layout.Version), Node: connection.NewNode(layout.StateDir+"/openclaw-node.json", layout.Version, connection.NodeMetadata{Name: b.DefaultName, Model: b.Model})}
-	s.Connections = connection.NewConnections(layout.StateDir+"/openclaw-connection.json", s.Client, s.Node, b.DefaultName+" · UI", b.DefaultName+" · Node")
-	s.Node.AttachNodeAccess(connection.NewNodeAccess(layout.StateDir + "/openclaw-node-permissions.json"))
+	s := &Service{
+		Client: connection.New(layout.StateDir+"/openclaw.json", layout.Version),
+		Node: connection.NewNode(
+			layout.StateDir+"/openclaw-node.json",
+			layout.Version,
+			connection.NodeMetadata{Name: b.DefaultName, Model: b.Model},
+		),
+	}
+	s.Connections = connection.NewConnections(
+		layout.StateDir+"/openclaw-connection.json",
+		s.Client,
+		s.Node,
+		b.DefaultName+" · UI",
+		b.DefaultName+" · Node",
+	)
+	s.Node.AttachNodeAccess(
+		connection.NewNodeAccess(layout.StateDir + "/openclaw-node-permissions.json"),
+	)
 	ready := func() string {
 		if b.Has(board.Wifi) && !dhcp.Get().Startup().Done {
 			return "network"

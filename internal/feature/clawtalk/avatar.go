@@ -4,6 +4,11 @@ package clawtalk
 
 import (
 	"errors"
+	"sync"
+	"time"
+
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
@@ -14,9 +19,6 @@ import (
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
-	"sync"
-	"time"
 )
 
 // AvatarPage owns only rendering. It reuses the one existing Talk controller,
@@ -125,7 +127,19 @@ func (m *Manager) standalonePage() sharedshell.View {
 	m.mu.Lock()
 	m.avatarRenderer = c
 	m.mu.Unlock()
-	return &AvatarPage{CaptionPage: captions, Renderer: c, Fullscreen: full, BoundConversation: m.BoundConversation, LiveConversation: m.AppTalkState, ConversationBinding: m.BindConversation, AgentActivity: m.agentActivity, TurnIndicator: m.turnIndicator, SessionTitle: m.sessionTitle, MicrophoneStatus: m.microphoneStatus, InputMuted: func() bool { return m.state() == talk.Muted }}
+	return &AvatarPage{
+		CaptionPage:         captions,
+		Renderer:            c,
+		Fullscreen:          full,
+		BoundConversation:   m.BoundConversation,
+		LiveConversation:    m.AppTalkState,
+		ConversationBinding: m.BindConversation,
+		AgentActivity:       m.agentActivity,
+		TurnIndicator:       m.turnIndicator,
+		SessionTitle:        m.sessionTitle,
+		MicrophoneStatus:    m.microphoneStatus,
+		InputMuted:          func() bool { return m.state() == talk.Muted },
+	}
 }
 
 // SwitchMode changes only presentation. A visibility-capable renderer keeps

@@ -22,7 +22,8 @@ func TestDeviceContextWireIsSilentAndDoesNotReplaceInstructions(t *testing.T) {
 		if model == "gpt-live-1" && event["type"] != "session.thinking.append" {
 			t.Fatal("public wire")
 		}
-		if model != "gpt-live-1" && (event["type"] != "session.context.append" || event["channel"] != "commentary") {
+		if model != "gpt-live-1" &&
+			(event["type"] != "session.context.append" || event["channel"] != "commentary") {
 			t.Fatal("legacy wire")
 		}
 	}
@@ -33,7 +34,12 @@ func TestDeviceContextWireIsSilentAndDoesNotReplaceInstructions(t *testing.T) {
 }
 
 func TestEndPhraseGuardPreservesAllAllowedPhrasesWithinWireBudget(t *testing.T) {
-	phrases := []string{"say \"goodbye\" \\ now", strings.Repeat("😀", 255) + "a", strings.Repeat("<>&", 85) + "a", strings.Repeat("\u2028", 255) + "a"}
+	phrases := []string{
+		"say \"goodbye\" \\ now",
+		strings.Repeat("😀", 255) + "a",
+		strings.Repeat("<>&", 85) + "a",
+		strings.Repeat("\u2028", 255) + "a",
+	}
 	for _, language := range []string{"en", "de", "it", "vi"} {
 		phrases = append(phrases, DefaultEndPhrase(language))
 	}
@@ -79,7 +85,11 @@ func TestEndPhraseGuardIsOncePerVoiceActivationAndBeforeDeviceMetadata(t *testin
 				s.nativeUserSpeech()
 				want := []map[string]any{deviceContextAppend(model, endPhraseGuard(phrase))}
 				if metadata != "" {
-					want = append(want, deviceContextAppend(model, deviceContextGuard()), deviceContextAppend(model, metadata))
+					want = append(
+						want,
+						deviceContextAppend(model, deviceContextGuard()),
+						deviceContextAppend(model, metadata),
+					)
 				}
 				if !reflect.DeepEqual(sent, want) {
 					t.Fatal("wrong phrase, order, count, or metadata changed")

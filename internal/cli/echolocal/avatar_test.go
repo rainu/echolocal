@@ -5,11 +5,12 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"github.com/ygelfand/echolocal/internal/avatar"
-	"github.com/ygelfand/echolocal/internal/layout"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/ygelfand/echolocal/internal/avatar"
+	"github.com/ygelfand/echolocal/internal/layout"
 )
 
 type avatarRemote struct {
@@ -63,20 +64,36 @@ func TestAvatarImportSelectsVerifiedAssetsLast(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	r := &avatarRemote{files: map[string][]byte{layout.AvatarDir + "/current.json": []byte("old selection")}}
+	r := &avatarRemote{
+		files: map[string][]byte{layout.AvatarDir + "/current.json": []byte("old selection")},
+	}
 	if e = installAvatarAssets(r, a, model, nil); e != nil {
 		t.Fatal(e)
 	}
 	var selected avatar.AssetSet
-	if e = json.Unmarshal(r.files[layout.AvatarDir+"/current.json"], &selected); e != nil || selected != a || !r.selected {
+	if e = json.Unmarshal(
+		r.files[layout.AvatarDir+"/current.json"],
+		&selected,
+	); e != nil || selected != a ||
+		!r.selected {
 		t.Fatal(selected, e)
 	}
 	if string(r.files[layout.AvatarDir+"/previous.json"]) != "old selection" {
 		t.Fatal("lost previous selection")
 	}
 	for _, bad := range []bool{false, true} {
-		r = &avatarRemote{files: map[string][]byte{layout.AvatarDir + "/current.json": []byte("keep")}, badHash: bad, failSelection: !bad}
-		if e = installAvatarAssets(r, a, model, nil); e == nil || r.selected || string(r.files[layout.AvatarDir+"/current.json"]) != "keep" {
+		r = &avatarRemote{
+			files:         map[string][]byte{layout.AvatarDir + "/current.json": []byte("keep")},
+			badHash:       bad,
+			failSelection: !bad,
+		}
+		if e = installAvatarAssets(
+			r,
+			a,
+			model,
+			nil,
+		); e == nil || r.selected ||
+			string(r.files[layout.AvatarDir+"/current.json"]) != "keep" {
 			t.Fatal("failed import replaced selection", e)
 		}
 	}

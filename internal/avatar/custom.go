@@ -4,19 +4,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/ygelfand/echolocal/internal/devicefs"
 	"io"
 	"os"
 	"path"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ygelfand/echolocal/internal/devicefs"
 )
 
 func ValidatePath(value string) error {
 	if value == "" {
 		return nil
 	}
-	if len(value) > 255 || !utf8.ValidString(value) || !strings.HasPrefix(value, "/") || strings.ContainsAny(value, "\x00\\") || !strings.EqualFold(path.Ext(value), ".vrm") {
+	if len(value) > 255 || !utf8.ValidString(value) || !strings.HasPrefix(value, "/") ||
+		strings.ContainsAny(value, "\x00\\") ||
+		!strings.EqualFold(path.Ext(value), ".vrm") {
 		return errors.New("invalid_path")
 	}
 	for _, part := range strings.Split(value, "/") {
@@ -113,7 +116,8 @@ func ResolveCustom(root, dir, name string) (AssetSet, string, string, func(), er
 		if file, bytes, e := assetFile(dir, selected.Motion, ".vrma", MaxMotionBytes); e == nil {
 			if doc, e := glbDocument(bytes, MaxMotionBytes); e == nil {
 				var ext map[string]json.RawMessage
-				if json.Unmarshal(doc["extensions"], &ext) == nil && ext["VRMC_vrm_animation"] != nil {
+				if json.Unmarshal(doc["extensions"], &ext) == nil &&
+					ext["VRMC_vrm_animation"] != nil {
 					motion = file
 				}
 			}

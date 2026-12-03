@@ -22,7 +22,11 @@ type recoverySink struct{ feedbackSink }
 
 func (s recoverySink) Cue(cue string) { s.feedbackSink.Cue("recovery-" + cue) }
 
-func newRecoveryFeedback(ctx context.Context, sink feedbackSink, interval time.Duration) *recoveryFeedback {
+func newRecoveryFeedback(
+	ctx context.Context,
+	sink feedbackSink,
+	interval time.Duration,
+) *recoveryFeedback {
 	return &recoveryFeedback{ctx: ctx, sink: recoverySink{sink}, interval: interval}
 }
 func (r *recoveryFeedback) Lost() {

@@ -7,12 +7,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ygelfand/echolocal/internal/feature/microphone"
-	testfeature "github.com/ygelfand/echolocal/internal/feature/mictest"
-	core "github.com/ygelfand/echolocal/internal/mictest"
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	setting "github.com/ygelfand/libcountertop/pkg/settings"
+
+	"github.com/ygelfand/echolocal/internal/feature/microphone"
+	testfeature "github.com/ygelfand/echolocal/internal/feature/mictest"
+	core "github.com/ygelfand/echolocal/internal/mictest"
 )
 
 type fakeMicTest struct {
@@ -62,7 +63,11 @@ func TestMicrophoneControlsAndTestShareOneConcretePage(t *testing.T) {
 	if page.OnOpen == nil || len(page.Actions) != 3 {
 		t.Fatal("missing lifecycle or footer buttons")
 	}
-	want := []string{micText("Start recording", "Starten"), micText("Play", "Abspielen"), micText("Stop", "Stoppen")}
+	want := []string{
+		micText("Start recording", "Starten"),
+		micText("Play", "Abspielen"),
+		micText("Stop", "Stoppen"),
+	}
 	for i, a := range page.Actions {
 		if a.Label != want[i] || a.MinHeight < 64 {
 			t.Fatal("unexpected footer action", a.Label)

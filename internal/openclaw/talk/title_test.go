@@ -3,9 +3,10 @@ package talk
 import (
 	"context"
 	"errors"
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"testing"
 	"time"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 func TestBoundSessionTitleRenameMissingErrorAndReplacement(t *testing.T) {
@@ -65,7 +66,11 @@ func TestBoundSessionTitleRenameMissingErrorAndReplacement(t *testing.T) {
 	if newer := s.Replacement(&fakeDevice{}); newer.SessionTitle() != "" {
 		t.Fatal("reconnect inherited old title")
 	}
-	if transferred := NewSession(nil, "agent:synthetic:two", &fakeDevice{}); transferred.SessionTitle() != "" {
+	if transferred := NewSession(
+		nil,
+		"agent:synthetic:two",
+		&fakeDevice{},
+	); transferred.SessionTitle() != "" {
 		t.Fatal("transfer inherited old title")
 	}
 }
@@ -78,7 +83,12 @@ func TestSessionTitleStaleFailureCloseFences(t *testing.T) {
 		}
 		switch terminal {
 		case "stale":
-			s.agentActivity.Store(&activitySample{title: "Synthetic", at: time.Now().Add(-activityFreshness - time.Second)})
+			s.agentActivity.Store(
+				&activitySample{
+					title: "Synthetic",
+					at:    time.Now().Add(-activityFreshness - time.Second),
+				},
+			)
 		case "failure":
 			s.fail("synthetic")
 		case "close":

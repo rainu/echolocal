@@ -5,15 +5,17 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/ygelfand/echolocal/internal/openclaw"
-	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/openclaw"
+	"github.com/ygelfand/echolocal/internal/openclaw/talk"
 )
 
 type Slot struct {
@@ -150,7 +152,10 @@ func (s *Store) Target(slot int) (Slot, error) {
 		}
 		v.Context = "agent:" + v.Agent + ":echolocal-" + hex.EncodeToString(raw)
 		v.ContextLabel = ""
-		if e := s.Update(slot, func(w *Slot) { w.Context = v.Context; w.ContextLabel = "" }); e != nil {
+		if e := s.Update(
+			slot,
+			func(w *Slot) { w.Context = v.Context; w.ContextLabel = "" },
+		); e != nil {
 			return v, e
 		}
 	}

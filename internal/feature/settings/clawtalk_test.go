@@ -3,12 +3,14 @@
 package settings
 
 import (
-	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
+	"strings"
+	"testing"
+
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
 	"github.com/ygelfand/libcountertop/pkg/say"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
-	"strings"
-	"testing"
+
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 )
 
 func TestTalkMenusTranslateAndKeepRoutingIdentifiersBackendOnly(t *testing.T) {
@@ -16,19 +18,31 @@ func TestTalkMenusTranslateAndKeepRoutingIdentifiersBackendOnly(t *testing.T) {
 	defer say.Use(before)
 	for _, lang := range say.Languages() {
 		say.Use(lang)
-		rows, acts, replace := talkOptionsRowsFor(0, clawtalk.Slot{OpenClaw: true, Agent: "synthetic-private-agent", Context: "agent:synthetic-private-agent:private", Resume: true, Timeout: 60})
+		rows, acts, replace := talkOptionsRowsFor(
+			0,
+			clawtalk.Slot{
+				OpenClaw: true,
+				Agent:    "synthetic-private-agent",
+				Context:  "agent:synthetic-private-agent:private",
+				Resume:   true,
+				Timeout:  60,
+			},
+		)
 		if !replace || len(rows) != len(acts) {
 			t.Fatal("routing row/action mismatch")
 		}
 		for _, row := range rows {
 			for _, value := range []string{row.Label, row.Hint, row.Value} {
-				if strings.Contains(value, "synthetic-private") || strings.Contains(value, "agent:") || strings.Contains(value, "clawtalk.") {
+				if strings.Contains(value, "synthetic-private") ||
+					strings.Contains(value, "agent:") ||
+					strings.Contains(value, "clawtalk.") {
 					t.Errorf("%s identifier leaked into presentation", lang)
 				}
 			}
 		}
 		targetRows, _, targetReplace := talkRowsFor(0, clawtalk.Slot{OpenClaw: true})
-		if !targetReplace || len(targetRows) != 1 || targetRows[0].Label != say.T("clawtalk.target") {
+		if !targetReplace || len(targetRows) != 1 ||
+			targetRows[0].Label != say.T("clawtalk.target") {
 			t.Fatal("OpenClaw options remain in assistant menu")
 		}
 		rows, _, replace = talkRowsFor(1, clawtalk.Slot{})
@@ -40,10 +54,24 @@ func TestTalkMenusTranslateAndKeepRoutingIdentifiersBackendOnly(t *testing.T) {
 
 func TestVoiceModelPickerIsDrivenByGatewayCatalogue(t *testing.T) {
 	choices := talkModelChoices([]talkModelProvider{
-		{ID: "openai", Label: "Synthetic", Configured: true, Transports: []string{"webrtc"}, Brains: []string{"agent-consult"}, VoicesByModel: map[string][]string{"future-model-2099": {"synthetic-voice"}}},
-		{ID: "unconfigured", Configured: false, Transports: []string{"webrtc"}, Brains: []string{"agent-consult"}, VoicesByModel: map[string][]string{"must-not-appear": {"voice"}}},
+		{
+			ID:            "openai",
+			Label:         "Synthetic",
+			Configured:    true,
+			Transports:    []string{"webrtc"},
+			Brains:        []string{"agent-consult"},
+			VoicesByModel: map[string][]string{"future-model-2099": {"synthetic-voice"}},
+		},
+		{
+			ID:            "unconfigured",
+			Configured:    false,
+			Transports:    []string{"webrtc"},
+			Brains:        []string{"agent-consult"},
+			VoicesByModel: map[string][]string{"must-not-appear": {"voice"}},
+		},
 	})
-	if len(choices) != 2 || choices[0].id != "" || !strings.Contains(choices[1].label, "future-model-2099") {
+	if len(choices) != 2 || choices[0].id != "" ||
+		!strings.Contains(choices[1].label, "future-model-2099") {
 		t.Fatal("models frozen to client version or invalid provider exposed")
 	}
 }
@@ -65,7 +93,12 @@ func TestOpenClawRootHasCentralSlotAndHistoryNavigation(t *testing.T) {
 
 func TestTonePreviewDoesNotCommitAndCatalogueMatchesOtherMenus(t *testing.T) {
 	played, saved := 0, 0
-	p := talkToneDetail("synthetic tone", talkChoice{"ding", "synthetic"}, func() { played++ }, func() { saved++ })
+	p := talkToneDetail(
+		"synthetic tone",
+		talkChoice{"ding", "synthetic"},
+		func() { played++ },
+		func() { saved++ },
+	)
 	p.Build()
 	if played != 0 || saved != 0 {
 		t.Fatal("opening detail caused side effect")
@@ -119,14 +152,20 @@ func TestConversationContextSettingsAreGrouped(t *testing.T) {
 	defer say.Use(old)
 	for _, lang := range say.Languages() {
 		say.Use(lang)
-		slot := clawtalk.Slot{OpenClaw: true, Resume: true, Context: "agent:synthetic-private:session", Timeout: 60}
+		slot := clawtalk.Slot{
+			OpenClaw: true,
+			Resume:   true,
+			Context:  "agent:synthetic-private:session",
+			Timeout:  60,
+		}
 		rows, acts, _ := talkOptionsRowsFor(0, slot)
 		found := false
 		for _, row := range rows {
 			if row.Label == say.T("clawtalk.context") {
 				found = row.Open != nil
 			}
-			if row.Label == promptText("title") || row.Label == promptText("session") || row.Kind == menu.Toggle {
+			if row.Label == promptText("title") || row.Label == promptText("session") ||
+				row.Kind == menu.Toggle {
 				t.Fatal("context controls still on main page")
 			}
 		}
@@ -138,7 +177,8 @@ func TestConversationContextSettingsAreGrouped(t *testing.T) {
 		for _, row := range children {
 			seen[row.Label] = true
 			for _, text := range []string{row.Label, row.Value, row.Hint} {
-				if strings.Contains(text, "synthetic-private") || strings.Contains(text, "clawtalk.") {
+				if strings.Contains(text, "synthetic-private") ||
+					strings.Contains(text, "clawtalk.") {
 					t.Fatal("private identifier or untranslated key exposed")
 				}
 			}
@@ -149,7 +189,8 @@ func TestConversationContextSettingsAreGrouped(t *testing.T) {
 				t.Fatal("context destination missing")
 			}
 		}
-		if len(children) != len(taps) || !seen[say.T("clawtalk.resume")] || !seen[promptText("session")] {
+		if len(children) != len(taps) || !seen[say.T("clawtalk.resume")] ||
+			!seen[promptText("session")] {
 			t.Fatal("group lost a context setting")
 		}
 		slot.Resume = false

@@ -8,13 +8,14 @@ import (
 	"sync/atomic"
 
 	gogui "github.com/go-gui-org/go-gui/gui"
-	"github.com/ygelfand/echolocal/internal/config"
-	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
-	"github.com/ygelfand/echolocal/internal/feature/volume"
 	"github.com/ygelfand/libcountertop/pkg/display/screens"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/display/widgets"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+
+	"github.com/ygelfand/echolocal/internal/config"
+	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
+	"github.com/ygelfand/echolocal/internal/feature/volume"
 )
 
 var volumeCardBounds atomic.Pointer[image.Rectangle]
@@ -41,15 +42,30 @@ func extendTalkVolume(ui *widgets.UI, o *screens.Options, _ func() *screens.App)
 			stream, open := vol.Picked()
 			var choices []widgets.VolumeChoice
 			for _, s := range o.Streams {
-				choices = append(choices, widgets.VolumeChoice{Key: string(s), Label: s.Label(), Level: vol.Level(s)})
+				choices = append(
+					choices,
+					widgets.VolumeChoice{Key: string(s), Label: s.Label(), Level: vol.Level(s)},
+				)
 			}
 			card := ui.Toolkit.VolumeCard(w, widgets.VolumeOptions{
-				Current: widgets.VolumeChoice{Key: string(stream), Label: stream.Label(), Level: vol.Level(stream)},
-				Choices: choices, Open: open, Left: o.Settings().Screen.Volume == schema.EdgeLeft,
-				Set:    func(s string, level int) { vol.Set(config.Stream(s), level) },
-				Linger: vol.Linger, Expand: vol.Expand, Dismiss: vol.Dismiss, Grip: ui.Grip,
+				Current: widgets.VolumeChoice{
+					Key:   string(stream),
+					Label: stream.Label(),
+					Level: vol.Level(stream),
+				},
+				Choices: choices,
+				Open:    open,
+				Left:    o.Settings().Screen.Volume == schema.EdgeLeft,
+				Set:     func(s string, level int) { vol.Set(config.Stream(s), level) },
+				Linger:  vol.Linger,
+				Expand:  vol.Expand,
+				Dismiss: vol.Dismiss,
+				Grip:    ui.Grip,
 			})
-			return volumeMeasuredView{View: card, report: func(r image.Rectangle) { volumeCardBounds.Store(&r) }}
+			return volumeMeasuredView{
+				View:   card,
+				report: func(r image.Rectangle) { volumeCardBounds.Store(&r) },
+			}
 		}}
 	})
 }
@@ -67,8 +83,16 @@ func (v volumeMeasuredView) GenerateLayout(w *gogui.Window) gogui.Layout {
 			var visit func(*gogui.Layout)
 			visit = func(l *gogui.Layout) {
 				if s := l.Shape; s != nil && s.ID == "volume" {
-					v.report(image.Rect(int(math.Floor(float64(s.X))), int(math.Floor(float64(s.Y))),
-						int(math.Ceil(float64(s.X+s.Width))), int(math.Ceil(float64(s.Y+s.Height)))))
+					v.report(
+						image.Rect(
+							int(math.Floor(float64(s.X))),
+							int(math.Floor(float64(s.Y))),
+							int(
+								math.Ceil(float64(s.X+s.Width)),
+							),
+							int(math.Ceil(float64(s.Y+s.Height))),
+						),
+					)
 					return
 				}
 				for i := range l.Children {

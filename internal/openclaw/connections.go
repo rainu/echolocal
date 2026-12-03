@@ -34,7 +34,12 @@ type Connections struct {
 }
 
 func NewConnections(path string, ui, node *Client, uiName, nodeName string) *Connections {
-	g := &Connections{UI: ui, Node: node, path: path, defaults: ConnectionSettings{UIName: uiName, NodeName: nodeName}}
+	g := &Connections{
+		UI:       ui,
+		Node:     node,
+		path:     path,
+		defaults: ConnectionSettings{UIName: uiName, NodeName: nodeName},
+	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		g.saved = g.defaults
@@ -46,7 +51,8 @@ func NewConnections(path string, ui, node *Client, uiName, nodeName string) *Con
 			primary = secondary
 		}
 		g.saved.URL = primary.URL
-		if !primary.BootstrapOnly && primary.Bootstrap != primary.Token && primary.Bootstrap != secondary.Token {
+		if !primary.BootstrapOnly && primary.Bootstrap != primary.Token &&
+			primary.Bootstrap != secondary.Token {
 			g.saved.Token = primary.Bootstrap
 		}
 		if g.saved.URL != "" && ValidateEndpoint(g.saved.URL) == nil {
@@ -173,7 +179,8 @@ func (g *Connections) Save(next ConnectionSettings) error {
 	if ValidateEndpoint(next.URL) != nil {
 		return errors.New("invalid_endpoint")
 	}
-	if !validDisplayName(next.UIName) || !validDisplayName(next.NodeName) || len(next.Token) > 16384 {
+	if !validDisplayName(next.UIName) || !validDisplayName(next.NodeName) ||
+		len(next.Token) > 16384 {
 		return errors.New("invalid_name")
 	}
 	g.op.Lock()
@@ -336,5 +343,12 @@ type ConnectionSummary struct {
 
 func (g *Connections) Summary() ConnectionSummary {
 	cfg := g.Editable()
-	return ConnectionSummary{g.UI.Status(), g.Node.Status(), cfg.UIName, cfg.NodeName, cfg.URL != "", cfg.Token != ""}
+	return ConnectionSummary{
+		g.UI.Status(),
+		g.Node.Status(),
+		cfg.UIName,
+		cfg.NodeName,
+		cfg.URL != "",
+		cfg.Token != "",
+	}
 }

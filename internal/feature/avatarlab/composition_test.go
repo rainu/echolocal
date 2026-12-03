@@ -1,9 +1,10 @@
 package avatarlab
 
 import (
-	"github.com/ygelfand/echolocal/internal/config"
 	"path/filepath"
 	"testing"
+
+	"github.com/ygelfand/echolocal/internal/config"
 )
 
 func TestSingleCompositionPersistsAcrossSettingsAndLab(t *testing.T) {
@@ -51,7 +52,15 @@ func TestOnlyCanonicalAvatarSettingsAreExposed(t *testing.T) {
 func TestModelExpressionSaveDoesNotOverwriteScene(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	config.Use(path)
-	before := config.Avatar{Zoom: 468, Yaw: -10, Pitch: 1, X: -5, Y: 168, Background: "scene.png", Foreground: "front.png"}
+	before := config.Avatar{
+		Zoom:       468,
+		Yaw:        -10,
+		Pitch:      1,
+		X:          -5,
+		Y:          168,
+		Background: "scene.png",
+		Foreground: "front.png",
+	}
 	if err := config.AvatarSection.Update(func(a *config.Avatar) { *a = before }); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +75,11 @@ func TestModelExpressionSaveDoesNotOverwriteScene(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := config.AvatarSection.Read()
-	if got.Zoom != before.Zoom || got.Yaw != before.Yaw || got.X != before.X || got.Y != before.Y || got.Background != before.Background || got.Foreground != before.Foreground || got.MouthPercent() != 0 || !got.AnimationDisabled {
+	if got.Zoom != before.Zoom || got.Yaw != before.Yaw || got.X != before.X || got.Y != before.Y ||
+		got.Background != before.Background ||
+		got.Foreground != before.Foreground ||
+		got.MouthPercent() != 0 ||
+		!got.AnimationDisabled {
 		t.Fatal("model expression save moved the scene", got)
 	}
 }

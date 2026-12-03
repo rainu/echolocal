@@ -14,8 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ygelfand/echolocal/internal/devicefs"
 	"golang.org/x/sys/unix"
+
+	"github.com/ygelfand/echolocal/internal/devicefs"
 )
 
 const PageSize = 64
@@ -182,14 +183,25 @@ func (b *Browser) Navigate(name string) error {
 		if !item.IsDir() && (b.options.Directory || !item.Type().IsRegular() || !b.accepts(name)) {
 			continue
 		}
-		entry := Entry{Name: item.Name(), Path: name, Directory: item.IsDir(), Type: strings.ToLower(filepath.Ext(name))}
+		entry := Entry{
+			Name:      item.Name(),
+			Path:      name,
+			Directory: item.IsDir(),
+			Type:      strings.ToLower(filepath.Ext(name)),
+		}
 		if b.options.Metadata {
 			var st unix.Stat_t
-			if err := unix.Fstatat(int(d.Fd()), item.Name(), &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			if err := unix.Fstatat(
+				int(d.Fd()),
+				item.Name(),
+				&st,
+				unix.AT_SYMLINK_NOFOLLOW,
+			); err != nil {
 				continue
 			}
 			mode := st.Mode & unix.S_IFMT
-			if (entry.Directory && mode != unix.S_IFDIR) || (!entry.Directory && mode != unix.S_IFREG) {
+			if (entry.Directory && mode != unix.S_IFDIR) ||
+				(!entry.Directory && mode != unix.S_IFREG) {
 				continue
 			}
 			entry.Size, entry.Modified = st.Size, time.Unix(int64(st.Mtim.Sec), int64(st.Mtim.Nsec))

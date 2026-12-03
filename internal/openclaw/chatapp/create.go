@@ -35,7 +35,8 @@ func (c Creation) Levels() []ThinkingLevel {
 	return nil
 }
 func (m Model) Selectable() bool {
-	return (m.Available == nil || *m.Available) && (m.ManualSelectionAllowed == nil || *m.ManualSelectionAllowed)
+	return (m.Available == nil || *m.Available) &&
+		(m.ManualSelectionAllowed == nil || *m.ManualSelectionAllowed)
 }
 func (a *App) NewSession() {
 	a.mu.Lock()
@@ -102,7 +103,12 @@ func (a *App) NewSession() {
 			}
 		}
 		if err == nil && agent != "" {
-			err = rpc.Call(ctx, "models.list", map[string]any{"agentId": agent, "includeDetails": true}, &models)
+			err = rpc.Call(
+				ctx,
+				"models.list",
+				map[string]any{"agentId": agent, "includeDetails": true},
+				&models,
+			)
 		}
 		a.mu.Lock()
 		if a.epoch == epoch && a.rpc == rpc {
@@ -215,7 +221,14 @@ func (a *App) CreateSession() {
 			return
 		}
 		id := hex.EncodeToString(raw)
-		a.creation = &createRequest{Key: "agent:" + c.AgentID + ":dashboard:" + id, ID: id, AgentID: c.AgentID, Model: c.Model, Effort: c.Effort, Message: strings.TrimSpace(c.Message)}
+		a.creation = &createRequest{
+			Key:     "agent:" + c.AgentID + ":dashboard:" + id,
+			ID:      id,
+			AgentID: c.AgentID,
+			Model:   c.Model,
+			Effort:  c.Effort,
+			Message: strings.TrimSpace(c.Message),
+		}
 		if err := a.saveCreation(); err != nil {
 			a.creationJournalFailed = true
 			c.Notice = "create_state_failed"
@@ -233,7 +246,11 @@ func (a *App) CreateSession() {
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		params := map[string]any{"key": request.Key, "agentId": request.AgentID, "idempotencyKey": request.ID}
+		params := map[string]any{
+			"key":            request.Key,
+			"agentId":        request.AgentID,
+			"idempotencyKey": request.ID,
+		}
 		if request.Model != "" {
 			params["model"] = request.Model
 		}
@@ -253,7 +270,9 @@ func (a *App) CreateSession() {
 		}
 		err := rpc.Call(ctx, "sessions.create", params, &out)
 		// A response without the exact requested identity is not a creation receipt.
-		confirmed := err == nil && out.OK && out.Key == request.Key && out.SessionID != "" && (out.Entry.Key == "" || out.Entry.Key == out.Key) && (out.Entry.SessionID == "" || out.Entry.SessionID == out.SessionID)
+		confirmed := err == nil && out.OK && out.Key == request.Key && out.SessionID != "" &&
+			(out.Entry.Key == "" || out.Entry.Key == out.Key) &&
+			(out.Entry.SessionID == "" || out.Entry.SessionID == out.SessionID)
 		a.mu.Lock()
 		c := &a.state.Creation
 		c.Busy = false
@@ -295,7 +314,10 @@ func (a *App) CreateSession() {
 				}
 			}
 			if request.Model != "" {
-				resolved := Model{ID: out.Resolved.Model, Provider: out.Resolved.ModelProvider}.Key()
+				resolved := Model{
+					ID:       out.Resolved.Model,
+					Provider: out.Resolved.ModelProvider,
+				}.Key()
 				if resolved != request.Model {
 					a.state.Notice = "created_options_unverified"
 				}

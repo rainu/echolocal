@@ -267,10 +267,19 @@ func (m *memory) Read() schema.Frontend                 { return m.v }
 func (m *memory) Update(f func(*schema.Frontend)) error { f(&m.v); return nil }
 func TestOwnerHTTPSMount(t *testing.T) {
 	s := testStore(t)
-	a := webapi.New(webapi.Options{Settings: &memory{schema.Frontend{Password: "synthetic-password"}}, Pages: map[string]http.Handler{"files": s.Handler()}})
+	a := webapi.New(
+		webapi.Options{
+			Settings: &memory{schema.Frontend{Password: "synthetic-password"}},
+			Pages:    map[string]http.Handler{"files": s.Handler()},
+		},
+	)
 	h := a.Handler()
 	request := func(method, path, body string, auth bool) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "https://device.invalid/api/v1/files"+path, strings.NewReader(body))
+		r := httptest.NewRequest(
+			method,
+			"https://device.invalid/api/v1/files"+path,
+			strings.NewReader(body),
+		)
 		if auth {
 			r.SetBasicAuth("owner", "synthetic-password")
 		}
@@ -286,10 +295,22 @@ func TestOwnerHTTPSMount(t *testing.T) {
 	if w := request("PUT", "/a", "abc", true); w.Code != 201 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := request("GET", "", "", true); w.Code != 200 || !strings.Contains(w.Body.String(), "\"name\":\"a\"") {
+	if w := request(
+		"GET",
+		"",
+		"",
+		true,
+	); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), "\"name\":\"a\"") {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := request("GET", "/a", "", true); w.Code != 200 || w.Body.String() != "abc" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") {
+	if w := request(
+		"GET",
+		"/a",
+		"",
+		true,
+	); w.Code != 200 || w.Body.String() != "abc" ||
+		!strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatal(w)
 	}
 	if w := request("DELETE", "/a", "", true); w.Code != 204 {
@@ -329,12 +350,23 @@ func TestHTTPTransferErrors(t *testing.T) {
 		{"PUT", "/short", "x", 2, 400}, {"GET", "/missing", "", 0, 404},
 		{"POST", "/x", "", 0, 405}, {"GET", "/a%2fb", "", 0, 404},
 	} {
-		r := httptest.NewRequest(tc.method, "https://device.invalid"+tc.path, strings.NewReader(tc.body))
+		r := httptest.NewRequest(
+			tc.method,
+			"https://device.invalid"+tc.path,
+			strings.NewReader(tc.body),
+		)
 		r.ContentLength = tc.length
 		w := httptest.NewRecorder()
 		s.Handler().ServeHTTP(w, r)
 		if w.Code != tc.code {
-			t.Errorf("%s %s: got %d want %d (%s)", tc.method, tc.path, w.Code, tc.code, w.Body.String())
+			t.Errorf(
+				"%s %s: got %d want %d (%s)",
+				tc.method,
+				tc.path,
+				w.Code,
+				tc.code,
+				w.Body.String(),
+			)
 		}
 	}
 }

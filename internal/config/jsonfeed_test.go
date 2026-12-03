@@ -1,10 +1,11 @@
 package config
 
 import (
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
 func TestJSONFeedPersistsWithoutChangingExistingProviderSettings(t *testing.T) {
@@ -22,7 +23,10 @@ func TestJSONFeedPersistsWithoutChangingExistingProviderSettings(t *testing.T) {
 		t.Fatal("existing config enabled/mixed the feed")
 	}
 	e = st.Update(func(c *Config) {
-		c.Photos.Feed = schema.JSONFeed{Enabled: true, URL: "https://feed.example/ranked?q=ordinary"}
+		c.Photos.Feed = schema.JSONFeed{
+			Enabled: true,
+			URL:     "https://feed.example/ranked?q=ordinary",
+		}
 		c.Photos.AppSource = schema.SourceFeed
 	})
 	if e != nil {
@@ -33,7 +37,10 @@ func TestJSONFeedPersistsWithoutChangingExistingProviderSettings(t *testing.T) {
 		t.Fatal(e)
 	}
 	after := again.Get().Photos
-	if after.Feed.URL != "https://feed.example/ranked?q=ordinary" || !after.Feed.Enabled || after.AppSource != schema.SourceFeed || after.Immich != before.Immich || after.Google != before.Google {
+	if after.Feed.URL != "https://feed.example/ranked?q=ordinary" || !after.Feed.Enabled ||
+		after.AppSource != schema.SourceFeed ||
+		after.Immich != before.Immich ||
+		after.Google != before.Google {
 		t.Fatal("settings lost during feed persistence")
 	}
 }

@@ -8,10 +8,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ygelfand/libcountertop/pkg/say"
+
 	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	"github.com/ygelfand/libcountertop/pkg/say"
 )
 
 type transferRequest struct {
@@ -52,7 +53,13 @@ func (r *TransferResult) ActionResultDelivered(ok bool) {
 func (m *Manager) PrepareTransfer(ctx context.Context, target string) (*TransferResult, error) {
 	return m.prepareTransfer(ctx, target, nil, 0)
 }
-func (m *Manager) prepareTransfer(ctx context.Context, target string, expected *chatapp.Session, generation uint64) (*TransferResult, error) {
+
+func (m *Manager) prepareTransfer(
+	ctx context.Context,
+	target string,
+	expected *chatapp.Session,
+	generation uint64,
+) (*TransferResult, error) {
 	agent, valid := sessionAgent(target)
 	if !valid {
 		return nil, errors.New("talk_invalid_session")
@@ -67,7 +74,8 @@ func (m *Manager) prepareTransfer(ctx context.Context, target string, expected *
 		return nil, errors.New("talk_transfer_busy")
 	}
 	b := m.lastBackend
-	if !m.active || b == nil || b.Diagnostics().Stage != "ready" || (m.recovery != nil && m.recovery.Status().State != "connected") {
+	if !m.active || b == nil || b.Diagnostics().Stage != "ready" ||
+		(m.recovery != nil && m.recovery.Status().State != "connected") {
 		m.mu.Unlock()
 		return nil, errors.New("talk_not_ready")
 	}
@@ -85,8 +93,16 @@ func (m *Manager) prepareTransfer(ctx context.Context, target string, expected *
 		base = context.Background()
 	}
 	work, cancel := context.WithTimeout(base, 150*time.Second)
-	r := &transferRequest{ctx: work, cancel: cancel, generation: m.generation, backend: b, bound: bound,
-		previous: m.currentSlot, target: m.currentSlot, delivered: make(chan bool, 1)}
+	r := &transferRequest{
+		ctx:        work,
+		cancel:     cancel,
+		generation: m.generation,
+		backend:    b,
+		bound:      bound,
+		previous:   m.currentSlot,
+		target:     m.currentSlot,
+		delivered:  make(chan bool, 1),
+	}
 	r.announce, r.open = b.AnnounceHandoff, m.openTransferred
 	if expected != nil {
 		target := *expected
@@ -127,9 +143,12 @@ func (m *Manager) prepareTransfer(ctx context.Context, target string, expected *
 	}
 	m.setTransferState(r, "accepted", "")
 	go m.runTransfer(r)
-	return &TransferResult{Accepted: true, State: "accepted",
+	return &TransferResult{
+		Accepted:  true,
+		State:     "accepted",
 		Message:   "Transfer accepted, not completed. Finish this consultation promptly; do not poll or wait for completion within it. Echo announces and reconnects after consultation ends. Inspect talk.status later for completion/recovery.",
-		delivered: func(ok bool) { r.delivered <- ok }}, nil
+		delivered: func(ok bool) { r.delivered <- ok },
+	}, nil
 }
 
 // CancelTransfer is invoked on Node disconnect/grant revocation. It never stops
@@ -192,7 +211,8 @@ func (m *Manager) runTransfer(r *transferRequest) {
 		return
 	}
 	m.mu.Lock()
-	current := m.active && m.generation == r.generation && m.lastBackend == r.backend && r.ctx.Err() == nil
+	current := m.active && m.generation == r.generation && m.lastBackend == r.backend &&
+		r.ctx.Err() == nil
 	m.mu.Unlock()
 	if !current {
 		return
@@ -328,5 +348,11 @@ func (m *Manager) openTransferred(r *transferRequest, v Slot) error {
 // Do not expose transport diagnostics, history, prompts or session identifiers.
 func (m *Manager) AutomationStatus() map[string]any {
 	s := m.Status()
-	return map[string]any{"active": s.Active, "state": s.State, "transfer": s.Transfer, "transferReason": s.TransferReason, "recovery": s.Recovery}
+	return map[string]any{
+		"active":         s.Active,
+		"state":          s.State,
+		"transfer":       s.Transfer,
+		"transferReason": s.TransferReason,
+		"recovery":       s.Recovery,
+	}
 }

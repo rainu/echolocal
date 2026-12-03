@@ -3,17 +3,28 @@
 package settings
 
 import (
-	"github.com/ygelfand/echolocal/internal/openclaw"
-	"github.com/ygelfand/libcountertop/pkg/display/shell"
-	"github.com/ygelfand/libcountertop/pkg/say"
 	"strings"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
+	"github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 func TestPromptEditorOnlyCommitsValidExplicitSaves(t *testing.T) {
-	c := openclaw.NewNode(t.TempDir()+"/node", "test", openclaw.NodeMetadata{Name: "Synthetic", Model: "test"})
+	c := openclaw.NewNode(
+		t.TempDir()+"/node",
+		"test",
+		openclaw.NodeMetadata{Name: "Synthetic", Model: "test"},
+	)
 	saved := []string{}
-	p := talkPromptPageFor("", c.ConversationDeviceContextWithTemplate, func(v string) error { saved = append(saved, v); return nil }, func() {})
+	p := talkPromptPageFor(
+		"",
+		c.ConversationDeviceContextWithTemplate,
+		func(v string) error { saved = append(saved, v); return nil },
+		func() {},
+	)
 	rows, _ := p.Build()
 	if rows[0].Value != openclaw.DefaultDeviceContextTemplate() || len(saved) != 0 {
 		t.Fatal("default/open changed persistence")
@@ -83,8 +94,17 @@ func TestDefaultPromptDraftTracksLanguageButCustomDraftDoesNot(t *testing.T) {
 	old := say.Chosen()
 	defer say.Use(old)
 	say.Use("de")
-	c := openclaw.NewNode(t.TempDir()+"/node", "test", openclaw.NodeMetadata{Name: "Synthetic", Model: "test"})
-	p := talkPromptPageFor("", c.ConversationDeviceContextWithTemplate, func(string) error { return nil }, func() {})
+	c := openclaw.NewNode(
+		t.TempDir()+"/node",
+		"test",
+		openclaw.NodeMetadata{Name: "Synthetic", Model: "test"},
+	)
+	p := talkPromptPageFor(
+		"",
+		c.ConversationDeviceContextWithTemplate,
+		func(string) error { return nil },
+		func() {},
+	)
 	rows, _ := p.Build()
 	if !strings.Contains(rows[0].Value, "nicht vorlesen") || rows[0].Label != "Prompt" {
 		t.Fatal("German default/label incorrect")

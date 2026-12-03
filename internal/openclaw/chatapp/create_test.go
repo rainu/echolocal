@@ -26,14 +26,36 @@ func (f *createRPC) Call(ctx context.Context, method string, params, result any)
 	var payload any = map[string]any{}
 	switch method {
 	case "agents.list":
-		payload = map[string]any{"defaultId": "test", "agents": []any{map[string]any{"id": "test", "model": map[string]any{"primary": "provider/default"}, "thinkingLevels": []any{map[string]any{"id": "dynamic-default", "label": "Default effort"}}}}}
+		payload = map[string]any{
+			"defaultId": "test",
+			"agents": []any{
+				map[string]any{
+					"id":    "test",
+					"model": map[string]any{"primary": "provider/default"},
+					"thinkingLevels": []any{
+						map[string]any{"id": "dynamic-default", "label": "Default effort"},
+					},
+				},
+			},
+		}
 	case "models.list":
 		p := params.(map[string]any)
 		if p["agentId"] != "test" || p["sessionKey"] != nil || p["includeDetails"] != true {
 			f.mu.Unlock()
 			return errors.New("wrong_catalog")
 		}
-		payload = map[string]any{"models": []any{map[string]any{"id": "current", "provider": "provider", "thinkingLevels": []any{map[string]any{"id": "dynamic-effort", "label": "Current effort"}}}, map[string]any{"id": "disabled", "provider": "provider", "available": false}}}
+		payload = map[string]any{
+			"models": []any{
+				map[string]any{
+					"id":       "current",
+					"provider": "provider",
+					"thinkingLevels": []any{
+						map[string]any{"id": "dynamic-effort", "label": "Current effort"},
+					},
+				},
+				map[string]any{"id": "disabled", "provider": "provider", "available": false},
+			},
+		}
 	case "sessions.create":
 		p := params.(map[string]any)
 		f.requests = append(f.requests, p)
@@ -41,9 +63,18 @@ func (f *createRPC) Call(ctx context.Context, method string, params, result any)
 		if f.badIdentity {
 			key = "other"
 		}
-		payload = map[string]any{"ok": true, "key": key, "sessionId": "new-id", "entry": map[string]any{"label": "New"}, "runStarted": p["message"] != nil}
+		payload = map[string]any{
+			"ok":         true,
+			"key":        key,
+			"sessionId":  "new-id",
+			"entry":      map[string]any{"label": "New"},
+			"runStarted": p["message"] != nil,
+		}
 		if p["model"] != nil {
-			payload.(map[string]any)["resolved"] = map[string]any{"modelProvider": "provider", "model": "current"}
+			payload.(map[string]any)["resolved"] = map[string]any{
+				"modelProvider": "provider",
+				"model":         "current",
+			}
 		}
 		if p["thinkingLevel"] != nil {
 			payload.(map[string]any)["entry"].(map[string]any)["thinkingLevel"] = p["thinkingLevel"]
@@ -69,7 +100,13 @@ func (f *createRPC) Call(ctx context.Context, method string, params, result any)
 	return nil
 }
 func createFixture(f *createRPC) *App {
-	a := New(func() (RPC, error) { return f, nil }, func() {}, func(Session) (uint64, error) { panic("Talk started") }, nil, func() bool { return false })
+	a := New(
+		func() (RPC, error) { return f, nil },
+		func() {},
+		func(Session) (uint64, error) { panic("Talk started") },
+		nil,
+		func() bool { return false },
+	)
 	a.ctx = context.Background()
 	a.rpc = f
 	a.state.Connected = true
@@ -140,7 +177,8 @@ func TestCreateUsesCurrentCatalogAndFrozenIdentity(t *testing.T) {
 		t.Fatal("retry changed request", f.requests)
 	}
 	p := f.requests[0]
-	if p["message"] != "hello" || p["model"] != "provider/current" || p["thinkingLevel"] != "dynamic-effort" {
+	if p["message"] != "hello" || p["model"] != "provider/current" ||
+		p["thinkingLevel"] != "dynamic-effort" {
 		t.Fatal(p)
 	}
 	if a.Snapshot().Selected.SessionID != "new-id" || a.Snapshot().Notice != "sent" {
@@ -191,7 +229,8 @@ func TestCreateWrongReceiptAndInitialRunFailure(t *testing.T) {
 	a.CreationDraft("hello")
 	a.CreateSession()
 	wait(t, func() bool { return !a.Snapshot().Creation.Busy })
-	if a.Snapshot().Notice != "created_check_message" || a.Snapshot().Selected.SessionID != "new-id" {
+	if a.Snapshot().Notice != "created_check_message" ||
+		a.Snapshot().Selected.SessionID != "new-id" {
 		t.Fatal("partial success hidden")
 	}
 }
@@ -211,7 +250,10 @@ func TestCreateDoesNotMoveActiveTalk(t *testing.T) {
 	f := &createRPC{}
 	a := createFixture(f)
 	live := LiveTalk{Active: true, Generation: 7, Session: a.state.Selected}
-	a.SessionTalk(func() LiveTalk { return live }, func(context.Context, Session, LiveTalk) (string, error) { panic("Talk transfer") })
+	a.SessionTalk(
+		func() LiveTalk { return live },
+		func(context.Context, Session, LiveTalk) (string, error) { panic("Talk transfer") },
+	)
 	readyCreate(t, a)
 	a.CreateSession()
 	wait(t, func() bool { return !a.Snapshot().Creation.Busy })

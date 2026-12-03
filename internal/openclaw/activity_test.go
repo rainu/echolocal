@@ -3,12 +3,13 @@ package openclaw
 import (
 	"context"
 	"encoding/json"
-	"github.com/gorilla/websocket"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestSessionActivityWireProjection(t *testing.T) {
@@ -32,27 +33,41 @@ func TestSessionActivityWireProjection(t *testing.T) {
 		{"missing_incarnation", `{"key":"agent:test:one","hasActiveRun":true}`, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				ws, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
-				if err != nil {
-					return
-				}
-				defer ws.Close()
-				var f struct {
-					ID, Method string
-					Params     map[string]any
-				}
-				if ws.ReadJSON(&f) != nil {
-					return
-				}
-				if f.Method != "sessions.describe" || len(f.Params) != 2 || f.Params["includeDerivedTitles"] != true || f.Params["key"] != "agent:test:one" {
-					t.Error("non-observational request", f.Method, f.Params)
-					return
-				}
-				ws.WriteJSON(map[string]any{"type": "res", "id": f.ID, "ok": true, "payload": json.RawMessage(`{"session":` + tc.row + `}`)})
-			}))
+			srv := httptest.NewServer(
+				http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+					ws, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
+					if err != nil {
+						return
+					}
+					defer ws.Close()
+					var f struct {
+						ID, Method string
+						Params     map[string]any
+					}
+					if ws.ReadJSON(&f) != nil {
+						return
+					}
+					if f.Method != "sessions.describe" || len(f.Params) != 2 ||
+						f.Params["includeDerivedTitles"] != true ||
+						f.Params["key"] != "agent:test:one" {
+						t.Error("non-observational request", f.Method, f.Params)
+						return
+					}
+					ws.WriteJSON(
+						map[string]any{
+							"type":    "res",
+							"id":      f.ID,
+							"ok":      true,
+							"payload": json.RawMessage(`{"session":` + tc.row + `}`),
+						},
+					)
+				}),
+			)
 			defer srv.Close()
-			ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+			ws, _, err := websocket.DefaultDialer.Dial(
+				"ws"+strings.TrimPrefix(srv.URL, "http"),
+				nil,
+			)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -95,12 +110,20 @@ func TestSessionActivityCannotBorrowTalkScopeOrReplacementSocket(t *testing.T) {
 	c.rpc = newRPCLink(nil)
 	c.granted = []string{"operator.talk"}
 	b, _ := c.BindTalk()
-	if _, err := b.ReadSessionActivity(context.Background(), "agent:test:one"); err == nil || err.Error() != "app_scope_required" {
+	if _, err := b.ReadSessionActivity(
+		context.Background(),
+		"agent:test:one",
+	); err == nil ||
+		err.Error() != "app_scope_required" {
 		t.Fatal(err)
 	}
 	c.rpc = newRPCLink(nil)
 	c.granted = []string{"operator.admin"}
-	if _, err := b.ReadSessionActivity(context.Background(), "agent:test:one"); err == nil || err.Error() != "talk_connection_changed" {
+	if _, err := b.ReadSessionActivity(
+		context.Background(),
+		"agent:test:one",
+	); err == nil ||
+		err.Error() != "talk_connection_changed" {
 		t.Fatal(err)
 	}
 }

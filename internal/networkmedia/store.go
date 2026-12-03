@@ -12,7 +12,9 @@ import (
 	"unicode"
 )
 
-var ErrSettings = errors.New("Invalid SMB settings: provide a server, port 1–65535, single share name, and username; use a dedicated read-only account")
+var ErrSettings = errors.New(
+	"Invalid SMB settings: provide a server, port 1–65535, single share name, and username; use a dedicated read-only account",
+)
 
 type Settings struct {
 	Enabled  bool   `json:"enabled"`
@@ -46,7 +48,11 @@ type Store struct {
 }
 
 func New(path string) *Store {
-	s := &Store{testSlots: make(chan struct{}, 1), path: path, current: saved{Settings: Settings{Port: 445}}}
+	s := &Store{
+		testSlots: make(chan struct{}, 1),
+		path:      path,
+		current:   saved{Settings: Settings{Port: 445}},
+	}
 	b, e := os.ReadFile(path)
 	if e == nil {
 		e = json.Unmarshal(b, &s.current)
@@ -80,7 +86,8 @@ func clean(v string) bool {
 	return true
 }
 func valid(c Settings) bool {
-	if c.Port < 1 || c.Port > 65535 || !clean(c.Host) || !clean(c.Share) || !clean(c.Username) || !clean(c.Domain) {
+	if c.Port < 1 || c.Port > 65535 || !clean(c.Host) || !clean(c.Share) || !clean(c.Username) ||
+		!clean(c.Domain) {
 		return false
 	}
 	if c.Host != "" {
@@ -95,13 +102,15 @@ func valid(c Settings) bool {
 			}
 		}
 	}
-	if c.Share != "" && (strings.ContainsAny(c.Share, "/\\:*?\"<>|") || c.Share == "." || c.Share == "..") {
+	if c.Share != "" &&
+		(strings.ContainsAny(c.Share, "/\\:*?\"<>|") || c.Share == "." || c.Share == "..") {
 		return false
 	}
 	return !c.Enabled || c.Host != "" && c.Share != "" && c.Username != ""
 }
 func (s *Store) Save(u Update) error {
-	if !valid(u.Settings) || u.Password != nil && (len(*u.Password) == 0 || len(*u.Password) > 1024 || u.ClearPassword) {
+	if !valid(u.Settings) ||
+		u.Password != nil && (len(*u.Password) == 0 || len(*u.Password) > 1024 || u.ClearPassword) {
 		return ErrSettings
 	}
 	s.mu.Lock()

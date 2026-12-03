@@ -89,7 +89,12 @@ func TestCacheBoundNegativeFallbackAndCancellation(t *testing.T) {
 	c := NewCache(nil)
 	defer c.Close()
 	for i := 0; i < 300; i++ {
-		c.Get(strings.Repeat("x", i+1), "bad.png", "", func() (*os.File, error) { return nil, ErrPreview })
+		c.Get(
+			strings.Repeat("x", i+1),
+			"bad.png",
+			"",
+			func() (*os.File, error) { return nil, ErrPreview },
+		)
 	}
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {

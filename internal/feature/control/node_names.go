@@ -3,14 +3,22 @@
 package control
 
 import (
-	connection "github.com/ygelfand/echolocal/internal/openclaw"
 	"strings"
+
+	connection "github.com/ygelfand/echolocal/internal/openclaw"
 )
 
 // Only reviewed OpenClaw wire contracts are unprefixed.
 func nodeCommandName(name string) string {
 	switch name {
-	case "screen.snapshot", "screen.record", "camera.snap", "device.info", "device.status", "device.health", "device.permissions", "system.notify":
+	case "screen.snapshot",
+		"screen.record",
+		"camera.snap",
+		"device.info",
+		"device.status",
+		"device.health",
+		"device.permissions",
+		"system.notify":
 		return name
 	}
 	if strings.HasPrefix(name, "echolocal.") {

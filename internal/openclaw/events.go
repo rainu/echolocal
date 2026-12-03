@@ -104,7 +104,9 @@ func DecodeTalkEvent(payload json.RawMessage) (TalkEvent, bool) {
 	default:
 		return TalkEvent{}, false
 	}
-	if e.Event.Type != "transcript.done" && e.Event.Type != "transcript.delta" && e.Event.Type != "output.text.delta" && e.Event.Type != "output.text.done" {
+	if e.Event.Type != "transcript.done" && e.Event.Type != "transcript.delta" &&
+		e.Event.Type != "output.text.delta" &&
+		e.Event.Type != "output.text.done" {
 		e.Event.Payload = nil
 	}
 	return e, true
@@ -128,7 +130,11 @@ type TalkLaunch struct {
 
 // ExchangeOffer confines ephemeral offer authorization to the paired origin.
 // No redirect, proxy, URL-bearing error, or response body is exposed.
-func (c *Client) ExchangeOffer(ctx context.Context, launch TalkLaunch, offer string) (string, error) {
+func (c *Client) ExchangeOffer(
+	ctx context.Context,
+	launch TalkLaunch,
+	offer string,
+) (string, error) {
 	c.mu.Lock()
 	current := c.rpc
 	c.mu.Unlock()
@@ -137,16 +143,26 @@ func (c *Client) ExchangeOffer(ctx context.Context, launch TalkLaunch, offer str
 	}
 	endpoint := launch.origin
 	base, err := url.Parse(endpoint)
-	if err != nil || base.Scheme != "wss" || launch.Transport != "webrtc" || !(launch.ClientOwned() || (launch.ClientControl.Owner == "gateway" && !launch.clientOwned)) || launch.ClientSecret == "" || len(offer) > 1024*1024 {
+	if err != nil || base.Scheme != "wss" || launch.Transport != "webrtc" ||
+		!(launch.ClientOwned() || (launch.ClientControl.Owner == "gateway" && !launch.clientOwned)) ||
+		launch.ClientSecret == "" ||
+		len(offer) > 1024*1024 {
 		return "", errors.New("talk_launch_invalid")
 	}
 	rel, err := url.Parse(launch.OfferURL)
-	if err != nil || rel.IsAbs() || rel.Host != "" || !strings.HasPrefix(rel.Path, "/plugins/") || rel.RawQuery != "" || rel.Fragment != "" {
+	if err != nil || rel.IsAbs() || rel.Host != "" || !strings.HasPrefix(rel.Path, "/plugins/") ||
+		rel.RawQuery != "" ||
+		rel.Fragment != "" {
 		return "", errors.New("talk_offer_origin")
 	}
 	base.Scheme = "https"
 	target := base.ResolveReference(rel)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), strings.NewReader(offer))
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		target.String(),
+		strings.NewReader(offer),
+	)
 	if err != nil {
 		return "", errors.New("talk_offer_invalid")
 	}
@@ -159,7 +175,10 @@ func (c *Client) ExchangeOffer(ctx context.Context, launch TalkLaunch, offer str
 	}
 	tr := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
 	defer tr.CloseIdleConnections()
-	hc := &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	hc := &http.Client{
+		Transport:     tr,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	res, err := hc.Do(req)
 	if err != nil {
 		return "", errors.New("talk_offer_failed")

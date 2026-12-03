@@ -58,7 +58,13 @@ func TestAvatarMotionPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	for mask := 0; mask < 8; mask++ {
-		want := Avatar{Zoom: 125, Yaw: 15, IdleDisabled: mask&1 != 0, BlinkDisabled: mask&2 != 0, AnimationDisabled: mask&4 != 0}
+		want := Avatar{
+			Zoom:              125,
+			Yaw:               15,
+			IdleDisabled:      mask&1 != 0,
+			BlinkDisabled:     mask&2 != 0,
+			AnimationDisabled: mask&4 != 0,
+		}
 		if err = s.Update(func(c *Config) { c.Avatar = want }); err != nil {
 			t.Fatal(err)
 		}

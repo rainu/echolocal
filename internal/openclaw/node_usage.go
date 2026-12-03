@@ -18,5 +18,9 @@ func NodeUsageSkill() NodeSkill {
 			fields[key] = strings.TrimSpace(value)
 		}
 	}
-	return NodeSkill{Name: fields["name"], Description: fields["description"], Content: nodeUsageContent}
+	return NodeSkill{
+		Name:        fields["name"],
+		Description: fields["description"],
+		Content:     nodeUsageContent,
+	}
 }

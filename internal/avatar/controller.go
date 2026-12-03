@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/ygelfand/echolocal/internal/config"
-	"github.com/ygelfand/echolocal/internal/layout"
 	"image"
 	"io"
 	"math"
@@ -19,6 +17,9 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/ygelfand/echolocal/internal/config"
+	"github.com/ygelfand/echolocal/internal/layout"
 )
 
 const (
@@ -88,8 +89,33 @@ type Controller struct {
 	command        func(context.Context, string, ...string) *exec.Cmd
 }
 
-func New(dir string, listen func() (<-chan []int16, func()), muted func() bool, redraw func()) *Controller {
-	return &Controller{dir: dir, renderer: layout.AvatarRenderer, resolve: ResolveAssets, viewport: Viewport{X: 640, Y: 80, Size: 640}, listen: listen, muted: muted, redraw: redraw, command: exec.CommandContext, state: State{Options: Options{Idle: true, Blink: true, Animation: true, Fixed: .5, MouthIntensity: .5, Zoom: 1}, Notice: "ready"}}
+func New(
+	dir string,
+	listen func() (<-chan []int16, func()),
+	muted func() bool,
+	redraw func(),
+) *Controller {
+	return &Controller{
+		dir:      dir,
+		renderer: layout.AvatarRenderer,
+		resolve:  ResolveAssets,
+		viewport: Viewport{X: 640, Y: 80, Size: 640},
+		listen:   listen,
+		muted:    muted,
+		redraw:   redraw,
+		command:  exec.CommandContext,
+		state: State{
+			Options: Options{
+				Idle:           true,
+				Blink:          true,
+				Animation:      true,
+				Fixed:          .5,
+				MouthIntensity: .5,
+				Zoom:           1,
+			},
+			Notice: "ready",
+		},
+	}
 }
 
 // SetSource is configured during GUI initialization. Changes are read at Start;
@@ -113,7 +139,13 @@ func (c *Controller) SetForeground(source func() string) {
 }
 func (c *Controller) Snapshot() State { c.mu.Lock(); defer c.mu.Unlock(); return c.state }
 func (c *Controller) Configure(o Options) {
-	if o.Mouth < 0 || o.Mouth > MouthSpeechPreview || !finite(o.MouthIntensity) || !finite(o.Fixed) || !finite(o.Yaw) || !finite(o.Pitch) || !finite(o.Zoom) || !finite(o.PanX) || !finite(o.PanY) {
+	if o.Mouth < 0 || o.Mouth > MouthSpeechPreview || !finite(o.MouthIntensity) ||
+		!finite(o.Fixed) ||
+		!finite(o.Yaw) ||
+		!finite(o.Pitch) ||
+		!finite(o.Zoom) ||
+		!finite(o.PanX) ||
+		!finite(o.PanY) {
 		return
 	}
 	// Zero-value Options retain the default framing for existing callers.
@@ -213,7 +245,17 @@ func (c *Controller) Start() {
 	}
 	vp := c.viewport
 	ctx, cancel := context.WithTimeout(context.Background(), c.runDuration())
-	args := []string{model, "--display", "--seconds", strconv.Itoa(int(c.runDuration() / time.Second)), "--control", "--protocol", strconv.Itoa(ProtocolVersion), "--viewport", vp.argument()}
+	args := []string{
+		model,
+		"--display",
+		"--seconds",
+		strconv.Itoa(int(c.runDuration() / time.Second)),
+		"--control",
+		"--protocol",
+		strconv.Itoa(ProtocolVersion),
+		"--viewport",
+		vp.argument(),
+	}
 	if c.talkLayout {
 		args = append(args, "--talk-layout")
 	}
@@ -266,7 +308,15 @@ func (c *Controller) Start() {
 	c.generation++
 	gen := c.generation
 	opts := c.state.Options
-	c.state = State{Options: opts, Running: true, Notice: "starting", BackgroundNotice: backgroundNotice, ForegroundNotice: foregroundNotice, ModelName: assets.Name, Credit: assets.Credit}
+	c.state = State{
+		Options:          opts,
+		Running:          true,
+		Notice:           "starting",
+		BackgroundNotice: backgroundNotice,
+		ForegroundNotice: foregroundNotice,
+		ModelName:        assets.Name,
+		Credit:           assets.Credit,
+	}
 	c.cancel = cancel
 	c.input = stdin
 	c.mu.Unlock()
@@ -347,7 +397,13 @@ func target(rms, floor float64) float64 {
 	}
 	return math.Min(1, math.Log(rms/gate)/math.Log(12))
 }
-func (c *Controller) feed(ctx context.Context, gen uint64, stdin io.WriteCloser, cancel context.CancelFunc) {
+
+func (c *Controller) feed(
+	ctx context.Context,
+	gen uint64,
+	stdin io.WriteCloser,
+	cancel context.CancelFunc,
+) {
 	previewStart := time.Time{}
 	var poseRevision uint64
 	var motionRevision uint64
@@ -451,7 +507,11 @@ func (c *Controller) feed(ctx context.Context, gen uint64, stdin io.WriteCloser,
 			c.mu.Unlock()
 			// Visibility is independent of Lab/Talk layout. Keeping the loaded
 			// renderer avoids asset decoding and process startup on every return.
-			if _, err := fmt.Fprintf(stdin, "K %d\n", bit(occluded || c.surfaceHidden.Load())); err != nil {
+			if _, err := fmt.Fprintf(
+				stdin,
+				"K %d\n",
+				bit(occluded || c.surfaceHidden.Load()),
+			); err != nil {
 				cancel()
 				return
 			}
@@ -465,7 +525,14 @@ func (c *Controller) feed(ctx context.Context, gen uint64, stdin io.WriteCloser,
 				if overlay != nil {
 					r = overlay().Intersect(image.Rect(0, 0, 4096, 4096))
 				}
-				if _, err := fmt.Fprintf(stdin, "V %d %d %d %d\n", r.Min.X, r.Min.Y, r.Dx(), r.Dy()); err != nil {
+				if _, err := fmt.Fprintf(
+					stdin,
+					"V %d %d %d %d\n",
+					r.Min.X,
+					r.Min.Y,
+					r.Dx(),
+					r.Dy(),
+				); err != nil {
 					cancel()
 					return
 				}
@@ -494,7 +561,21 @@ func (c *Controller) feed(ctx context.Context, gen uint64, stdin io.WriteCloser,
 				level = SpeechMouth(PreviewLevel(time.Since(previewStart)), o.MouthIntensity)
 				o.Mouth = MouthMicrophone
 			}
-			if _, err := fmt.Fprintf(stdin, "S %d %d %d %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", bit(o.Idle), bit(o.Blink), bit(o.Animation), o.Mouth, o.Fixed, level, o.Yaw, o.Pitch, o.Zoom, o.PanX, o.PanY); err != nil {
+			if _, err := fmt.Fprintf(
+				stdin,
+				"S %d %d %d %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n",
+				bit(o.Idle),
+				bit(o.Blink),
+				bit(o.Animation),
+				o.Mouth,
+				o.Fixed,
+				level,
+				o.Yaw,
+				o.Pitch,
+				o.Zoom,
+				o.PanX,
+				o.PanY,
+			); err != nil {
 				cancel()
 				return
 			}
@@ -514,7 +595,8 @@ func (c *Controller) stats(gen uint64, line string) {
 	if c.poseStats(gen, line) {
 		return
 	}
-	if strings.HasPrefix(line, "AVATAR_READY=") && line != "AVATAR_READY="+strconv.Itoa(ProtocolVersion) {
+	if strings.HasPrefix(line, "AVATAR_READY=") &&
+		line != "AVATAR_READY="+strconv.Itoa(ProtocolVersion) {
 		c.mu.Lock()
 		var cancel context.CancelFunc
 		if gen == c.generation {
@@ -618,7 +700,12 @@ func (v Viewport) argument() string {
 
 func (c *Controller) SetViewport(v Viewport) {
 	w, h := v.dimensions()
-	if (v.Size != 0 && (v.Width != 0 || v.Height != 0)) || w < 128 || w > 2048 || h < 128 || h > 2048 || v.X < 0 || v.Y < 0 || v.X > 4096-w || v.Y > 4096-h {
+	if (v.Size != 0 && (v.Width != 0 || v.Height != 0)) || w < 128 || w > 2048 || h < 128 ||
+		h > 2048 ||
+		v.X < 0 ||
+		v.Y < 0 ||
+		v.X > 4096-w ||
+		v.Y > 4096-h {
 		return
 	}
 	c.mu.Lock()

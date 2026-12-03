@@ -30,8 +30,10 @@ func TestProbeValidationAndHTTPPrivacy(t *testing.T) {
 		{"POST", "/unknown", "", 404},
 	} {
 		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
-		if w.Code != tc.status || strings.Contains(w.Body.String(), "do-not-echo") || strings.Contains(w.Body.String(), "bad-secret") {
+		s.Handler().
+			ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+		if w.Code != tc.status || strings.Contains(w.Body.String(), "do-not-echo") ||
+			strings.Contains(w.Body.String(), "bad-secret") {
 			t.Fatal("unsafe test response", w.Code)
 		}
 		if w.Header().Get("Cache-Control") != "no-store" {
@@ -59,7 +61,10 @@ func TestProbeCancellationAndSingleFlight(t *testing.T) {
 	addr := listener.Addr().(*net.TCPAddr)
 	s := fixture(t)
 	pw := "synthetic-password"
-	u := Update{Settings: Settings{Host: "127.0.0.1", Port: addr.Port, Share: "videos", Username: "reader"}, Password: &pw}
+	u := Update{
+		Settings: Settings{Host: "127.0.0.1", Port: addr.Port, Share: "videos", Username: "reader"},
+		Password: &pw,
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan TestResult, 1)

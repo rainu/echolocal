@@ -10,7 +10,22 @@ import (
 	"sync"
 )
 
-var PermissionGroups = []string{"screen", "desktop", "input", "display", "settings", "audio", "alarms", "intercom", "camera", "state", "diagnostics", "maintenance", "tones", "talk"}
+var PermissionGroups = []string{
+	"screen",
+	"desktop",
+	"input",
+	"display",
+	"settings",
+	"audio",
+	"alarms",
+	"intercom",
+	"camera",
+	"state",
+	"diagnostics",
+	"maintenance",
+	"tones",
+	"talk",
+}
 
 type NodeOperation struct {
 	Command, Group string
@@ -33,7 +48,14 @@ type NodeAccess struct {
 }
 
 func NewNodeAccess(path string) *NodeAccess {
-	a := &NodeAccess{changed: make(chan struct{}, 1), path: path, grants: map[string]bool{}, operations: map[string]NodeOperation{}, active: map[uint64]context.CancelFunc{}, activeGroups: map[uint64]string{}}
+	a := &NodeAccess{
+		changed:      make(chan struct{}, 1),
+		path:         path,
+		grants:       map[string]bool{},
+		operations:   map[string]NodeOperation{},
+		active:       map[uint64]context.CancelFunc{},
+		activeGroups: map[uint64]string{},
+	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return a
@@ -53,7 +75,14 @@ func (a *NodeAccess) granted(g string) bool {
 	v, ok := a.grants[g]
 	return permissionGroup(g) && !a.storageErr && ((!ok && g != "desktop") || (ok && v))
 }
-func (a *NodeAccess) Granted(g string) bool { a.mu.Lock(); defer a.mu.Unlock(); return a.granted(g) }
+
+func (a *NodeAccess) Granted(
+	g string,
+) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.granted(g)
+}
 
 // SetGrants must remain local/admin-owned, never a Node command. Policy edits
 // cancel active work and fence results. Legacy fields default on after upgrade; desktop sharing always defaults off.
@@ -154,7 +183,9 @@ func (a *NodeAccess) Register(op NodeOperation) error {
 	if op.Parameters != nil {
 		var detached map[string]any
 		data, err := json.Marshal(op.Parameters)
-		if err != nil || len(data) > 16384 || json.Unmarshal(data, &detached) != nil || (op.Description == "" || len(op.Description) > 1024) || !safeToolName.MatchString(toolName(op.Command)) {
+		if err != nil || len(data) > 16384 || json.Unmarshal(data, &detached) != nil ||
+			(op.Description == "" || len(op.Description) > 1024) ||
+			!safeToolName.MatchString(toolName(op.Command)) {
 			return errors.New("operation_metadata_invalid")
 		}
 		op.Parameters = detached
@@ -180,7 +211,12 @@ func (a *NodeAccess) Commands() []string {
 	sort.Strings(out)
 	return out
 }
-func (a *NodeAccess) Execute(ctx context.Context, name string, params json.RawMessage) (any, error) {
+
+func (a *NodeAccess) Execute(
+	ctx context.Context,
+	name string,
+	params json.RawMessage,
+) (any, error) {
 	if len(params) > 128*1024 || (len(params) > 0 && !json.Valid(params)) {
 		return nil, errors.New("invalid_params")
 	}

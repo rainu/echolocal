@@ -28,7 +28,14 @@ type job struct {
 
 func NewCache(changed func()) *Cache {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &Cache{items: map[string]*image.NRGBA{}, pending: map[string]bool{}, queue: make(chan job, 64), ctx: ctx, cancel: cancel, changed: changed}
+	c := &Cache{
+		items:   map[string]*image.NRGBA{},
+		pending: map[string]bool{},
+		queue:   make(chan job, 64),
+		ctx:     ctx,
+		cancel:  cancel,
+		changed: changed,
+	}
 	go c.run()
 	return c
 }

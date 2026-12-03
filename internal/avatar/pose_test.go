@@ -81,7 +81,8 @@ func TestPoseHistoryGroupingBranchAndJointReset(t *testing.T) {
 		t.Fatal("redo drag")
 	}
 	c.PoseAction("reset-joint", "")
-	if c.pose.Rotations["leftUpperArm"] != (Rotation{}) || c.pose.Rotations["leftLowerArm"][1] != 15 {
+	if c.pose.Rotations["leftUpperArm"] != (Rotation{}) ||
+		c.pose.Rotations["leftLowerArm"][1] != 15 {
 		t.Fatal("reset affected other joint")
 	}
 	c.PoseAction("undo", "")
@@ -137,7 +138,14 @@ func TestPoseHistoryNoopAndLegacyPreservation(t *testing.T) {
 	if !c.PoseSnapshot().CanRedo {
 		t.Fatal("noop erased redo")
 	}
-	legacy := poseFile{1, c.pose.Model, []SavedPose{{"First", map[string]Rotation{}}, {"Second", map[string]Rotation{"head": {1, 2, 3}}}}}
+	legacy := poseFile{
+		1,
+		c.pose.Model,
+		[]SavedPose{
+			{"First", map[string]Rotation{}},
+			{"Second", map[string]Rotation{"head": {1, 2, 3}}},
+		},
+	}
 	data, _ := json.Marshal(legacy)
 	if err := os.WriteFile(c.posePath(), data, 0600); err != nil {
 		t.Fatal(err)
@@ -146,7 +154,8 @@ func TestPoseHistoryNoopAndLegacyPreservation(t *testing.T) {
 	if err := c.PoseAction("save", "Updated"); err != nil {
 		t.Fatal(err)
 	}
-	if len(c.pose.Saved) != 2 || c.pose.Saved[1].Name != "Second" || c.pose.Saved[1].Bones["head"] != (Rotation{1, 2, 3}) {
+	if len(c.pose.Saved) != 2 || c.pose.Saved[1].Name != "Second" ||
+		c.pose.Saved[1].Bones["head"] != (Rotation{1, 2, 3}) {
 		t.Fatal("legacy pose discarded")
 	}
 }
@@ -167,7 +176,8 @@ func TestPoseWireValidationAndFramingSeparation(t *testing.T) {
 		t.Fatal("invalid/stale telemetry", c.pose.Joints)
 	}
 	rev, wire := c.poseLines()
-	if rev == 0 || !strings.Contains(wire, "P 7 90.000 0.000 0.000\n") || !strings.Contains(wire, "E 1 7 1\n") {
+	if rev == 0 || !strings.Contains(wire, "P 7 90.000 0.000 0.000\n") ||
+		!strings.Contains(wire, "E 1 7 1\n") {
 		t.Fatal(wire)
 	}
 	c.PoseMode(false)
@@ -217,7 +227,8 @@ func TestPoseHistorySnapshotCounts(t *testing.T) {
 	check := func(undo, redo int) {
 		t.Helper()
 		s := c.PoseSnapshot()
-		if s.UndoCount != undo || s.RedoCount != redo || s.CanUndo != (undo > 0) || s.CanRedo != (redo > 0) {
+		if s.UndoCount != undo || s.RedoCount != redo || s.CanUndo != (undo > 0) ||
+			s.CanRedo != (redo > 0) {
 			t.Fatalf("history counts: got %d/%d, want %d/%d", s.UndoCount, s.RedoCount, undo, redo)
 		}
 	}

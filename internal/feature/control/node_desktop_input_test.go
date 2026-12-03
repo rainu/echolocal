@@ -4,19 +4,29 @@ package control
 
 import (
 	"context"
-	"github.com/ygelfand/libcountertop/pkg/input/textentry"
-	"github.com/ygelfand/libcountertop/pkg/input/touch"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/input/textentry"
+	"github.com/ygelfand/libcountertop/pkg/input/touch"
 )
 
 func TestDesktopPointerPolicyScaleAndCancel(t *testing.T) {
 	var allow atomic.Bool
 	allow.Store(true)
 	events := make(chan touch.Contact, 32)
-	p := newDesktopInput(context.Background(), 640, 400, 1280, 800, allow.Load, func(c touch.Contact) { events <- c }, nil)
+	p := newDesktopInput(
+		context.Background(),
+		640,
+		400,
+		1280,
+		800,
+		allow.Load,
+		func(c touch.Contact) { events <- c },
+		nil,
+	)
 	defer p.Close()
 	p.Pointer(context.Background(), 1, 639, 399)
 	c := <-events
@@ -63,7 +73,16 @@ func TestDesktopDeniedHoverBoundsAndWheel(t *testing.T) {
 	var allow atomic.Bool
 	var mu sync.Mutex
 	var events []touch.Contact
-	p := newDesktopInput(context.Background(), 640, 400, 1280, 800, allow.Load, func(c touch.Contact) { mu.Lock(); events = append(events, c); mu.Unlock() }, nil)
+	p := newDesktopInput(
+		context.Background(),
+		640,
+		400,
+		1280,
+		800,
+		allow.Load,
+		func(c touch.Contact) { mu.Lock(); events = append(events, c); mu.Unlock() },
+		nil,
+	)
 	defer p.Close()
 	p.Pointer(context.Background(), 1, 1, 1)
 	p.Pointer(context.Background(), 0, 1, 1)
@@ -81,7 +100,8 @@ func TestDesktopDeniedHoverBoundsAndWheel(t *testing.T) {
 	p.Pointer(context.Background(), 16, 300, 200)
 	mu.Lock()
 	defer mu.Unlock()
-	if len(events) != 10 || events[0].Phase != touch.Down || events[9].Phase != touch.Up || events[8].Y >= events[0].Y {
+	if len(events) != 10 || events[0].Phase != touch.Down || events[9].Phase != touch.Up ||
+		events[8].Y >= events[0].Y {
 		t.Fatal("wheel did not swipe")
 	}
 }
@@ -89,7 +109,16 @@ func TestDesktopKeyboardPolicyMappingAndHeldReset(t *testing.T) {
 	var allow atomic.Bool
 	allow.Store(true)
 	var edits []textentry.Request
-	p := newDesktopInput(context.Background(), 640, 400, 1280, 800, allow.Load, func(touch.Contact) {}, func(_ context.Context, r textentry.Request) error { edits = append(edits, r); return nil })
+	p := newDesktopInput(
+		context.Background(),
+		640,
+		400,
+		1280,
+		800,
+		allow.Load,
+		func(touch.Contact) {},
+		func(_ context.Context, r textentry.Request) error { edits = append(edits, r); return nil },
+	)
 	defer p.Close()
 	p.Key(context.Background(), true, 'x')
 	p.Key(context.Background(), false, 'x')
@@ -103,7 +132,9 @@ func TestDesktopKeyboardPolicyMappingAndHeldReset(t *testing.T) {
 	p.Key(context.Background(), true, 'v')
 	p.Key(context.Background(), false, 'v')
 	p.Key(context.Background(), false, 0xffe3)
-	if len(edits) != 4 || edits[0].Text != "x" || edits[1].Text != "λ" || edits[2].Key != "Backspace" || edits[3].Key != "SelectAll" {
+	if len(edits) != 4 || edits[0].Text != "x" || edits[1].Text != "λ" ||
+		edits[2].Key != "Backspace" ||
+		edits[3].Key != "SelectAll" {
 		t.Fatal("key mapping")
 	}
 	allow.Store(false)
@@ -123,12 +154,21 @@ func TestDesktopWheelPolicyChangeCancelsWithoutRelease(t *testing.T) {
 	var allow atomic.Bool
 	allow.Store(true)
 	var phases []touch.Phase
-	p := newDesktopInput(context.Background(), 640, 400, 1280, 800, allow.Load, func(c touch.Contact) {
-		phases = append(phases, c.Phase)
-		if c.Phase == touch.Move {
-			allow.Store(false)
-		}
-	}, nil)
+	p := newDesktopInput(
+		context.Background(),
+		640,
+		400,
+		1280,
+		800,
+		allow.Load,
+		func(c touch.Contact) {
+			phases = append(phases, c.Phase)
+			if c.Phase == touch.Move {
+				allow.Store(false)
+			}
+		},
+		nil,
+	)
 	defer p.Close()
 	p.Pointer(context.Background(), 16, 300, 200)
 	p.Close()
@@ -140,7 +180,17 @@ func TestDesktopWheelPolicyChangeCancelsWithoutRelease(t *testing.T) {
 func TestDesktopRapidPermissionEpochDropsOldContact(t *testing.T) {
 	var epoch atomic.Uint64
 	events := make(chan touch.Contact, 16)
-	p := newDesktopInput(context.Background(), 640, 400, 1280, 800, func() bool { return true }, func(c touch.Contact) { events <- c }, nil, epoch.Load)
+	p := newDesktopInput(
+		context.Background(),
+		640,
+		400,
+		1280,
+		800,
+		func() bool { return true },
+		func(c touch.Contact) { events <- c },
+		nil,
+		epoch.Load,
+	)
 	defer p.Close()
 	p.Pointer(context.Background(), 1, 100, 100)
 	<-events

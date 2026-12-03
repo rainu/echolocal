@@ -141,29 +141,40 @@ func AvatarForegroundPage() *sharedshell.Page {
 func avatarForegroundPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Page {
 	name := "foreground"
 	note := ""
-	return &sharedshell.Page{Title: avatar.Text(say.Chosen(), name), Build: func() ([]menu.Row, []func(int)) {
-		text := func(k string) string { return avatar.Text(say.Chosen(), k) }
-		row := c.Table.MustRow(name)
-		a := c.Read()
-		save := func(v string) error {
-			note = ""
-			err := c.ChangeRaw(name, v)
-			if err != nil {
-				note = err.Error()
+	return &sharedshell.Page{
+		Title: avatar.Text(say.Chosen(), name),
+		Build: func() ([]menu.Row, []func(int)) {
+			text := func(k string) string { return avatar.Text(say.Chosen(), k) }
+			row := c.Table.MustRow(name)
+			a := c.Read()
+			save := func(v string) error {
+				note = ""
+				err := c.ChangeRaw(name, v)
+				if err != nil {
+					note = err.Error()
+				}
+				return err
 			}
-			return err
-		}
-		rows := []menu.Row{avatarFileRow(text(name), row.Read(&a), []string{".png", ".jpg", ".jpeg", ".webp"}, save),
-			{Label: text("foreground_reset"), Kind: menu.Plain},
-			{Label: text("foreground_help"), Kind: menu.Plain}}
-		acts := []func(int){nil, func(int) { _ = save("") }, nil}
-		if note != "" {
-			rows = append(rows, menu.Row{Label: note, Kind: menu.Plain})
-			acts = append(acts, nil)
-		}
-		return rows, acts
-	}}
+			rows := []menu.Row{
+				avatarFileRow(
+					text(name),
+					row.Read(&a),
+					[]string{".png", ".jpg", ".jpeg", ".webp"},
+					save,
+				),
+				{Label: text("foreground_reset"), Kind: menu.Plain},
+				{Label: text("foreground_help"), Kind: menu.Plain},
+			}
+			acts := []func(int){nil, func(int) { _ = save("") }, nil}
+			if note != "" {
+				rows = append(rows, menu.Row{Label: note, Kind: menu.Plain})
+				acts = append(acts, nil)
+			}
+			return rows, acts
+		},
+	}
 }
+
 func AvatarBackgroundPage() *sharedshell.Page { return avatarBackgroundPageFor(avatarlab.Controls()) }
 func avatarBackgroundPageFor(c *setting.Controls[config.Avatar]) *sharedshell.Page {
 	note := ""

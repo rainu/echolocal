@@ -4,8 +4,9 @@ package parts
 
 import (
 	"bytes"
-	"github.com/ygelfand/echolocal/internal/layout"
 	"testing"
+
+	"github.com/ygelfand/echolocal/internal/layout"
 )
 
 func TestAvatarPayloadIncludesExecutableAndLicenses(t *testing.T) {

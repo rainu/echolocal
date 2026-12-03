@@ -35,7 +35,7 @@ func TestSavedKeysKeepTheirLayout(t *testing.T) {
 		"alerts",
 		"api",
 		"apps",
- "avatar",
+		"avatar",
 		"bluetooth",
 		"call",
 		"camera",

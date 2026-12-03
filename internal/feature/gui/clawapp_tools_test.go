@@ -12,11 +12,12 @@ import (
 	"time"
 
 	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/display/widgets"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/openclaw/chatapp"
 	"github.com/ygelfand/echolocal/internal/openclaw/talk"
-	"github.com/ygelfand/libcountertop/pkg/display/widgets"
-	"github.com/ygelfand/libcountertop/pkg/say"
 )
 
 type toolConversationRPC struct{ stage atomic.Int32 }
@@ -40,15 +41,53 @@ func (r *toolConversationRPC) Call(_ context.Context, method string, _ any, resu
 			"messages": []any{
 				map[string]any{"id": "u", "role": "user", "content": "Question"},
 				map[string]any{"id": "a", "role": "assistant", "content": []any{
-					map[string]any{"type": "toolCall", "id": "c", "name": "read", "arguments": map[string]any{"path": "sample", "token": "TOOL_SECRET_SENTINEL"}},
-					map[string]any{"type": "toolCall", "id": "c2", "name": "search", "arguments": map[string]any{"query": "safe"}},
+					map[string]any{
+						"type": "toolCall",
+						"id":   "c",
+						"name": "read",
+						"arguments": map[string]any{
+							"path":  "sample",
+							"token": "TOOL_SECRET_SENTINEL",
+						},
+					},
+					map[string]any{
+						"type":      "toolCall",
+						"id":        "c2",
+						"name":      "search",
+						"arguments": map[string]any{"query": "safe"},
+					},
 				}},
-				map[string]any{"id": "r", "role": "toolResult", "toolCallId": "c", "isError": true, "content": output},
-				map[string]any{"id": "answer", "role": "assistant", "content": "The conversation remains readable."},
+				map[string]any{
+					"id":         "r",
+					"role":       "toolResult",
+					"toolCallId": "c",
+					"isError":    true,
+					"content":    output,
+				},
+				map[string]any{
+					"id":      "answer",
+					"role":    "assistant",
+					"content": "The conversation remains readable.",
+				},
 			},
 			"activity": []any{
-				map[string]any{"messageId": "a", "items": []any{map[string]any{"toolCallId": "c", "title": "Read example", "status": stage}, map[string]any{"toolCallId": "c2", "title": "Search example", "unpairedCall": true}}},
-				map[string]any{"messageId": "r", "items": []any{map[string]any{"toolCallId": "c", "title": "Read example", "status": stage}}},
+				map[string]any{
+					"messageId": "a",
+					"items": []any{
+						map[string]any{"toolCallId": "c", "title": "Read example", "status": stage},
+						map[string]any{
+							"toolCallId":   "c2",
+							"title":        "Search example",
+							"unpairedCall": true,
+						},
+					},
+				},
+				map[string]any{
+					"messageId": "r",
+					"items": []any{
+						map[string]any{"toolCallId": "c", "title": "Read example", "status": stage},
+					},
+				},
 			},
 		}
 		b, _ := json.Marshal(obj)
@@ -81,7 +120,10 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 		for _, size := range [][2]int{{1280, 800}, {800, 480}, {640, 480}} {
 			t.Run(fmt.Sprintf("%s-%dx%d", language, size[0], size[1]), func(t *testing.T) {
 				rpc := &toolConversationRPC{}
-				v := newClawAppView(widgets.NewUI(config.ScreenSection), func() (chatapp.RPC, error) { return rpc, nil })
+				v := newClawAppView(
+					widgets.NewUI(config.ScreenSection),
+					func() (chatapp.RPC, error) { return rpc, nil },
+				)
 				v.app.Open()
 				defer v.app.Close()
 				deadline := time.Now().Add(2 * time.Second)
@@ -96,7 +138,9 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 					t.Fatal("history did not load")
 				}
 				v.sidebar = size[0] == 640
-				w := gogui.NewWindow(gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]})
+				w := gogui.NewWindow(
+					gogui.WindowCfg{State: new(int), Width: size[0], Height: size[1]},
+				)
 				root := w.TestRender(v.build)
 				// The real frame loop runs the initial queued tail-scroll before a tap.
 				// TestRender alone intentionally does not flush queued commands.
@@ -107,7 +151,8 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 				group := toolViewID("group:" + tools[0].Key)
 				item := toolViewID("entry:" + tools[0].Key)
 				second := toolViewID("entry:" + tools[1].Key)
-				if strings.Contains(layoutText(*root), "Read example") || strings.Contains(layoutText(*root), "Wrapped nested") {
+				if strings.Contains(layoutText(*root), "Read example") ||
+					strings.Contains(layoutText(*root), "Wrapped nested") {
 					t.Fatal("default disclosure expanded")
 				}
 				reveal := func(id string) {
@@ -115,10 +160,16 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 					history := fmt.Sprintf("claw-history-%d", v.app.Snapshot().Generation)
 					target := avatarCaptionShape(t, root, id)
 					viewport := avatarCaptionShape(t, root, history)
-					if target.Y < viewport.Y || target.Y+target.Height > viewport.Y+viewport.Height {
+					if target.Y < viewport.Y ||
+						target.Y+target.Height > viewport.Y+viewport.Height {
 						hid := avatarCaptionID(t, w, history)
 						v.followTail = false
-						w.ScrollVerticalTo(hid, w.ScrollVerticalOffset(hid)+viewport.Y+viewport.Height/2-target.Y-target.Height/2)
+						w.ScrollVerticalTo(
+							hid,
+							w.ScrollVerticalOffset(
+								hid,
+							)+viewport.Y+viewport.Height/2-target.Y-target.Height/2,
+						)
 					}
 					root = w.TestRender(nil)
 				}
@@ -131,7 +182,8 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 					root = w.TestRender(nil)
 				}
 				click(group)
-				if !strings.Contains(layoutText(*root), "Read example") || strings.Contains(layoutText(*root), "Wrapped nested") {
+				if !strings.Contains(layoutText(*root), "Read example") ||
+					strings.Contains(layoutText(*root), "Wrapped nested") {
 					t.Fatal("group must show only titles")
 				}
 				click(item)
@@ -142,7 +194,8 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 				if detail.Height > 201 || detail.Height < 48 {
 					t.Fatal("unbounded/unreadable details", detail)
 				}
-				if !strings.Contains(layoutText(*root), "Wrapped nested") || strings.Contains(layoutText(*root), "TOOL_SECRET_SENTINEL") {
+				if !strings.Contains(layoutText(*root), "Wrapped nested") ||
+					strings.Contains(layoutText(*root), "TOOL_SECRET_SENTINEL") {
 					t.Fatal("missing or unsafe details")
 				}
 				composer := avatarCaptionShape(t, root, "claw-composer")
@@ -159,7 +212,8 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 					t.Fatal("group collapse reset item state")
 				}
 				click(item)
-				if avatarCaptionFind(root, item+"-details") != nil || avatarCaptionFind(root, second) == nil {
+				if avatarCaptionFind(root, item+"-details") != nil ||
+					avatarCaptionFind(root, second) == nil {
 					t.Fatal("item collapse removed siblings")
 				}
 				click(item)
@@ -177,19 +231,32 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 				if v.followTail {
 					t.Fatal("live refresh interrupted tool inspection")
 				}
-				if !strings.Contains(layoutText(*root), appText("tool_failed")) || avatarCaptionFind(root, item+"-details") == nil {
+				if !strings.Contains(layoutText(*root), appText("tool_failed")) ||
+					avatarCaptionFind(root, item+"-details") == nil {
 					t.Fatal("refresh lost outcome/disclosure")
 				}
 				// Native scrolling in the bounded output must not scroll the outer transcript.
 				reveal(item + "-details")
-				before := w.ScrollVerticalOffset(avatarCaptionID(t, w, fmt.Sprintf("claw-history-%d", v.app.Snapshot().Generation)))
+				before := w.ScrollVerticalOffset(
+					avatarCaptionID(
+						t,
+						w,
+						fmt.Sprintf("claw-history-%d", v.app.Snapshot().Generation),
+					),
+				)
 				inner := avatarCaptionID(t, w, item+"-details")
 				innerBefore := w.ScrollVerticalOffset(inner)
 				if err := w.TestScroll(inner, 0, -10); err != nil {
 					t.Fatal(err)
 				}
 				root = w.TestRender(nil)
-				after := w.ScrollVerticalOffset(avatarCaptionID(t, w, fmt.Sprintf("claw-history-%d", v.app.Snapshot().Generation)))
+				after := w.ScrollVerticalOffset(
+					avatarCaptionID(
+						t,
+						w,
+						fmt.Sprintf("claw-history-%d", v.app.Snapshot().Generation),
+					),
+				)
 				if w.ScrollVerticalOffset(inner) == innerBefore {
 					t.Fatal("inner content did not scroll")
 				}
@@ -205,7 +272,13 @@ func TestToolProjectionCacheInvalidationAndCaptions(t *testing.T) {
 	v := &clawAppView{}
 	s := chatapp.State{Generation: 1, HistoryRevision: 1, Messages: []chatapp.Message{
 		{ID: "u", Role: "user", Content: json.RawMessage(`"Question"`)},
-		{ID: "a", Role: "assistant", Content: json.RawMessage(`[{"type":"toolCall","id":"c","name":"read","arguments":{"token":"CACHE_SECRET"}}]`)},
+		{
+			ID:   "a",
+			Role: "assistant",
+			Content: json.RawMessage(
+				`[{"type":"toolCall","id":"c","name":"read","arguments":{"token":"CACHE_SECRET"}}]`,
+			),
+		},
 	}, InFlight: json.RawMessage(`{"events":[{"stream":"tool","data":{"toolCallId":"c","phase":"start","name":"read"}}]}`)}
 	s.Conversation = chatapp.Conversation(s.Messages, s.InFlight)
 	first := v.messageEntries(s, nil)
@@ -234,7 +307,15 @@ func TestToolProjectionCacheInvalidationAndCaptions(t *testing.T) {
 	}
 	s.HistoryRevision++
 	s.InFlight = nil
-	s.Messages = append(s.Messages, chatapp.Message{Role: "toolResult", ToolCallID: "c", IsError: new(bool), Content: json.RawMessage(`"done"`)})
+	s.Messages = append(
+		s.Messages,
+		chatapp.Message{
+			Role:       "toolResult",
+			ToolCallID: "c",
+			IsError:    new(bool),
+			Content:    json.RawMessage(`"done"`),
+		},
+	)
 	s.Conversation = chatapp.Conversation(s.Messages, s.InFlight)
 	next := v.messageEntries(s, nil)[1].tools[0]
 	if next == tool || next.Status != "completed" || next.Output != "done" {
@@ -249,13 +330,38 @@ func TestToolProjectionCacheInvalidationAndCaptions(t *testing.T) {
 }
 
 func benchmarkToolHistory() chatapp.State {
-	s := chatapp.State{Generation: 1, HistoryRevision: 1, Messages: []chatapp.Message{{ID: "u", Role: "user", Content: json.RawMessage(`"Question"`)}}}
-	body, _ := json.Marshal(strings.Repeat("Long tool output remains private until inspected. ", 400))
+	s := chatapp.State{
+		Generation:      1,
+		HistoryRevision: 1,
+		Messages: []chatapp.Message{
+			{ID: "u", Role: "user", Content: json.RawMessage(`"Question"`)},
+		},
+	}
+	body, _ := json.Marshal(
+		strings.Repeat("Long tool output remains private until inspected. ", 400),
+	)
 	for i := 0; i < 100; i++ {
 		id := fmt.Sprint(i)
-		s.Messages = append(s.Messages,
-			chatapp.Message{ID: "a" + id, Role: "assistant", Content: json.RawMessage(fmt.Sprintf(`[{"type":"toolCall","id":%q,"name":"read","arguments":{"path":"sample","token":"SECRET"}}]`, id))},
-			chatapp.Message{ID: "r" + id, Role: "toolResult", ToolCallID: id, IsError: new(bool), Content: body})
+		s.Messages = append(
+			s.Messages,
+			chatapp.Message{
+				ID:   "a" + id,
+				Role: "assistant",
+				Content: json.RawMessage(
+					fmt.Sprintf(
+						`[{"type":"toolCall","id":%q,"name":"read","arguments":{"path":"sample","token":"SECRET"}}]`,
+						id,
+					),
+				),
+			},
+			chatapp.Message{
+				ID:         "r" + id,
+				Role:       "toolResult",
+				ToolCallID: id,
+				IsError:    new(bool),
+				Content:    body,
+			},
+		)
 	}
 	return s
 }

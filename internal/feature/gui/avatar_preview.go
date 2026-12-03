@@ -4,7 +4,17 @@ package gui
 
 import (
 	"fmt"
+	"image"
+	"math"
+	"sync/atomic"
+	"time"
+
 	gogui "github.com/go-gui-org/go-gui/gui"
+	"github.com/ygelfand/libcountertop/pkg/display/screens"
+	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/display/widgets"
+	"github.com/ygelfand/libcountertop/pkg/say"
+
 	"github.com/ygelfand/echolocal/internal/avatar"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/avatarlab"
@@ -13,14 +23,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/feature/settings"
 	featureshell "github.com/ygelfand/echolocal/internal/feature/shell"
 	"github.com/ygelfand/echolocal/internal/layout"
-	"github.com/ygelfand/libcountertop/pkg/display/screens"
-	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
-	"github.com/ygelfand/libcountertop/pkg/display/widgets"
-	"github.com/ygelfand/libcountertop/pkg/say"
-	"image"
-	"math"
-	"sync/atomic"
-	"time"
 )
 
 // Preview owns only a local renderer, never a Talk manager or audio provider.
@@ -66,7 +68,12 @@ func (v *avatarView) openPreview() {
 	o.Mouth = avatar.MouthClosed
 	c.Configure(o)
 	c.SetOutput(func() float64 { return 0 }, 5*time.Minute)
-	p := &avatarPreview{renderer: c, lab: v, options: v.compositionOptions(), running: s.Running && s.Notice != "stopping"}
+	p := &avatarPreview{
+		renderer: c,
+		lab:      v,
+		options:  v.compositionOptions(),
+		running:  s.Running && s.Notice != "stopping",
+	}
 	p.controls = true
 	p.cached = true
 	p.assetKey = key
@@ -102,7 +109,8 @@ func (p *avatarPreview) Close() {
 	p.lab.restoreModelExpression(p.options)
 
 	p.lab.note = p.note
-	if p.lab.note == "" && !samePlacement(p.options, avatarlab.Options(config.AvatarSection.Read().Presentation())) {
+	if p.lab.note == "" &&
+		!samePlacement(p.options, avatarlab.Options(config.AvatarSection.Read().Presentation())) {
 		p.lab.note = "placement_pending"
 	}
 	p.lab.loaded.Store(true)
@@ -235,38 +243,175 @@ func (p *avatarPreview) canvasEditor(width, height int) gogui.View {
 	buttons := func(id, label string, do func()) gogui.View {
 		return avatarButton("avatar-preview-"+id, label, false, false, do)
 	}
-	bar := gogui.Column(gogui.ContainerCfg{ID: "avatar-preview-editor", Height: previewEditorHeight, Sizing: gogui.FillFixed, Padding: gogui.PadAll(8), Spacing: gogui.SpacingSmall, Content: []gogui.View{
-		avatarRow(buttons("save", text("placement_save"), p.save), buttons("reset", text("placement_reset"), p.reset), buttons("exit", text("placement_back"), func() { featureshell.Get().Pop() })),
-		avatarRow(buttons("zoom-out", "−", change(func(o *avatar.Options) { o.Zoom = math.Max(avatar.MinZoom, avatar.EffectiveZoom(o.Zoom)/1.1) })), buttons("zoom-in", "+", change(func(o *avatar.Options) { o.Zoom = math.Min(avatar.MaxZoom, avatar.EffectiveZoom(o.Zoom)*1.1) })), buttons("left", "← 15°", change(func(o *avatar.Options) { o.Yaw -= 15 })), buttons("right", "15° →", change(func(o *avatar.Options) { o.Yaw += 15 })), buttons("hide", text("placement_hide"), func() { p.controls = false; p.editor.touchReset.Add(1) })),
+	bar := gogui.Column(
+		gogui.ContainerCfg{
+			ID:      "avatar-preview-editor",
+			Height:  previewEditorHeight,
+			Sizing:  gogui.FillFixed,
+			Padding: gogui.PadAll(8),
+			Spacing: gogui.SpacingSmall,
+			Content: []gogui.View{
+				avatarRow(
+					buttons("save", text("placement_save"), p.save),
+					buttons("reset", text("placement_reset"), p.reset),
+					buttons("exit", text("placement_back"), func() { featureshell.Get().Pop() }),
+				),
+				avatarRow(
+					buttons(
+						"zoom-out",
+						"−",
+						change(
+							func(o *avatar.Options) { o.Zoom = math.Max(avatar.MinZoom, avatar.EffectiveZoom(o.Zoom)/1.1) },
+						),
+					),
+					buttons(
+						"zoom-in",
+						"+",
+						change(
+							func(o *avatar.Options) { o.Zoom = math.Min(avatar.MaxZoom, avatar.EffectiveZoom(o.Zoom)*1.1) },
+						),
+					),
+					buttons("left", "← 15°", change(func(o *avatar.Options) { o.Yaw -= 15 })),
+					buttons("right", "15° →", change(func(o *avatar.Options) { o.Yaw += 15 })),
+					buttons(
+						"hide",
+						text("placement_hide"),
+						func() { p.controls = false; p.editor.touchReset.Add(1) },
+					),
+				),
 
-		avatarRow(
-			buttons("background", text("background"), func() { lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarBackgroundPage()) }) }),
-			buttons("foreground", text("foreground"), func() { lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarForegroundPage()) }) }),
+				avatarRow(
+					buttons(
+						"background",
+						text("background"),
+						func() { lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarBackgroundPage()) }) },
+					),
+					buttons(
+						"foreground",
+						text("foreground"),
+						func() { lock.Get().Gate().Open(func() { featureshell.Get().Push(settings.AvatarForegroundPage()) }) },
+					),
+				),
+				talkAvatarHint(
+					fmt.Sprintf(
+						"%s · X %+.0f%% Y %+.0f%% · %.0f%% · %.0f° / %.0f°",
+						status,
+						o.PanX*100,
+						o.PanY*100,
+						avatar.EffectiveZoom(o.Zoom)*100,
+						o.Yaw,
+						o.Pitch,
+					),
+				),
+				previewEditorHint("avatar-preview-help", text("placement_help")),
+			},
+		},
+	)
+	return p.touchCanvas(
+		width,
+		height,
+		gogui.Column(
+			gogui.ContainerCfg{
+				Sizing:     gogui.FillFill,
+				Padding:    gogui.NoPadding,
+				Spacing:    gogui.NoSpacing,
+				SizeBorder: gogui.NoBorder,
+				Radius:     gogui.NoRadius,
+				Content: []gogui.View{
+					gogui.Column(
+						gogui.ContainerCfg{
+							Height:     float32(height - previewEditorHeight),
+							Sizing:     gogui.FillFixed,
+							Padding:    gogui.NoPadding,
+							SizeBorder: gogui.NoBorder,
+							Radius:     gogui.NoRadius,
+						},
+					),
+					bar,
+				},
+			},
 		),
-		talkAvatarHint(fmt.Sprintf("%s · X %+.0f%% Y %+.0f%% · %.0f%% · %.0f° / %.0f°", status, o.PanX*100, o.PanY*100, avatar.EffectiveZoom(o.Zoom)*100, o.Yaw, o.Pitch)),
-		previewEditorHint("avatar-preview-help", text("placement_help")),
-	}})
-	return p.touchCanvas(width, height, gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.NoSpacing, SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Content: []gogui.View{
-		gogui.Column(gogui.ContainerCfg{Height: float32(height - previewEditorHeight), Sizing: gogui.FillFixed, Padding: gogui.NoPadding, SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius}), bar,
-	}}))
+	)
 }
 func samePlacement(a, b avatar.Options) bool {
-	return math.Abs(avatar.EffectiveZoom(a.Zoom)-avatar.EffectiveZoom(b.Zoom)) < .005 && math.Abs(a.PanX-b.PanX) < .005 && math.Abs(a.PanY-b.PanY) < .005 && math.Abs(a.Yaw-b.Yaw) < .5 && math.Abs(a.Pitch-b.Pitch) < .5
+	return math.Abs(avatar.EffectiveZoom(a.Zoom)-avatar.EffectiveZoom(b.Zoom)) < .005 &&
+		math.Abs(a.PanX-b.PanX) < .005 &&
+		math.Abs(a.PanY-b.PanY) < .005 &&
+		math.Abs(a.Yaw-b.Yaw) < .5 &&
+		math.Abs(a.Pitch-b.Pitch) < .5
 }
 func (p *avatarPreview) touchCanvas(width, height int, content gogui.View) gogui.View {
-	return gogui.Column(gogui.ContainerCfg{ID: "avatar-preview-edit-canvas", Width: float32(width), Height: float32(height), Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, OnMouseDown: func(e gogui.EventCtx) { p.editor.beginAvatarDrag(e, p.editor.gestureViewport(width, height)) }, Content: []gogui.View{content}})
+	return gogui.Column(
+		gogui.ContainerCfg{
+			ID:          "avatar-preview-edit-canvas",
+			Width:       float32(width),
+			Height:      float32(height),
+			Sizing:      gogui.FixedFixed,
+			Padding:     gogui.NoPadding,
+			SizeBorder:  gogui.NoBorder,
+			Radius:      gogui.NoRadius,
+			OnMouseDown: func(e gogui.EventCtx) { p.editor.beginAvatarDrag(e, p.editor.gestureViewport(width, height)) },
+			Content:     []gogui.View{content},
+		},
+	)
 }
 
 func (p *avatarPreview) hiddenEditor(width, height int) gogui.View {
 	text := func(k string) string { return avatar.Text(say.Chosen(), k) }
-	return gogui.Column(gogui.ContainerCfg{Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.NoSpacing, SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Content: []gogui.View{
-		gogui.Column(gogui.ContainerCfg{Height: float32(height - 92), Sizing: gogui.FillFixed, Padding: gogui.NoPadding, SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius}),
-		gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingPx(24), SizeBorder: gogui.NoBorder, Radius: gogui.NoRadius, Content: []gogui.View{
-			gogui.Column(gogui.ContainerCfg{Width: float32(width/2 - 108), Height: 72, Sizing: gogui.FixedFixed, Padding: gogui.NoPadding, SizeBorder: gogui.NoBorder}),
-			talkModeButton("avatar-preview-show", gogui.IconExpand, text("placement_show"), false, func() { p.controls = true; p.editor.touchReset.Add(1) }),
-			talkModeButton("avatar-preview-exit", gogui.IconColumns, text("placement_back"), false, func() { featureshell.Get().Pop() }),
-		}}),
-	}})
+	return gogui.Column(
+		gogui.ContainerCfg{
+			Sizing:     gogui.FillFill,
+			Padding:    gogui.NoPadding,
+			Spacing:    gogui.NoSpacing,
+			SizeBorder: gogui.NoBorder,
+			Radius:     gogui.NoRadius,
+			Content: []gogui.View{
+				gogui.Column(
+					gogui.ContainerCfg{
+						Height:     float32(height - 92),
+						Sizing:     gogui.FillFixed,
+						Padding:    gogui.NoPadding,
+						SizeBorder: gogui.NoBorder,
+						Radius:     gogui.NoRadius,
+					},
+				),
+				gogui.Row(
+					gogui.ContainerCfg{
+						Sizing:     gogui.FillFit,
+						Padding:    gogui.NoPadding,
+						Spacing:    gogui.SpacingPx(24),
+						SizeBorder: gogui.NoBorder,
+						Radius:     gogui.NoRadius,
+						Content: []gogui.View{
+							gogui.Column(
+								gogui.ContainerCfg{
+									Width:      float32(width/2 - 108),
+									Height:     72,
+									Sizing:     gogui.FixedFixed,
+									Padding:    gogui.NoPadding,
+									SizeBorder: gogui.NoBorder,
+								},
+							),
+							talkModeButton(
+								"avatar-preview-show",
+								gogui.IconExpand,
+								text("placement_show"),
+								false,
+								func() { p.controls = true; p.editor.touchReset.Add(1) },
+							),
+							talkModeButton(
+								"avatar-preview-exit",
+								gogui.IconColumns,
+								text("placement_back"),
+								false,
+								func() { featureshell.Get().Pop() },
+							),
+						},
+					},
+				),
+			},
+		},
+	)
 }
 
 func previewEditorHint(id, text string) gogui.View {

@@ -3,8 +3,9 @@
 package gui
 
 import (
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
 func TestLocalPhotoUsesOneTransientSourceAndReadOnlySettings(t *testing.T) {

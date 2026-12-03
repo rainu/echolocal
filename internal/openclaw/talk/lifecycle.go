@@ -114,7 +114,8 @@ func (c *Controller) arm(a *activation) {
 	a.deadline = time.Now().Add(a.timeout)
 	a.timer = time.AfterFunc(a.timeout, func() {
 		c.mu.Lock()
-		expired := c.current == a && c.state == Listening && !a.muted && !a.agentWorking && !time.Now().Before(a.deadline)
+		expired := c.current == a && c.state == Listening && !a.muted && !a.agentWorking &&
+			!time.Now().Before(a.deadline)
 		if expired {
 			a.ending = true
 		}
@@ -131,7 +132,8 @@ func (c *Controller) Activity(s State) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	a := c.current
-	if a == nil || a.ending || (c.state != Listening && c.state != Thinking && c.state != Speaking && c.state != Connecting) {
+	if a == nil || a.ending ||
+		(c.state != Listening && c.state != Thinking && c.state != Speaking && c.state != Connecting) {
 		return
 	}
 	switch s {

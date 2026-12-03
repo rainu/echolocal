@@ -16,7 +16,10 @@ type LiveTalk struct {
 
 // SessionTalk enables the unified, device-local action. Navigation never owns
 // the call. A selected transcript may differ from the live speech target.
-func (a *App) SessionTalk(observe func() LiveTalk, activate func(context.Context, Session, LiveTalk) (string, error)) {
+func (a *App) SessionTalk(
+	observe func() LiveTalk,
+	activate func(context.Context, Session, LiveTalk) (string, error),
+) {
 	a.liveTalk, a.activateTalk = observe, activate
 	a.SyncTalk()
 }
@@ -93,7 +96,10 @@ func (a *App) sessionTalk(expected ...uint64) {
 		a.mu.Unlock()
 		return
 	}
-	if a.ctx == nil || a.ctx.Err() != nil || !a.state.Connected || a.state.Selected.Key == "" || a.state.Selected.SessionID == "" || a.state.Busy || a.state.Live.Pending {
+	if a.ctx == nil || a.ctx.Err() != nil || !a.state.Connected || a.state.Selected.Key == "" ||
+		a.state.Selected.SessionID == "" ||
+		a.state.Busy ||
+		a.state.Live.Pending {
 		a.state.Notice = "unavailable"
 		a.mu.Unlock()
 		a.redraw()
