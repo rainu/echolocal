@@ -478,3 +478,86 @@ func TestNetworkSourceUsesSameControlsAndCanLeaveSlowOrFailedScan(t *testing.T) 
 		t.Fatal("slow network blocked local browsing")
 	}
 }
+
+func TestVideoContainersReachExistingPlayer(t *testing.T) {
+	// Container admission is not codec validation. The existing player and its
+	// optional native fallback, not the browser, decide whether bytes can play.
+	for _, ext := range []string{".mp4", ".webm", ".mkv", ".avi", ".mov", ".m4v", ".3gp", ".wmv", ".asf", ".flv", ".mpg", ".mpeg", ".vob", ".ts", ".mts", ".m2ts", ".ogv"} {
+		for _, remote := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/remote=%t", ext, remote), func(t *testing.T) {
+				name := "Synthetic video" + strings.ToUpper(ext)
+				root := t.TempDir()
+				if err := os.WriteFile(filepath.Join(root, name), []byte("fixture"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				stack := shell.New()
+				defer stack.Close()
+				cover := &shell.Page{Title: "existing video player"}
+				opened := make(chan string, 1)
+				closed := make(chan struct{}, 1)
+				handoff := func(ctx context.Context, got string) (io.Closer, error) {
+					if ctx.Err() != nil {
+						return nil, ctx.Err()
+					}
+					opened <- got
+					stack.Push(cover)
+					return closeFunc(func() error { closed <- struct{}{}; return nil }), nil
+				}
+				a := New(Options{
+					Shell: stack, Preferences: &preferences{},
+					Locations: []browser.Location{{Label: "Local", Path: root}},
+					Source:    &remoteFixture{entries: []browser.Entry{{Name: name, Size: 7}}},
+					Open: func(ctx context.Context, f *os.File, got string) (io.Closer, error) {
+						defer f.Close()
+						data, err := io.ReadAll(f)
+						if err != nil || string(data) != "fixture" {
+							return nil, fmt.Errorf("unpinned fixture")
+						}
+						return handoff(ctx, got)
+					},
+					OpenRemote: func(ctx context.Context, e browser.Entry) (io.Closer, error) {
+						if e.Path != "/@smb/"+name {
+							return nil, fmt.Errorf("wrong selected URL")
+						}
+						return handoff(ctx, e.Name)
+					},
+				})
+				stack.Push(a)
+				location := root
+				if remote {
+					location = "/@smb"
+				}
+				a.Navigate(location)
+				settled(t, a)
+				a.mu.Lock()
+				entry := a.b.Entries[0]
+				a.mu.Unlock()
+				a.open(entry)
+				settled(t, a)
+				select {
+				case got := <-opened:
+					if got != name {
+						t.Fatal("wrong media handoff")
+					}
+				default:
+					t.Fatal("browser rejected a player-supported container")
+				}
+				if stack.Top() != cover {
+					t.Fatal("player did not cover Files")
+				}
+				stack.Pop()
+				select {
+				case <-closed:
+				default:
+					t.Fatal("player not released on return")
+				}
+				a.mu.Lock()
+				current := a.b.Current
+				a.mu.Unlock()
+				if stack.Top() != a || current != location {
+					t.Fatal("lost browser location")
+				}
+			})
+		}
+	}
+}

@@ -81,6 +81,14 @@ fresh presentation generation on refresh; no duplicate full-size media is
 stored. Failed/unavailable previews retain stable file-type icons.
 The shared GUI registry also has its own 32 MiB budget.
 
+Video container admission is shared by local and SMB entries: MP4/M4V/3GP,
+WebM/Matroska, AVI, MOV, ASF/WMV, FLV, MPEG-PS (MPG/MPEG/VOB), MPEG-TS
+(TS/MTS/M2TS) and Ogg video (OGV). This is a handoff list, not a guarantee that
+all codecs/profiles in those containers play. The existing player validates the
+bytes and uses its optional native fallback on Athena; see
+[video compatibility and limits](legacy-video.md). Unknown files and playlists
+are not handed to an external application or network-capable fallback.
+
 Video thumbnails are currently limited to the existing helper's MP4/H.264
 profile: at most 64 MiB, 1280×800, 30 fps and two minutes, with its existing
 timestamp/pixel-aspect/rotation validation. Other containers/codecs can still
