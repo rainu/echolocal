@@ -273,8 +273,8 @@ github.com/pion/turn/v5 v5.1.2/go.mod h1:57Oadc8fHnac15VFyCd6nEaBTVZBxQe2POUMD4l
 github.com/pion/webrtc/v4 v4.2.22 h1:eoRTHzLKW5tI9o5iahw3s4KL4IHPESsfIF06zWi3JAo=
 github.com/pion/webrtc/v4 v4.2.22/go.mod h1:JBu1ba8lUEX4jbYFKofglMQJG7f0rJk7UepKjI3GaLE=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/rainu/libcountertop v0.0.0-20261207211723-78d1f9d9e395 h1:UovILXgulw5NsJL3dGsuE7IRxvwKrVq7UB6z5r6Q3pE=
-github.com/rainu/libcountertop v0.0.0-20261207211723-78d1f9d9e395/go.mod h1:l2fRhh6Ur003oIHDhpxjT6qf0w55gZbZD7omvcX5tMA=
+github.com/rainu/libcountertop v0.0.0-20261207212307-f1fc5300d93c h1:3iLCNo/XojKBbXZtKBGgjIYzoXPVdDHIx/U1Xd9dyPQ=
+github.com/rainu/libcountertop v0.0.0-20261207212307-f1fc5300d93c/go.mod h1:l2fRhh6Ur003oIHDhpxjT6qf0w55gZbZD7omvcX5tMA=
 github.com/rivo/uniseg v0.4.7 h1:WUdvkW8uEhrYfLC4ZzdpI2ztxP1I582+49Oc5Mq64VQ=
 github.com/rivo/uniseg v0.4.7/go.mod h1:FN3SvrM+Zdj16jyLfmOkMNblXMcoc8DfTHruCPUcx88=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=
