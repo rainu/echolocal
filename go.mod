@@ -15,8 +15,8 @@ require (
 	github.com/pion/webrtc/v4 v4.2.22
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
-	github.com/ygelfand/go-esphome-device v0.0.22
-	github.com/ygelfand/libcountertop v0.1.1-0.20261129041410-6d51cf87b4b9
+	github.com/ygelfand/go-esphome-device v0.0.23
+	github.com/ygelfand/libcountertop v0.1.1-0.20261206222449-c3e5d509b85a
 	github.com/zserge/microwakeword v0.0.0-20260330234603-bfaf3840114e
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
@@ -134,7 +134,7 @@ require (
 	github.com/ulikunitz/xz v0.5.17 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
-	github.com/ygelfand/plexgo v0.31.6 // indirect
+	github.com/ygelfand/plexgo v0.31.7 // indirect
 	github.com/ygelfand/reolinkproxy v0.0.0-20261026000641-3a2fddcfed4f // indirect
 	github.com/yuin/goldmark v1.8.7 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
@@ -150,6 +150,6 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261207141112-c60d9591adcf
+replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261207211339-37fafe25cf4f
 
 replace github.com/cloudsoda/go-smb2 => github.com/teleskope-engineering/go-smb2 v0.0.0-20261012205718-c142340de407

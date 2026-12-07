@@ -40,3 +40,27 @@ func TestRescalingWhatIsQueuedNeverPlaysSilence(t *testing.T) {
 	}
 	<-ducked
 }
+
+// Test the merged lane adapter: upstream gain must affect queued and future
+// media, without replacing the fork's voice-lane interruption handling.
+func TestLaneDuckingAppliesAtMixTimeAndCanBeReleased(t *testing.T) {
+	p := newTestPlayer()
+	lane := p.Lane(config.StreamMedia)
+	lane.Play([]int16{1000, 1000})
+	lane.Duck(.5)
+	got := played(t, p)
+	if got[0] != 500 || got[1] != 500 {
+		t.Fatalf("queued media = %v, want 500 on both channels", got[:2])
+	}
+	lane.Play([]int16{1000, 1000})
+	got = played(t, p)
+	if got[0] != 500 || got[1] != 500 {
+		t.Fatalf("new media = %v, want 500 on both channels", got[:2])
+	}
+	lane.Duck(1)
+	lane.Play([]int16{1000, 1000})
+	got = played(t, p)
+	if got[0] != 1000 || got[1] != 1000 {
+		t.Fatalf("released media = %v, want 1000 on both channels", got[:2])
+	}
+}

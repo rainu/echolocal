@@ -623,7 +623,8 @@ func (l Lane) Drain() {
 		l.p.voiceMeter.reset()
 	}
 }
-func (l Lane) Speed(times int) { l.p.bus.SetSpeed(l.s, times, Channels) }
+func (l Lane) Speed(times int)   { l.p.bus.SetSpeed(l.s, times, Channels) }
+func (l Lane) Duck(gain float32) { l.p.bus.Duck(l.s, gain) }
 
 func (p *Player) Adjust(rewrite func([]int16)) { p.bus.Adjust(config.StreamMedia, rewrite) }
 

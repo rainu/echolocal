@@ -14,6 +14,26 @@ import plexHome from '../../../assets/screens/app-plex-home.webp';
 import plexLibrary from '../../../assets/screens/app-plex-library.webp';
 import plexCategories from '../../../assets/screens/app-plex-categories.webp';
 import plexTitle from '../../../assets/screens/app-plex-title.webp';
+import jellyfinHome from '../../../assets/screens/app-jellyfin-home.webp';
+import jellyfinCategories from '../../../assets/screens/app-jellyfin-categories.webp';
+import jellyfinPlayer from '../../../assets/screens/app-jellyfin-player.webp';
+import twitchHome from '../../../assets/screens/app-twitch-home.webp';
+import twitchChat from '../../../assets/screens/app-twitch-chat.webp';
+import twitchPlayer from '../../../assets/screens/app-twitch-player.webp';
+import media from '../../../assets/screens/app-media.webp';
+import radioDial from '../../../assets/screens/app-radio.webp';
+import intercom from '../../../assets/screens/app-intercom.webp';
+import photos from '../../../assets/screens/app-photos.webp';
+import homeAlarm from '../../../assets/screens/app-home-alarm.webp';
+import homeAlarmLooks from '../../../assets/screens/app-alarm-looks.webp';
+import lights from '../../../assets/screens/home-lights.webp';
+import recipes from '../../../assets/screens/app-recipes.webp';
+import recipesDish from '../../../assets/screens/app-recipes-dish.webp';
+import recipesCook from '../../../assets/screens/app-recipes-cook.webp';
+import radar from '../../../assets/screens/app-radar.webp';
+import youtube from '../../../assets/screens/app-youtube.webp';
+import calendar from '../../../assets/screens/app-calendar.webp';
+import doorbellCard from '../../../assets/screens/app-doorbell-card.webp';
 
 On the Echo Shows.
 
@@ -23,32 +43,54 @@ minutes without a touch; **Photos** stays open.
 
 <Image src={apps} alt="All apps in the launcher, with stars for dock favourites" />
 
-| App | |
-|---|---|
-| **Media** | The [player](/features/music/#player-echo-show) |
-| **Music** | [Music Assistant](/features/music/#music-app-echo-show): search, library and speakers |
-| **Intercom** | [Calls](/features/intercom/) to other devices |
-| **Alarms** | [Alarms](/features/messages/#alarms) with a wake light |
-| **Radio** | Internet radio |
-| **Radar** | Animated weather radar |
-| **Calendar** | Upcoming events from Home Assistant calendars |
-| **Shopping list** | A Home Assistant to-do list |
-| **Mirror** | The camera, full screen |
-| **Cameras** | Your Home Assistant cameras |
-| **Lights**, **Switches** | Your [lights and switches](/use/dashboards/#lights-and-switches), full screen |
-| **Photos** | Your [photos](/features/photos/#photos-app), full screen |
-| **Doorbell** | Your [doorbells](/features/doorbell/) and their recent events |
-| **Home alarm** | Your [alarm panel](/features/home-alarm/) from Home Assistant |
-| **Thermostat** | Your [thermostats](/features/thermostat/) |
-| **TV** | The [YouTube TV](#tv) guide, and a remote for your TVs |
-| **YouTube** | [YouTube](#youtube) on the device: your home feed, Shorts, subscriptions, history, Watch later and search |
-| **Plex** | Your [Plex](#plex) server's movies and shows, played on the device |
+| App | ID | |
+|---|---|---|
+| **Media** | `player` | The [player](/features/music/#player-echo-show) |
+| **Music** | `music` | [Music Assistant](/features/music/#music-app-echo-show): search, library and speakers |
+| **Intercom** | `calls` | [Calls](/features/intercom/) to other devices |
+| **Alarms** | `alarms` | [Alarms](/features/messages/#alarms) with a wake light |
+| **Radio** | `radio` | Internet radio |
+| **Radar** | `radar` | Animated weather radar |
+| **Calendar** | `calendar` | Upcoming events from Home Assistant calendars |
+| **Shopping list** | `shopping` | A Home Assistant to-do list |
+| **Mirror** | `mirror` | The camera, full screen |
+| **Cameras** | `cameras` | Your Home Assistant cameras |
+| **Lights**, **Switches** | `lights`, `switches` | Your [lights and switches](/use/dashboards/#lights-and-switches), full screen |
+| **Photos** | `photos` | Your [photos](/features/photos/#photos-app), full screen |
+| **Doorbell** | `doorbell` | Your [doorbells](/features/doorbell/) and their recent events |
+| **Home alarm** | `homealarm` | Your [alarm panel](/features/home-alarm/) from Home Assistant |
+| **Thermostat** | `thermostat` | Your [thermostats](/features/thermostat/) |
+| **TV** | `tv` | The [YouTube TV](#tv) guide, and a remote for your TVs |
+| **YouTube** | `youtube` | [YouTube](#youtube) on the device: your home feed, Shorts, subscriptions, history, Watch later and search |
+| **Plex** | `plex` | Your [Plex](#plex) server's movies and shows, played on the device |
+| **Jellyfin** | `jellyfin` | Your [Jellyfin](#jellyfin) server's movies, shows and music, played on the device |
+| **Twitch** | `twitch` | [Twitch](#twitch) live streams and past broadcasts, with chat |
+| **Recipes** | `recipes` | [Recipes](#recipes) from your Mealie server, with a step-by-step cook mode |
+| **Timers** | `timers` | Your [timers](/features/voice/#timers) |
+
+## Open an app from Home Assistant
+
+The **open app** action opens an app on the device, waking the screen first. Give it the app's
+ID from the table above, or its name:
+
+```yaml
+action: esphome.kitchen_open_app
+data:
+  app: player
+```
+
+The action name comes from the device's name: a device named Kitchen has
+`esphome.kitchen_open_app`. Use it from a dashboard card's tap action or from an automation, for
+example to open **Media** when music starts. An unknown app fails with the list of IDs the
+device has.
 
 ## Media
 
 Open **Media** for the full player: artwork, track information, playback controls and volume.
 The mini-player keeps playback controls available while you use other screens. See
 [Music and casting](/features/music/) for Home Assistant playback, Sendspin, Bluetooth and casting.
+
+<Image src={media} alt="The Media app with nothing playing: artwork placeholder, play and stop, and the volume slider" />
 
 ## Alarms
 
@@ -64,6 +106,8 @@ The directory shows other LANovo and EchoLocal devices, with audio and video cal
 available. Open a device's information for more detail. See [Intercom](/features/intercom/) for
 calls, broadcasts, auto-answer and browser calling.
 
+<Image src={intercom} alt="The Intercom directory: a card per device with call, information and video call buttons" />
+
 ## Radio
 
 Stations come from the **Radio Browser** integration, which you add in Home Assistant first. The
@@ -71,6 +115,8 @@ radio opens on **Local** and **Popular** stations; star a station to put it on t
 
 The dial has playback and next/previous controls. **Local stations** and **Popular** open the
 station browsers; choosing a station starts playback.
+
+<Image src={radioDial} alt="The Radio dial with no station picked: play, previous and next, Local stations and Popular" />
 
 <Image src={radio} alt="The Radio app's Popular station browser" />
 
@@ -81,6 +127,11 @@ An animated loop of rain and clouds around your home, with a short-range forecas
 
 - **Radar source**: **Auto**, **NWS** (US only) or **RainViewer**
 - **Radar starting range**: 50 to 800 miles, default 200
+
+Drag to look elsewhere; the house button brings it back to your home. **−** and **+** change the
+range, and the timeline plays the loop or picks a frame.
+
+<Image src={radar} alt="Radar panned away from home to Illinois: rain over the map, a timeline of frames, the range at 200 mi with minus and plus, play and home" />
 
 Saying "radar" opens it, unless it's turned off in the [voice triggers](/features/voice/#voice-triggers).
 
@@ -93,6 +144,8 @@ the view the app **Opens on**, the **First day of the week** (**Auto** follows t
 The app displays upcoming events from those Home Assistant calendars. Calendar selection and the
 date range control what appears; event editing stays in your calendar service.
 
+<Image src={calendar} alt="The calendar's Month view: Family and School calendars in their colors, events with their times, today highlighted and a winter break across two weeks" />
+
 ## Shopping list
 
 Pick the to-do list under **Settings → Home control → Shopping list**. Add items with the on-screen
@@ -103,10 +156,41 @@ into **Add an item** through the [QR keyboard](/use/settings/#typing-with-a-phon
 
 <Image src={shopping} alt="Shopping list with an Add an item field and unchecked list items" />
 
+## Recipes
+
+Browse and cook from your [Mealie](https://mealie.io) recipes. Set it up under **Settings → Features
+→ Recipes**: the **Mealie server** address and a **Mealie API token**, made in Mealie under your
+profile's **API Tokens**. Recipes and favorites are read as that user.
+
+**All** lists every recipe and **Favorites** your favorites; the search field finds recipes.
+
+<Image src={recipes} alt="Recipes: a search field, All and Favorites, and recipe cards with their total time" />
+
+A recipe shows its time, prep time, ingredients and steps. **−** and **+** change the servings and
+scale the ingredient amounts to match; tap an ingredient to tick it off, and the heart to make the
+recipe a favorite. **Start cooking** opens cook mode.
+
+<Image src={recipesDish} alt="A recipe: photo, total and prep time, 8 servings with minus and plus, ingredients and steps, a heart and Start cooking" />
+
+Cook mode shows one step at a time, with the ingredients that step uses (the whole list when the
+recipe doesn't link them to steps). Swipe sideways or use **Back** and **Next** to move; the last
+step has **Done**. A step with a time in it gets a **Start timer** button, which starts a
+[timer](/features/voice/#timers) for that long.
+
+<Image src={recipesCook} alt="Cook mode on step 4 of 5: the step, the ingredients, Back, Say next step, Start 30 min timer and Next" />
+
+While cook mode is open, saying **"next step"**, **"previous step"** or **"start timer"** works
+without the wake word, unless **Cook mode** is turned off in the
+[voice triggers](/features/voice/#voice-triggers). With the [Home Assistant
+integration](/start/integration/), you can also ask your assistant: "let's cook pumpkin pie", "find
+recipes with apples", "how much flour do I need", "repeat the step".
+
 ## Lights and switches
 
 These open the home-control lists full screen. Choose which entities appear under **Settings →
 Home control**. The same selection feeds their [native dashboard tabs](/use/dashboards/#lights-and-switches).
+
+<Image src={lights} alt="Lights and switches tabs over a grid of light tiles, one partly on" />
 
 ## Photos
 
@@ -114,16 +198,24 @@ Browse the configured photo source full screen. The source can also supply wallp
 clock. See [Photos and wallpaper](/features/photos/) for Immich and Google Photos, fit modes and
 transitions.
 
+<Image src={photos} alt="A photo shown full screen in a white frame over a blurred copy of itself" />
+
 ## Doorbell
 
 Open the doorbell view and recent events. Notification behaviour and which doorbells appear are
 configured under **Settings → Home control → Doorbell**. See [Doorbell](/features/doorbell/).
+
+<Image src={doorbellCard} alt="A doorbell alert: the front door's picture, Person at the front, and Watch and Close buttons" />
 
 ## Home alarm
 
 Open the selected Home Assistant alarm panel, including its zones, keypad and supported actions.
 The [Home alarm guide](/features/home-alarm/) shows the panel and every design in its picker.
 Opening the app does not arm or disarm the panel.
+
+<Image src={homeAlarm} alt="The Home alarm keypad look: Armed home, zones with their state, a code keypad and Disarm" />
+
+<Image src={homeAlarmLooks} alt="The Home alarm look picker: Keypad, Shield, Card, Ring, Dial, Neon, Hardware and more" />
 
 ## TV
 
@@ -155,8 +247,9 @@ Browse and watch YouTube on the device itself, signed in to your own account. It
 from Home Assistant.
 
 **Sign in** the first time you open it: go to **youtube.com/activate** on your phone or computer and
-enter the code on the screen, or scan the QR code. Each device signs in on its own. Add more
-accounts under **Accounts**, and pick which one the app uses there.
+enter the code on the screen, or scan the QR code, or tap **Stay anonymous** to browse signed out.
+Each device signs in on its own. Add more accounts under **Accounts**, and pick which one the app
+uses there, or **Anonymous**.
 
 | Tab | |
 |---|---|
@@ -167,6 +260,8 @@ accounts under **Accounts**, and pick which one the app uses there.
 | **History** | What you've watched |
 | **Watch later** | Your Watch later list |
 | **Accounts** | Your accounts |
+
+<Image src={youtube} alt="YouTube search results for cooking in rows: the results, videos over 20 minutes and recently uploaded" />
 
 - **Rows scroll sideways**; swiping to the end of a row loads more of it. Scrolling to the bottom of
   a page loads more rows.
@@ -223,6 +318,100 @@ otherwise converts what's needed on the fly. Your progress goes back to Plex as 
 pick up on another screen.
 
 **Settings** in the bar shows the connection status, and has **Switch profile** and **Sign out**.
+
+## Jellyfin
+
+Browse your Jellyfin server and watch movies and shows, or play music, on the device itself. It
+needs nothing from Home Assistant.
+
+**Server**: enter your server's address under **Settings → Features → Jellyfin**, for example
+`192.168.1.10:8096`. The same address is a text entity in Home Assistant. Changing it to a different
+server signs the device out.
+
+**Sign in** with Quick Connect: the device shows a code and a QR code. In another Jellyfin app
+that's already signed in, open **Settings → Quick Connect** and enter the code. Quick Connect has to
+be turned on in your server's dashboard under **General**. Each device signs in on its own.
+
+The bar down the side has **Search**, **Home**, one entry per library on your server, and
+**Settings**.
+
+<Image src={jellyfinHome} alt="Jellyfin home rows: Continue watching, Next up and Recently added in Movies, with See all" />
+
+| Page | |
+|---|---|
+| **Search** | Search movies, shows, episodes and music |
+| **Home** | **Continue watching**, **Next up**, then what was recently added to each library |
+| A library | **Recommended** rows for that library, the whole **Library**, and **Categories** |
+
+- **Library** lists every title. Pick the order under **Sort** (title, date added, release date,
+  rating, last played or runtime) and narrow it to **Unwatched**. **Shuffle** plays a random title.
+- **Categories** shows the library's genres, each with a picture from one of its titles; tap one to
+  list just that genre.
+- **See all** next to a row opens everything in it.
+
+<Image src={jellyfinCategories} alt="A Jellyfin movie library's categories as picture tiles" />
+
+Tap a title to open it. There you can **Resume** where you left off or **Play from start**, pick
+**Subtitles**, and **Mark watched** or **Mark unwatched**. Shows list their seasons and episodes.
+
+Subtitles are off until you pick one. The server draws the subtitle into the picture, so a title
+with subtitles on is converted while it plays. The device remembers the subtitle you picked for
+each title; Jellyfin doesn't keep it for your other apps.
+
+<Image src={jellyfinPlayer} alt="A Jellyfin episode playing, with the title, progress bar and playback keys" />
+
+Jellyfin decides how each title plays: it sends the file as it is when the device can decode it,
+and otherwise converts it on the fly to a size the device can play. Your progress goes back to
+Jellyfin as you watch, so you can pick up in another Jellyfin app.
+
+**Settings** in the bar opens the same page as **Settings → Features → Jellyfin**: the connection
+status, the server address, who's signed in, and **Sign out**.
+
+## Twitch
+
+Watch Twitch live streams and past broadcasts on the device itself. Browsing works without
+signing in.
+
+**Sign in** for your followed channels and channel points: go to **twitch.tv/activate** on your
+phone or computer and enter the code on the screen, or scan the QR code. Each device signs in on
+its own.
+
+The bar down the side has **Search**, **Home**, **Following** (once you're signed in), **Browse**
+and **Settings**.
+
+| Page | |
+|---|---|
+| **Search** | Search channels; live ones come first |
+| **Home** | **Live now** from the channels you follow, **Top live**, then a row for each top category |
+| **Following** | Your followed channels that are live, and every channel you follow |
+| **Browse** | **Top live** and the top categories, and **Categories** to list one category's live streams |
+
+**See all** next to a row opens everything in it. Tap a live stream to watch it. Search and your
+followed channels list channels: tap one to see its live stream and past broadcasts. A past
+broadcast you stopped part way offers **Resume** and **Play from start** on the same device.
+
+<Image src={twitchHome} alt="Twitch home rows: Top live, then live streams by category, with See all" />
+
+While a live stream plays, its chat runs down the right side and steps aside while the controls
+show.
+
+<Image src={twitchChat} alt="A Twitch live stream playing with its chat down the right side" />
+
+**Player** in the controls opens:
+
+- **Quality**: **Auto** or one of the stream's qualities. **Auto** starts at the best quality the
+  device can decode, steps down when it can't keep up, and tries the next one up again after a
+  while of smooth playback.
+- **Chat**
+- **Block ads**: drops the ads Twitch puts into live streams and plays an ad-free copy of the stream
+  until the ad is over.
+- **Claim channel points** (when signed in): earns watch-time points and claims the bonus chest; a
+  note on the video shows what you got.
+
+<Image src={twitchPlayer} alt="The Twitch Player sheet over a live stream: Quality with Auto and each quality, Chat and Block ads" />
+
+**Chat**, **Block ads** and **Claim channel points** start on. They're also on **Settings** in the
+bar, with who's signed in and **Sign out**, and are switches in Home Assistant.
 
 ## Mirror
 
