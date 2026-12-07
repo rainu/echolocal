@@ -150,6 +150,6 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261207211339-37fafe25cf4f
+replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261207211723-78d1f9d9e395
 
 replace github.com/cloudsoda/go-smb2 => github.com/teleskope-engineering/go-smb2 v0.0.0-20261012205718-c142340de407
