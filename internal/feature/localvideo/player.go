@@ -32,6 +32,7 @@ import (
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/chromecast"
+	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 	"github.com/ygelfand/echolocal/internal/feature/media"
 	"github.com/ygelfand/echolocal/internal/feature/playout"
 	"github.com/ygelfand/echolocal/internal/feedvideo"
@@ -117,7 +118,7 @@ var Get = sync.OnceValue(func() *Receiver {
 		},
 	}, webreceiver.Options{Engine: chromecast.Engine()})
 	network := networkmedia.Wrap(shared.Route(p, y), Source(), transport)
-	r := newReceiver(network, mediaVolume{})
+	r := newReceiver(network, mediaVolume{}, stopTalkForVideo)
 	queue = r.playlist
 	r.ownsPage = output.OwnsPage
 	r.direct = p
@@ -129,7 +130,10 @@ var Get = sync.OnceValue(func() *Receiver {
 	return r
 })
 
-func newReceiver(p shared.Player, volume Volume) *Receiver {
+func newReceiver(p shared.Player, volume Volume, before ...func() error) *Receiver {
+	if len(before) > 0 {
+		p = &talkHandoffPlayer{Player: p, before: before[0]}
+	}
 	q := shared.NewPlaylist(p)
 	r := &Receiver{player: q, playlist: q, volume: volume, handler: shared.New(q)}
 	r.entity = &esphome.MediaPlayer{
@@ -355,4 +359,19 @@ func (r *Receiver) navigationCommand(previous bool) {
 	if err := r.Navigate(previous); err != nil {
 		slog.Warn("video playlist navigation unavailable", "reason", err)
 	}
+}
+
+// StopAutomation cancels only local voice transport, not the underlying chat or
+// text task, and waits for microphone, audio and avatar teardown before loading.
+func stopTalkForVideo() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	m := clawtalk.Get()
+	if err := m.StopAutomation(ctx); err != nil {
+		return err
+	}
+	if m.Busy() {
+		return errors.New("talk_handoff_busy")
+	}
+	return nil
 }

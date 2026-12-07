@@ -11,6 +11,18 @@ The **Video** page in the device's authenticated web interface plays a direct HT
 
 The browser is a remote control: the Echo fetches the media itself. A local media server must therefore be reachable from the Echo. URLs are not saved as settings. Stop playback before leaving the device unattended; closing the browser does not stop the video.
 
+## Transition from OpenClaw Talk
+
+Starting or resuming local video ends OpenClaw Talk on that same device first.
+This applies to the Video page/API, Home Assistant Video entity, and Node video
+commands, including YouTube URLs sent through the Speaker action. The player
+waits up to five seconds for local voice/audio/avatar cleanup; if cleanup fails
+or another Talk activation remains busy, the video command fails instead of
+starting competing playback. The underlying text conversation is not deleted,
+reset or aborted. Talk does not automatically resume when the video ends.
+Pause, stop, seek, volume changes and rejected URLs do not end Talk. Ordinary
+Speaker audio and announcements retain their existing behavior.
+
 ## Scope and limitations
 
 - Start with MP4 containing H.264 video and AAC audio.
