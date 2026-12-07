@@ -11,6 +11,18 @@ The **Video** page in the device's authenticated web interface plays a direct HT
 
 The browser is a remote control: the Echo fetches the media itself. A local media server must therefore be reachable from the Echo. URLs are not saved as settings. Stop playback before leaving the device unattended; closing the browser does not stop the video.
 
+## Transition from OpenClaw Talk
+
+Starting or resuming local video ends OpenClaw Talk on that same device first.
+This applies to the Video page/API, Home Assistant Video entity, and Node video
+commands, including YouTube URLs sent through the Speaker action. The player
+waits up to five seconds for local voice/audio/avatar cleanup; if cleanup fails
+or another Talk activation remains busy, the video command fails instead of
+starting competing playback. The underlying text conversation is not deleted,
+reset or aborted. Talk does not automatically resume when the video ends.
+Pause, stop, seek, volume changes and rejected URLs do not end Talk. Ordinary
+Speaker audio and announcements retain their existing behavior.
+
 ## Scope and limitations
 
 - Start with MP4 containing H.264 video and AAC audio.
@@ -93,6 +105,15 @@ Loading is asynchronous. Node acceptance is not playback success. Inspect
 `audio.status.video`, the existing Video API GET, or the web page for
 loading/playing/paused/idle/error, actual decoder video frames, and a sanitized
 error. Startup times out after 90 seconds rather than remaining silently loading.
+After decoder startup, a responsive YouTube page alone does not establish playback:
+the native output position and video-frame counter are monitored independently.
+If either applicable counter stops changing for five seconds, status becomes
+`loading`; after 30 seconds the session stops with a safe, actionable error.
+Audio-only media does not require video frames. Pause, natural end and output
+handoff are not stalls; resume starts a fresh observation window. Seeking or a
+decoder/ad transition may reset the relevant counters. This bounds a stalled
+source/decoder; it does not identify its underlying cause or prove physical
+audio/video output from status counters alone.
 Malformed links are rejected immediately; removed/private videos, disabled
 embedding, player identification failures, autoplay blocks and decoder failures
 produce distinct safe errors without exposing source URLs.
