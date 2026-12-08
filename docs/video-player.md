@@ -104,7 +104,12 @@ Loading is asynchronous: command acceptance is not playback success. Inspect
 `audio.status.video` or the Video API for loading/playing/paused/idle/error,
 position, duration, decoder frames, dimensions and sanitized failures. Native
 startup is bounded to 45 seconds; non-paused video without decoder progress
-fails after 30 seconds. Pause/resume, seek, stop, queue bounds and natural EOF
+fails after 30 seconds, including continuous buffering: a waiting flag does not
+extend this stall deadline. This intentionally bounds a stuck network/decoder
+rather than waiting indefinitely; retry after connectivity recovers. Pictured
+tracks require decoder frames. Picture-less tracks instead require actual audio
+output-clock advancement, including their 45-second startup and 30-second stall
+checks. Pause/resume, seek, stop, queue bounds and natural EOF
 use the same source. A failed item stops the queue; there is no browser fallback.
 Closing the controlling browser does not stop device playback.
 
@@ -210,3 +215,9 @@ unsupported native commands are not advertised. At a boundary, a button press
 leaves playback unchanged; REST/status provides explicit feedback.
 
 Refs #130.
+
+
+The native GUI and URL entry points share one account/session/visitor provider.
+Resetting the anonymous identity in the app invalidates the URL provider's cached
+visitor too, without a restart; existing in-flight requests are not retroactively
+revoked. Both resolvers use the native app's bounded fetch timeout.

@@ -84,7 +84,8 @@ type fakeSource struct {
 	seek  time.Duration
 }
 
-func (s *fakeSource) Start() time.Duration                     { return s.start }
+func (s *fakeSource) Start() time.Duration { return s.start }
+
 func (*fakeSource) Showing() playback.Showing                  { return playback.Showing{Length: 2 * time.Minute} }
 func (*fakeSource) Read(context.Context, []int16) (int, error) { return 0, io.EOF }
 func (s *fakeSource) Seek(at time.Duration)                    { s.seek = at }
@@ -124,7 +125,8 @@ func TestNativeURLShapesAndOffsets(t *testing.T) {
 		t.Run(raw, func(t *testing.T) {
 			p, _, d := setup(t)
 			load(t, p, raw, true)
-			if len(d.list) != 1 || d.list[0].ID != "4Sdxpry5pp4" || d.list[0].Resume != 7*time.Second {
+			if len(d.list) != 1 || d.list[0].ID != "4Sdxpry5pp4" ||
+				d.list[0].Resume != 7*time.Second {
 				t.Fatal(d.list)
 			}
 		})
@@ -147,7 +149,8 @@ func TestControlsTelemetryAndExternalReplacement(t *testing.T) {
 	s := load(t, p, "https://youtu.be/4Sdxpry5pp4", false)
 	original := &fakeSource{start: 7 * time.Second}
 	s.Play(original)
-	if q := p.Snapshot(); q.State != "paused" || q.Position != 7 || q.Duration != 120 || !q.Seekable {
+	if q := p.Snapshot(); q.State != "paused" || q.Position != 7 || q.Duration != 120 ||
+		!q.Seekable {
 		t.Fatal(q)
 	}
 	if err := p.Play(); err != nil {
@@ -155,9 +158,10 @@ func TestControlsTelemetryAndExternalReplacement(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	stream := p.Observe(ctx, videostream.Stream{Width: 640, Height: 360})
+	stream := p.Observe(ctx, s.wrapped, videostream.Stream{Width: 640, Height: 360})
 	stream.Played(12, 0)
-	if q := p.Snapshot(); q.State != "playing" || q.Frames != 12 || q.Width != 640 || q.Height != 360 {
+	if q := p.Snapshot(); q.State != "playing" || q.Frames != 12 || q.Width != 640 ||
+		q.Height != 360 {
 		t.Fatal(q)
 	}
 	s.wrapped.Waiting(true)
@@ -188,7 +192,7 @@ func TestCancelledOpenAndLateFramesCannotReclaimOutput(t *testing.T) {
 	src := &fakeSource{}
 	old.Play(src)
 	ctx, cancel := context.WithCancel(context.Background())
-	stale := p.Observe(ctx, videostream.Stream{Width: 800, Height: 600})
+	stale := p.Observe(ctx, old.wrapped, videostream.Stream{Width: 800, Height: 600})
 	current := load(t, p, "https://youtu.be/M7lc1UVf-VE", true)
 	old.Play(&fakeSource{})
 	old.Failed(errors.New("https://private.invalid/?token=do-not-expose"))
@@ -200,7 +204,7 @@ func TestCancelledOpenAndLateFramesCannotReclaimOutput(t *testing.T) {
 		t.Fatal(q)
 	}
 	current.Play(&fakeSource{})
-	fresh := p.Observe(ctx, videostream.Stream{Width: 640, Height: 360})
+	fresh := p.Observe(ctx, current.wrapped, videostream.Stream{Width: 640, Height: 360})
 	fresh.Played(2, 0)
 	cancel()
 	fresh.Played(90, 0)
@@ -214,7 +218,7 @@ func TestSeekHandoffRejectsOldSourceFailureAndFrames(t *testing.T) {
 	a := &fakeSource{}
 	s.Play(a)
 	old := s.wrapped
-	st := p.Observe(context.Background(), videostream.Stream{Width: 800, Height: 600})
+	st := p.Observe(context.Background(), s.wrapped, videostream.Stream{Width: 800, Height: 600})
 	s.Handoff(a)
 	s.Play(&fakeSource{start: 30 * time.Second})
 	old.Fail(errors.New("old decoder failed"))
@@ -262,7 +266,8 @@ func TestNativeFailureStopsOutput(t *testing.T) {
 	if out.plays != 0 {
 		t.Fatal("failed source reached output")
 	}
-	if q := p.Snapshot(); q.State != "error" || q.Error == "" || q.Error == "raw server URL and credential" {
+	if q := p.Snapshot(); q.State != "error" || q.Error == "" ||
+		q.Error == "raw server URL and credential" {
 		t.Fatal(q)
 	}
 }
@@ -334,7 +339,9 @@ func TestStartupAndProgressWatchdogsPreserveSafeFailure(t *testing.T) {
 func TestHostPlaylistAdvancesOnlyOnDrainedNaturalEOF(t *testing.T) {
 	p, out, d := setup(t)
 	q := shared.NewPlaylist(p)
-	if err := q.LoadLinks([]string{"https://youtu.be/4Sdxpry5pp4", "https://music.youtube.com/watch?v=M7lc1UVf-VE"}); err != nil {
+	if err := q.LoadLinks(
+		[]string{"https://youtu.be/4Sdxpry5pp4", "https://music.youtube.com/watch?v=M7lc1UVf-VE"},
+	); err != nil {
 		t.Fatal(err)
 	}
 	s := p.session
@@ -360,5 +367,104 @@ func TestHostPlaylistAdvancesOnlyOnDrainedNaturalEOF(t *testing.T) {
 	q.Tick()
 	if snap := q.Snapshot(); snap.PlaylistLength != 0 || snap.Ended {
 		t.Fatal(snap)
+	}
+}
+
+type audioSource struct{ fakeSource }
+
+func (*audioSource) Pictured() bool { return false }
+
+type fastSource struct {
+	fakeSource
+	fast bool
+}
+
+func (s *fastSource) Fast() { s.fast = true }
+
+func (*fastSource) Live(
+	context.Context,
+) (playback.Picture, error) {
+	return playback.Picture{}, nil
+}
+
+func (*fastSource) Marks() []playback.Mark { return []playback.Mark{{From: time.Second}} }
+
+func TestWrapperForwardsNativeTrackCapabilities(t *testing.T) {
+	src := &fastSource{}
+	w := &source{Source: src}
+	var _ playback.Fast = w
+	var _ playback.Seeker = w
+	var _ playback.Live = w
+	var _ playback.Pictures = w
+	var _ playback.Marked = w
+	w.Fast()
+	w.Seek(time.Second)
+	if !src.fast || src.seek != time.Second || len(w.Marks()) != 1 || !w.Pictured() {
+		t.Fatal("native source capabilities lost")
+	}
+	if _, _, err := w.Pictures(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Live(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	bare := &source{Source: nil}
+	if _, _, err := bare.Pictures(context.Background()); err == nil {
+		t.Fatal("missing pictures must fail safely")
+	}
+}
+
+func TestObserveRejectsUnrelatedSource(t *testing.T) {
+	p, _, _ := setup(t)
+	s := load(t, p, "https://youtu.be/4Sdxpry5pp4", true)
+	s.Play(&fakeSource{})
+	other := &fakeSource{}
+	called := false
+	st := p.Observe(context.Background(), other, videostream.Stream{
+		Played: func(int, int) { called = true },
+	})
+	st.Played(9, 0)
+	if !called || p.Snapshot().Frames != 0 {
+		t.Fatal("unrelated telemetry attached")
+	}
+}
+
+func TestAudioOnlyClockAndBufferingDeadlines(t *testing.T) {
+	p, out, _ := setup(t)
+	s := load(t, p, "https://youtu.be/4Sdxpry5pp4", true)
+	s.Play(&audioSource{})
+	s.gate.Lock()
+	out.mu.Lock()
+	out.at = time.Second
+	out.mu.Unlock()
+	now := time.Now()
+	s.opened = now.Add(-2 * startupLimit)
+	s.checkLocked(now)
+	s.gate.Unlock()
+	if q := p.Snapshot(); q.State != "playing" || q.Frames != 0 {
+		t.Fatal(q)
+	}
+	s.gate.Lock()
+	s.wrapped.Waiting(true)
+	s.wrapped.progress.Store(now.Add(-2 * progressLimit).UnixNano())
+	s.checkLocked(now)
+	s.gate.Unlock()
+	if q := p.Snapshot(); q.State != "error" {
+		t.Fatal("buffering disabled deadline", q)
+	}
+}
+
+func TestPicturedBufferingStillTimesOut(t *testing.T) {
+	p, _, _ := setup(t)
+	s := load(t, p, "https://youtu.be/4Sdxpry5pp4", true)
+	s.Play(&fakeSource{})
+	s.gate.Lock()
+	s.wrapped.frames.Store(1)
+	s.wrapped.Waiting(true)
+	s.wrapped.progress.Store(time.Now().Add(-2 * progressLimit).UnixNano())
+	s.checkLocked(time.Now())
+	s.gate.Unlock()
+	if q := p.Snapshot(); q.State != "error" {
+		t.Fatal(q)
 	}
 }

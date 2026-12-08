@@ -96,9 +96,9 @@ var Get = sync.OnceValue(func() *Receiver {
 				}
 			})
 		},
-	}, func(ctx context.Context, s videostream.Stream) videostream.Stream {
+	}, func(ctx context.Context, pics playback.Pictures, s videostream.Stream) videostream.Stream {
 		if native != nil {
-			return native.Observe(ctx, s)
+			return native.Observe(ctx, pics, s)
 		}
 		return s
 	})

@@ -62,7 +62,15 @@ type session struct {
 func New(o Options) *Player {
 	p := &Player{o: o}
 	p.newDriver = func(ctx context.Context, out playback.Output) driver {
-		return youtube.NewPlayer(ctx, youtube.PlayerOptions{Resolver: o.Resolver, Output: out, Label: "YouTube", Skips: o.Skips})
+		return youtube.NewPlayer(
+			ctx,
+			youtube.PlayerOptions{
+				Resolver: o.Resolver,
+				Output:   out,
+				Label:    "YouTube",
+				Skips:    o.Skips,
+			},
+		)
 	}
 	return p
 }
@@ -194,14 +202,15 @@ func (s *session) snapshot() urlplayer.Snapshot {
 	if s.wrapped == nil || s.closed || out.State == "error" || out.State == "idle" {
 		return out
 	}
-	if active, ok := s.output.(interface{ Active(playback.Source) bool }); ok && !active.Active(s.wrapped) {
+	if active, ok := s.output.(interface{ Active(playback.Source) bool }); ok &&
+		!active.Active(s.wrapped) {
 		out.State = "idle"
 		out.Ended = s.wrapped.completed.Load()
 		return out
 	}
 	at, paused := s.output.Position(s.wrapped)
 	out.Position = at.Seconds()
-	if out.Frames > 0 {
+	if s.startedLocked() {
 		out.State = "playing"
 		if s.wrapped.waiting.Load() {
 			out.State = "loading"
@@ -221,27 +230,58 @@ func (s *session) watch(ctx context.Context) {
 			return
 		case now := <-tick.C:
 			s.gate.Lock()
-			switch {
-			case s.closed || s.status.State == "idle" || s.status.State == "error":
-				s.gate.Unlock()
-				return
-			case s.wrapped != nil && s.desiredPause:
-				// Loading paused is intentional; start deadline begins again on resume.
-				s.opened = now
-			case (s.wrapped == nil || s.wrapped.frames.Load() == 0) && now.Sub(s.opened) > startupLimit:
-				s.failLocked("Native YouTube did not start. Try a different public video.")
-			case s.wrapped != nil && s.wrapped.frames.Load() > 0:
-				_, paused := s.output.Position(s.wrapped)
-				if paused {
-					s.wrapped.progress.Store(now.UnixNano())
-				} else if now.Sub(time.Unix(0, s.wrapped.progress.Load())) > progressLimit {
-					s.failLocked("Native YouTube playback stopped making progress.")
-				}
-			}
+			s.checkLocked(now)
+			done := s.closed || s.status.State == "idle" || s.status.State == "error"
 			s.gate.Unlock()
+			if done {
+				return
+			}
 		}
 	}
 }
+
+// startedLocked requires frames for pictured tracks; audio-only tracks must
+// advance the real output clock beyond their requested starting offset.
+func (s *session) startedLocked() bool {
+	w := s.wrapped
+	if w == nil {
+		return false
+	}
+	if w.frames.Load() > 0 {
+		return true
+	}
+	if w.Pictured() {
+		return false
+	}
+	at, _ := s.output.Position(w)
+	return at > w.Start()
+}
+
+func (s *session) checkLocked(now time.Time) {
+	switch {
+	case s.closed || s.status.State == "idle" || s.status.State == "error":
+		return
+	case s.wrapped != nil && s.desiredPause:
+		s.opened = now
+		s.wrapped.progress.Store(now.UnixNano())
+	case !s.startedLocked():
+		if now.Sub(s.opened) > startupLimit {
+			s.failLocked("Native YouTube did not start. Try a different public video.")
+		}
+	default:
+		at, paused := s.output.Position(s.wrapped)
+		if paused || (!s.wrapped.Pictured() && at.Seconds() > s.status.Position) {
+			s.wrapped.progress.Store(now.UnixNano())
+		}
+		s.status.Position = at.Seconds()
+		// Buffering is not progress: a persistent waiting flag must not disable
+		// the bounded stall deadline (also applies to picture-less tracks).
+		if !paused && now.Sub(time.Unix(0, s.wrapped.progress.Load())) > progressLimit {
+			s.failLocked("Native YouTube playback stopped making progress.")
+		}
+	}
+}
+
 func (s *session) failLocked(message string) {
 	s.status.State = "error"
 	s.status.Error = message
@@ -258,7 +298,9 @@ func (s *session) Failed(_ error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if !s.closed && s.status.State != "error" {
-		s.failLocked("Native YouTube could not open this video. It may be unavailable or require a different playback path.")
+		s.failLocked(
+			"Native YouTube could not open this video. It may be unavailable or require a different playback path.",
+		)
 	}
 }
 func (s *session) Play(src playback.Source) {
@@ -271,7 +313,11 @@ func (s *session) Play(src playback.Source) {
 	s.source, s.wrapped = src, w
 	s.current.Store(w)
 	w.progress.Store(time.Now().UnixNano())
-	s.status = urlplayer.Snapshot{State: "loading", Position: src.Start().Seconds(), Duration: src.Showing().Length.Seconds()}
+	s.status = urlplayer.Snapshot{
+		State:    "loading",
+		Position: src.Start().Seconds(),
+		Duration: src.Showing().Length.Seconds(),
+	}
 	_, s.status.Seekable = src.(playback.Seeker)
 	s.opened, s.progress = time.Now(), time.Now()
 	s.output.Play(w)
@@ -353,13 +399,17 @@ func (s *session) Changed(src playback.Source) {
 
 // Observe binds decoder telemetry to the source present when this video starts.
 // Cancelled streams and old seeks cannot update a replacement session.
-func (p *Player) Observe(ctx context.Context, stream videostream.Stream) videostream.Stream {
+func (p *Player) Observe(
+	ctx context.Context,
+	pics playback.Pictures,
+	stream videostream.Stream,
+) videostream.Stream {
 	s := p.active.Load()
 	if s == nil || ctx.Err() != nil {
 		return stream
 	}
-	w := s.current.Load()
-	if w == nil {
+	w, ok := pics.(*source)
+	if !ok || w == nil || w != s.current.Load() {
 		return stream
 	}
 	original := stream.Played
@@ -367,7 +417,7 @@ func (p *Player) Observe(ctx context.Context, stream videostream.Stream) videost
 		if original != nil {
 			original(shown, dropped)
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || w != s.current.Load() || p.active.Load() != s {
 			return
 		}
 		if int64(shown) > w.frames.Load() {
@@ -414,13 +464,32 @@ func (w *source) Pictured() bool {
 	return ok && pics.Pictured()
 }
 func (w *source) Pictures(ctx context.Context) (io.ReadCloser, time.Duration, error) {
-	return w.Source.(playback.Pictures).Pictures(ctx)
+	if pics, ok := w.Source.(playback.Pictures); ok {
+		return pics.Pictures(ctx)
+	}
+	return nil, 0, errors.New("native YouTube source has no pictures")
 }
 func (w *source) Live(ctx context.Context) (playback.Picture, error) {
 	if live, ok := w.Source.(playback.Live); ok {
 		return live.Live(ctx)
 	}
 	return playback.Picture{}, nil
+}
+
+// Native drivers produce *youtube.Track. These assertions deliberately pin the
+// optional-interface contract; re-evaluate the wrapper if that driver changes.
+var (
+	_ playback.Fast     = (*youtube.Track)(nil)
+	_ playback.Seeker   = (*youtube.Track)(nil)
+	_ playback.Live     = (*youtube.Track)(nil)
+	_ playback.Pictures = (*youtube.Track)(nil)
+	_ playback.Marked   = (*youtube.Track)(nil)
+)
+
+func (w *source) Fast() {
+	if fast, ok := w.Source.(playback.Fast); ok {
+		fast.Fast()
+	}
 }
 func (w *source) Marks() []playback.Mark {
 	if m, ok := w.Source.(playback.Marked); ok {

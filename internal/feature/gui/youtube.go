@@ -18,6 +18,7 @@ import (
 	"github.com/ygelfand/echolocal/internal/feature/apps"
 	"github.com/ygelfand/echolocal/internal/feature/playout"
 	"github.com/ygelfand/echolocal/internal/feature/shell"
+	"github.com/ygelfand/echolocal/internal/feature/youtubeidentity"
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 )
@@ -31,6 +32,7 @@ func extendYouTube(look *widgets.UI, o *screens.Options, _ func() *screens.App) 
 		return resample.NewRational(from, speaker.Rate, speaker.Channels).Run
 	}
 	yt := youtubeapp.New(youtubeapp.Options{
+		Identity: youtubeidentity.Get(),
 		UI:       look,
 		Shell:    shell.Get(),
 		Accounts: config.YouTubeAccountsSection,

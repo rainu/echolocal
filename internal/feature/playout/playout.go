@@ -18,7 +18,10 @@ func New(navigation ...*playback.Navigation) *playout.Output {
 }
 
 // NewObserved uses the same native player screen with source-scoped decoder telemetry.
-func NewObserved(nav *playback.Navigation, observe func(context.Context, videostream.Stream) videostream.Stream) *playout.Output {
+func NewObserved(
+	nav *playback.Navigation,
+	observe func(context.Context, playback.Pictures, videostream.Stream) videostream.Stream,
+) *playout.Output {
 	return newOutput(observedScreen(nav, observe))
 }
 func newOutput(screen playout.Screen) *playout.Output {

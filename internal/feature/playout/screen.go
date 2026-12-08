@@ -24,8 +24,12 @@ func screen(navigation ...*playback.Navigation) playout.Screen {
 	}
 	return observedScreen(nav, nil)
 }
-func observedScreen(nav *playback.Navigation, observe func(context.Context, videostream.Stream) videostream.Stream) playout.Screen {
-	return playoutscreen.New(playoutscreen.Options{
+
+func observedScreen(
+	nav *playback.Navigation,
+	observe func(context.Context, playback.Pictures, videostream.Stream) videostream.Stream,
+) playout.Screen {
+	base := playoutscreen.New(playoutscreen.Options{
 		Navigation: nav,
 		NewPage:    videoplayer.NewPage,
 		NewUnder: func() *videostream.Beneath {
@@ -36,7 +40,8 @@ func observedScreen(nav *playback.Navigation, observe func(context.Context, vide
 		},
 		Video: func(ctx context.Context, b *videostream.Beneath, s videostream.Stream) (videostream.Report, error) {
 			if observe != nil {
-				s = observe(ctx, s)
+				pics, _ := ctx.Value(observedSourceKey{}).(playback.Pictures)
+				s = observe(ctx, pics, s)
 			}
 			player := video.Player{
 				Helper:         display.Get().Helper(),
@@ -45,4 +50,19 @@ func observedScreen(nav *playback.Navigation, observe func(context.Context, vide
 			return player.On(ctx, b, s)
 		},
 	})
+	return &sourceScreen{Screen: base}
+}
+
+// The source identity travels with the exact Play call, never a global current
+// source sampled later when the decoder finally starts.
+type observedSourceKey struct{}
+type sourceScreen struct{ playout.Screen }
+
+func (s *sourceScreen) Play(
+	ctx context.Context,
+	c playout.Controls,
+	pics playback.Pictures,
+	f playout.Feed,
+) error {
+	return s.Screen.Play(context.WithValue(ctx, observedSourceKey{}, pics), c, pics, f)
 }

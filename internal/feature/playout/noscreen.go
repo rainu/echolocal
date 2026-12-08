@@ -12,6 +12,9 @@ import (
 
 func screen(_ ...*playback.Navigation) playout.Screen { return nil }
 
-func observedScreen(_ *playback.Navigation, _ func(context.Context, videostream.Stream) videostream.Stream) playout.Screen {
+func observedScreen(
+	_ *playback.Navigation,
+	_ func(context.Context, playback.Pictures, videostream.Stream) videostream.Stream,
+) playout.Screen {
 	return nil
 }

@@ -63,3 +63,18 @@ Fresh hardware checks and the exact installed candidate are reported separately
 in the PR; historical results above are not relabeled as cleanup verification.
 
 No merge or issue closure occurs without owner acceptance of the tested commit.
+
+
+## Review follow-up
+
+The shared native account provider now owns the GUI and URL visitor/session
+caches. Anonymous reset invalidates both consumers, and a late pre-reset response
+cannot repopulate the stored visitor. URL fetching uses the same bounded timeout
+as the native GUI. The URL wrapper forwards native speed capability, checks its
+native Track interface invariant, and rejects unrelated-source telemetry.
+Picture-less output is checked using actual audio clock progress; pictured
+tracks retain frame-based startup/stall bounds even during buffering.
+
+The installed and hardware-tested pair documented above is historical evidence,
+not a hardware test of the review follow-up. No follow-up device installation
+is implied by automated tests or the library pin change.
