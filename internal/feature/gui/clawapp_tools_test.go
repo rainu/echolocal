@@ -218,14 +218,31 @@ func TestToolTouchDisclosureKeepsComposerAndLongDetailsBounded(t *testing.T) {
 				}
 				click(item)
 				// An authoritative refresh changes status but preserves stable disclosures.
+				revision := v.app.Snapshot().HistoryRevision
 				rpc.stage.Store(1)
 				v.app.Refresh()
 				deadline = time.Now().Add(2 * time.Second)
+				refreshed := false
 				for time.Now().Before(deadline) {
-					if chatapp.Conversation(v.app.Snapshot().Messages, nil)[1].Tools[0].Status == "failed" {
+					// Raw history can arrive before the asynchronous projection used by
+					// the renderer. Await that published projection by stable tool key.
+					snapshot := v.app.Snapshot()
+					if snapshot.HistoryRevision > revision {
+						for _, row := range snapshot.Conversation {
+							for _, tool := range row.Tools {
+								if tool.Key == tools[0].Key && tool.Status == "failed" {
+									refreshed = true
+								}
+							}
+						}
+					}
+					if refreshed {
 						break
 					}
 					time.Sleep(time.Millisecond)
+				}
+				if !refreshed {
+					t.Fatal("refreshed tool outcome was not published to the UI")
 				}
 				root = w.TestRender(nil)
 				if v.followTail {
