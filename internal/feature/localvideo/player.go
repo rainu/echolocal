@@ -20,6 +20,7 @@ import (
 	shared "github.com/ygelfand/libcountertop/pkg/media/localvideo"
 	"github.com/ygelfand/libcountertop/pkg/media/playback"
 	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
+	"github.com/ygelfand/libcountertop/pkg/media/videostream"
 	"github.com/ygelfand/libcountertop/pkg/media/youtubeurl"
 	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
 
@@ -39,6 +40,7 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/layout"
+	"github.com/ygelfand/echolocal/internal/nativeyoutube"
 	"github.com/ygelfand/echolocal/internal/networkmedia"
 )
 
@@ -74,7 +76,8 @@ type Receiver struct {
 
 var Get = sync.OnceValue(func() *Receiver {
 	var queue *shared.Playlist
-	output := playout.New(&playback.Navigation{
+	var native *nativeyoutube.Player
+	output := playout.NewObserved(&playback.Navigation{
 		State: func() (bool, bool) {
 			if queue == nil {
 				return false, false
@@ -95,6 +98,11 @@ var Get = sync.OnceValue(func() *Receiver {
 				}
 			})
 		},
+	}, func(ctx context.Context, s videostream.Stream) videostream.Stream {
+		if native != nil {
+			return native.Observe(ctx, s)
+		}
+		return s
 	})
 	client := fetch.Client(0)
 	transport := networkmedia.NewTransport(Source(), client.Transport)
@@ -117,7 +125,11 @@ var Get = sync.OnceValue(func() *Receiver {
 			return resample.NewRational(from, speaker.Rate, speaker.Channels).Run
 		},
 	}, webreceiver.Options{Engine: chromecast.Engine()})
-	network := networkmedia.Wrap(shared.Route(p, y), Source(), transport)
+	native = nativeyoutube.New(nativeyoutube.Options{
+		Resolver: nativeResolver(), Output: output, Browser: y,
+		BrowserSelected: func() bool { return useBrowser(y.Account().Snapshot().State) },
+	})
+	network := networkmedia.Wrap(shared.Route(p, native), Source(), transport)
 	r := newReceiver(network, mediaVolume{}, stopTalkForVideo)
 	queue = r.playlist
 	r.ownsPage = output.OwnsPage

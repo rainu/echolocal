@@ -22,6 +22,9 @@ func screen(navigation ...*playback.Navigation) playout.Screen {
 	if len(navigation) > 0 {
 		nav = navigation[0]
 	}
+	return observedScreen(nav, nil)
+}
+func observedScreen(nav *playback.Navigation, observe func(context.Context, videostream.Stream) videostream.Stream) playout.Screen {
 	return playoutscreen.New(playoutscreen.Options{
 		Navigation: nav,
 		NewPage:    videoplayer.NewPage,
@@ -32,6 +35,9 @@ func screen(navigation ...*playback.Navigation) playout.Screen {
 			}
 		},
 		Video: func(ctx context.Context, b *videostream.Beneath, s videostream.Stream) (videostream.Report, error) {
+			if observe != nil {
+				s = observe(ctx, s)
+			}
 			player := video.Player{
 				Helper:         display.Get().Helper(),
 				SecureDecoders: component.Board().SecureDecoders,

@@ -1,7 +1,7 @@
 # YouTube convergence investigation
 
-Refs #138. This is an incomplete investigation, not a playback migration or a
-claim of account/Premium parity. No settings conversion is proposed yet.
+Refs #138. This records the investigation and native URL adapter. It does not claim
+account/Premium parity. No settings conversion is performed.
 
 ## Compared baseline
 
@@ -90,8 +90,8 @@ Existing Speaker URL entry point, same public video:
   identification of its cause, or an account-state diagnosis.
 - Playback was explicitly stopped after the test.
 
-Not yet verified: Music URLs, native URL adaptation, both paths' failure matrix,
-signed-in activation/completion and persistence, Premium behavior, local
+At the initial baseline, not yet verified: Music URLs, native URL adaptation,
+both paths' failure matrix, signed-in activation/completion and persistence, Premium behavior, local
 sign-out, a service restart, the second device, authenticated API/HA end-to-end
 controls and a changed candidate's hardware regression. No screenshots, raw
 device logs, activation codes or account data are published here.
@@ -121,3 +121,59 @@ errors and actual output telemetry. Freeze a concrete commit, run focused
 regressions, build and test it on the target device before requesting final
 acceptance. The owner has authorized controlled test deployment separately;
 that is not merge or issue-closure approval.
+
+## Native URL adapter
+
+Recognized YouTube URLs can now use the same upstream Resolver, Player, Track
+and native decoder/output page as the touchscreen app. A small host adapter
+preserves the existing local-video contract; it does not reimplement stream
+resolution or maintain another account store.
+
+- Individual watch/share/Music/Shorts/live/podcast parsing and offsets still use
+  the common URL parser. Host-owned ordered URL queues retain next/previous
+  navigation; upstream related-video autoplay is intentionally not enabled for
+  these queues.
+- Pause/resume, seek, stop, natural EOF and failure are mapped back to the
+  existing HTTP, Node and Home Assistant Video/Speaker interfaces.
+- Decoder acknowledgements supply frame counts and dimensions; output position,
+  not a fabricated wall clock, supplies elapsed time. Startup and non-paused
+  video progress have bounded watchdogs and URL-free failure messages.
+- Every native load has its own upstream player/context and output admission
+  gate. Old opens, seek sources, decoder reports and failures cannot take over a
+  replacement load. User stop, replacement and failure do not advance the queue.
+- Native URL playback reads the native app's selected account from its existing
+  settings section. It neither exports nor copies account credentials into a
+  browser profile. Account selection is used with the same upstream semantics:
+  signed-in reporting is not authenticated stream/Premium entitlement proof.
+- A confirmed connected or linking legacy browser account retains the browser
+  path for the entire load. With uncertain browser state, the native path is
+  selected only when a native account is already selected. Confirmed
+  disconnected/expired browser state permits native public playback.
+- There is no automatic browser retry after native failure, and no account
+  deletion, sign-out or conversion. The existing browser connection UI/API
+  still describes that separate legacy connection, not the native app account.
+
+Rollback requires only the previous application binary: settings formats and
+both account stores are unchanged. Sign-out was not exercised because deleting
+the owner's newly connected account is not part of this test.
+
+## Signed-in baseline follow-up
+
+The owner completed first-party activation successfully. The native account
+selector showed the selected non-anonymous account. The same public test video
+started in the native app and advanced beyond one minute with changed picture
+content. This confirms usable native playback with that account selected, not
+Premium entitlement, private-content access or physical audibility.
+
+## Candidate verification status
+
+Initial adapter/receiver/output package checks passed, including URL shapes,
+controls, output telemetry, safe errors, cancelled loads, stale seek callbacks,
+EOF versus user stop/failure, account-route selection and watchdog behavior.
+A race-instrumented attempt could not execute: ThreadSanitizer rejected the
+host's 39-bit VMA layout (requires 48-bit). The remaining race compilation was
+cancelled; this is not a passed race check.
+
+Candidate build, installation, end-to-end remote controls, Music URL playback,
+queue transitions and actual decoder progress are still pending. Baseline
+device results above must not be represented as candidate validation.
