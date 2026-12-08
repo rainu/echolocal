@@ -487,7 +487,11 @@ func TestVideoContainersReachExistingPlayer(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/remote=%t", ext, remote), func(t *testing.T) {
 				name := "Synthetic video" + strings.ToUpper(ext)
 				root := t.TempDir()
-				if err := os.WriteFile(filepath.Join(root, name), []byte("fixture"), 0600); err != nil {
+				if err := os.WriteFile(
+					filepath.Join(root, name),
+					[]byte("fixture"),
+					0600,
+				); err != nil {
 					t.Fatal(err)
 				}
 				stack := shell.New()

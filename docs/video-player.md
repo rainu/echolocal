@@ -28,7 +28,7 @@ Speaker audio and announcements retain their existing behavior.
 - Start with MP4 containing H.264 video and AAC audio.
 - The underlying player also has HLS support; codec, server and stream compatibility must be tested for the particular source.
 - This is not a browser-tab or screen-mirroring receiver.
-- Public individual YouTube videos are supported through the official YouTube IFrame Player API. Arbitrary website pages are not supported.
+- Public individual YouTube videos use the upstream native YouTube player. Arbitrary website pages are not supported.
 - DRM-protected streaming services and URL-embedded login credentials are not supported by this entry point.
 - The existing Cast functionality is unchanged. This feature does not fix or bypass Google's Cast device trust checks.
 - The Video page is offered only by display-capable builds.
@@ -86,103 +86,42 @@ position (at most 24 hours). Playlist-only, channel, search, clip, credential-be
 nonstandard-port YouTube URLs are rejected before playback
 changes. A watch link with a playlist still plays only its selected video.
 
-YouTube normally runs its official embedded web player. If YouTube refuses that
-embedding context with code 101/150, EchoLocal opens the ordinary official
-YouTube watch page and bridges its standard media controls to the same device
-decoders. This does not import cookies, automate sign-in, extract stream URLs,
-remove advertising or make restricted content available. The website fallback
-uses a browser identity; the separate Cast receiver retains its Cast identity.
-The website DOM is not a versioned API and may need compatibility updates.
-EchoLocal does not resolve watch
-pages as direct files, extract signed stream URLs, bypass Cast trust, or add a
-public YouTube-only playback endpoint. YouTube chooses the stream and ads;
-the existing device media adapter supplies the hardware decoders.
-Pause/resume, stop, seeking when available, and the media volume/mute channel
-address that same player, including the native fullscreen controls.
-Closing the controlling browser does not stop playback.
+YouTube and YouTube Music URLs are delegated to the upstream native YouTube
+resolver/player, decoder and fullscreen controls. They do not start an embedded
+browser, watch-page fallback or TV website. Video/Speaker actions, the Video API,
+Home Assistant and Node all retain the same URL queue, controls and status.
 
-Loading is asynchronous. Node acceptance is not playback success. Inspect
-`audio.status.video`, the existing Video API GET, or the web page for
-loading/playing/paused/idle/error, actual decoder video frames, and a sanitized
-error. Startup times out after 90 seconds rather than remaining silently loading.
-After decoder startup, a responsive YouTube page alone does not establish playback:
-the native output position and video-frame counter are monitored independently.
-If either applicable counter stops changing for five seconds, status becomes
-`loading`; after 30 seconds the session stops with a safe, actionable error.
-Audio-only media does not require video frames. Pause, natural end and output
-handoff are not stalls; resume starts a fresh observation window. Seeking or a
-decoder/ad transition may reset the relevant counters. This bounds a stalled
-source/decoder; it does not identify its underlying cause or prove physical
-audio/video output from status counters alone.
-Malformed links are rejected immediately; removed/private videos, disabled
-embedding, player identification failures, autoplay blocks and decoder failures
-produce distinct safe errors without exposing source URLs.
+Manage accounts inside the native **YouTube app → Accounts**, including adding,
+selecting and removing accounts. There is no separate YouTube entry under
+Connected services and no browser-account API at `/api/v1/youtube/`.
+If you previously signed in only via Connected services, add that account again
+in the native app; the browser sign-in is not transferred. Native anonymous
+selection stays available. Previously stored Chromium site data
+is left untouched but is no longer used by this URL path; no cookies or OAuth
+credentials are copied, converted or deleted during this change.
 
-Limitations: display-capable builds only; no guaranteed ad-free playback, restricted/age-gated/region-locked content,
-or guarantee that every public video permits embedding or the device codecs.
-YouTube Music links play the corresponding YouTube video, not a separate Music
-account/session. Internet access to YouTube and its media hosts is required.
-No playback URL or account settings are persisted. Service restart ends playback.
+Loading is asynchronous: command acceptance is not playback success. Inspect
+`audio.status.video` or the Video API for loading/playing/paused/idle/error,
+position, duration, decoder frames, dimensions and sanitized failures. Native
+startup is bounded to 45 seconds; non-paused video without decoder progress
+fails after 30 seconds, including continuous buffering: a waiting flag does not
+extend this stall deadline. This intentionally bounds a stuck network/decoder
+rather than waiting indefinitely; retry after connectivity recovers. Pictured
+tracks require decoder frames. Picture-less tracks instead require actual audio
+output-clock advancement, including their 45-second startup and 30-second stall
+checks. Pause/resume, seek, stop, queue bounds and natural EOF
+use the same source. A failed item stops the queue; there is no browser fallback.
+Closing the controlling browser does not stop device playback.
 
-Refs #71.
+This integration uses the upstream account semantics. A selected account and
+successful public playback do not prove authenticated stream resolution, Premium
+entitlement or restricted-content access. No ad-free, private, age-gated,
+region-locked or universal codec support is promised. Music links identify the
+corresponding video, not a separate Music account/session. Internet access to
+YouTube and its media hosts is required. Service restart stops playback while
+native account settings persist. Status counters do not prove physical audibility.
 
-### Diagnosing playback refusals
-
-Error 101/150 reports refusal in the current embedded-player context; it is not
-by itself proof that the uploader globally disabled embedding. Missing client
-identification (153), sign-in/consent, regional and content restrictions are
-different conditions. Test ordinary official-site playback in the actual device
-network before attributing a refusal to missing cookies or recommending cookies.
-A successful page/player state is not sufficient: verify decoder frames and
-position, controls and the device output path. No cookie export is needed for
-public content that the device can play anonymously.
-
-
-### YouTube account connection
-
-Manage the device connection under **Connected services → YouTube** in the web
-frontend or **Settings → Connected services → YouTube** on the touchscreen.
-A locally rendered QR code sits to the right of the activation website in both UIs.
-It encodes only the public website URL, never the activation code, and needs no external QR service.
-Sign in starts Google's official device activation: open `https://yt.be/activate`
-on your phone/computer and confirm the short-lived code there. No Google password
-is entered in EchoLocal. Status, retry/check and cancel are shared by both UIs.
-Codes are memory-only, not settings or diagnostics; responses must not be logged.
-The UI discards a displayed code after ten minutes (Google may expire it earlier).
-Cancel closes the local flow but cannot undo a confirmation already made at Google.
-
-A confirmed device connection routes existing YouTube and YouTube Music URL
-requests through the official TV website using the same native decoder and media
-controls. The normal website/embed and TV sessions are not interchangeable. The
-connection status is checked on startup before selecting playback; a connection
-error must be resolved or explicitly signed out rather than silently switching
-an existing account to anonymous playback. Premium is reported only when the
-signed-in first-party TV UI also shows its Premium logo. Benefits depend on the
-membership and eligible content; EchoLocal does not remove ads or bypass access
-restrictions. The TV website DOM is not a stable public API.
-
-Session data remains in the device's existing persistent Chromium profile, which
-is shared with its existing YouTube browser playback. The app never reads or
-exports cookies, tokens, account identity or private browser-cookie files.
-A service restart stops playback but must retain the connection. This is not a
-separate Google account selector or a claim that all YouTube content is supported.
-
-**Sign out on this device** asks for confirmation, stops playback and clears
-YouTube-origin local site data (including consent state). It does not clear
-unrelated Google-service data, delete the account/subscription, or revoke the
-remote Google device authorization. The next sign-in may require a new code.
-Account status/actions use owner-authenticated `/api/v1/youtube/`; this is a
-connection-management endpoint, not a separate YouTube playback endpoint.
-
-### Authenticated YouTube startup readiness
-
-The TV page is probed immediately, then every 250 ms until its document and
-signed-in profile are ready. No minimum startup delay is imposed. Initialization
-has a 30-second timeout within the overall 90-second startup deadline; individual
-browser probes are limited to 3 seconds. Cancellation interrupts initialization.
-Decoder metadata is deliberately not a prerequisite: requesting the video and
-initiating the TV application's media load must happen first.
-A stalled route may be retried even if the page has not created a video element.
+Refs #71, #138.
 
 ## Configured SMB source
 
@@ -276,3 +215,9 @@ unsupported native commands are not advertised. At a boundary, a button press
 leaves playback unchanged; REST/status provides explicit feedback.
 
 Refs #130.
+
+
+The native GUI and URL entry points share one account/session/visitor provider.
+Resetting the anonymous identity in the app invalidates the URL provider's cached
+visitor too, without a restart; existing in-flight requests are not retroactively
+revoked. Both resolvers use the native app's bounded fetch timeout.

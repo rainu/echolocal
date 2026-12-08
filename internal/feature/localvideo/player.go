@@ -16,10 +16,10 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/audio/resample"
 	"github.com/ygelfand/libcountertop/pkg/display/video"
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
-	"github.com/ygelfand/libcountertop/pkg/media/cast/protocols/webreceiver"
 	shared "github.com/ygelfand/libcountertop/pkg/media/localvideo"
 	"github.com/ygelfand/libcountertop/pkg/media/playback"
 	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
+	"github.com/ygelfand/libcountertop/pkg/media/videostream"
 	"github.com/ygelfand/libcountertop/pkg/media/youtubeurl"
 	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
 
@@ -31,7 +31,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/board"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
-	"github.com/ygelfand/echolocal/internal/feature/chromecast"
 	"github.com/ygelfand/echolocal/internal/feature/clawtalk"
 	"github.com/ygelfand/echolocal/internal/feature/media"
 	"github.com/ygelfand/echolocal/internal/feature/playout"
@@ -39,6 +38,7 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 	"github.com/ygelfand/echolocal/internal/layout"
+	"github.com/ygelfand/echolocal/internal/nativeyoutube"
 	"github.com/ygelfand/echolocal/internal/networkmedia"
 )
 
@@ -63,18 +63,19 @@ type Receiver struct {
 	playlist                   *shared.Playlist
 	direct                     *urlplayer.Player
 	ownsPage                   func(any) bool
+	nativeActive               func() bool
 	entity                     *esphome.MediaPlayer
 	nextButton, previousButton *esphome.Button
 	volume                     Volume
 	handler                    http.Handler
-	youtube                    *webreceiver.YouTube
 	network                    *networkmedia.Player
 	feed                       *feedvideo.Transport
 }
 
 var Get = sync.OnceValue(func() *Receiver {
 	var queue *shared.Playlist
-	output := playout.New(&playback.Navigation{
+	var native *nativeyoutube.Player
+	output := playout.NewObserved(&playback.Navigation{
 		State: func() (bool, bool) {
 			if queue == nil {
 				return false, false
@@ -95,6 +96,11 @@ var Get = sync.OnceValue(func() *Receiver {
 				}
 			})
 		},
+	}, func(ctx context.Context, pics playback.Pictures, s videostream.Stream) videostream.Stream {
+		if native != nil {
+			return native.Observe(ctx, pics, s)
+		}
+		return s
 	})
 	client := fetch.Client(0)
 	transport := networkmedia.NewTransport(Source(), client.Transport)
@@ -110,21 +116,17 @@ var Get = sync.OnceValue(func() *Receiver {
 			return resample.NewRational(from, speaker.Rate, speaker.Channels).Run
 		},
 	})
-	y := webreceiver.NewYouTube(cast.Env{
-		Output: output,
-		Video:  func() playback.Target { return video.Target(display.Get(), component.Board().MaxFPS) },
-		Resample: func(from int) func([]int16) []int16 {
-			return resample.NewRational(from, speaker.Rate, speaker.Channels).Run
-		},
-	}, webreceiver.Options{Engine: chromecast.Engine()})
-	network := networkmedia.Wrap(shared.Route(p, y), Source(), transport)
+	native = nativeyoutube.New(nativeyoutube.Options{
+		Resolver: nativeResolver(), Output: output, Skips: nativeSkips,
+	})
+	network := networkmedia.Wrap(shared.Route(p, native), Source(), transport)
 	r := newReceiver(network, mediaVolume{}, stopTalkForVideo)
 	queue = r.playlist
 	r.ownsPage = output.OwnsPage
 	r.direct = p
 	r.network = network
 	r.feed = feed
-	r.youtube = y
+	r.nativeActive = native.Active
 	Source().Changed = func() { _ = r.player.Stop() }
 	media.Get().SetURLHandler(r.speaker)
 	return r
@@ -172,8 +174,6 @@ func newReceiver(p shared.Player, volume Volume, before ...func() error) *Receiv
 	return r
 }
 
-func Account() *webreceiver.YouTubeAccount { return Get().youtube.Account() }
-
 func Handler() http.Handler      { return Get().handler }
 func (r *Receiver) Name() string { return "video player" }
 func (r *Receiver) Entities() []esphome.Entity {
@@ -181,9 +181,6 @@ func (r *Receiver) Entities() []esphome.Entity {
 }
 func (r *Receiver) Run(ctx context.Context) error {
 	defer r.player.Stop()
-	if r.youtube != nil {
-		go func() { _ = r.youtube.Run(ctx) }()
-	}
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -248,7 +245,7 @@ func (r *Receiver) Command(c esphome.MediaCommand) error {
 		return err
 	}
 	if c.HasCommand &&
-		!(c.HasMediaURL && c.MediaURL != "" && c.Command == esphome.MediaPlayerPlay) {
+		(!c.HasMediaURL || c.MediaURL == "" || c.Command != esphome.MediaPlayerPlay) {
 		switch c.Command {
 		case esphome.MediaPlayerPlay:
 			err = r.player.Play()
@@ -308,12 +305,12 @@ func (r *Receiver) speaker(c esphome.MediaCommand) (bool, error) {
 			return true, r.Command(c)
 		}
 		if !c.Announcement &&
-			((r.youtube != nil && r.youtube.Active()) || (r.network != nil && r.network.Active())) {
+			(r.youtubeActive() || (r.network != nil && r.network.Active())) {
 			_ = r.player.Stop()
 		}
 		return false, nil
 	}
-	if ((r.youtube != nil && r.youtube.Active()) || (r.network != nil && r.network.Active())) &&
+	if (r.youtubeActive() || (r.network != nil && r.network.Active())) &&
 		c.HasCommand {
 		switch c.Command {
 		case esphome.MediaPlayerPlay,
@@ -374,4 +371,9 @@ func stopTalkForVideo() error {
 		return errors.New("talk_handoff_busy")
 	}
 	return nil
+}
+
+// Native YouTube participates in the existing speaker handoff contract.
+func (r *Receiver) youtubeActive() bool {
+	return r.nativeActive != nil && r.nativeActive()
 }
