@@ -110,17 +110,13 @@ All three packages passed. These are unit/contract checks, not hardware,
 account or audible-output evidence. No new runtime implementation has been
 built or tested.
 
-## Next implementation gate
+## Design gate
 
-Complete the first-party signed-in comparison with the owner's participation,
-without collecting credentials or copying session data. Then implement the
-smallest source/control/status adapter making proven native playback primary,
-while retaining a justified signed-in browser adapter where necessary.
-Preserve existing URL parsing, host playlist navigation, Talk handoff, safe
-errors and actual output telemetry. Freeze a concrete commit, run focused
-regressions, build and test it on the target device before requesting final
-acceptance. The owner has authorized controlled test deployment separately;
-that is not merge or issue-closure approval.
+The owner completed first-party native account activation and separately
+authorized controlled candidate installation. The adapter below now makes the
+proven native player primary when a native account is selected, while retaining
+legacy browser connections without converting their credentials. This is not
+merge or issue-closure approval.
 
 ## Native URL adapter
 
@@ -167,15 +163,57 @@ started in the native app and advanced beyond one minute with changed picture
 content. This confirms usable native playback with that account selected, not
 Premium entitlement, private-content access or physical audibility.
 
-## Candidate verification status
+## Candidate verification
 
-Initial adapter/receiver/output package checks passed, including URL shapes,
-controls, output telemetry, safe errors, cancelled loads, stale seek callbacks,
-EOF versus user stop/failure, account-route selection and watchdog behavior.
+Runtime source commit `5c2e12bf61d5a1bc51d3730fa2801571c1dc3d97` was built
+for Athena/API28 and installed using the official installer without a device
+reboot. Installed binary hash matched the built artifact; embedded VCS metadata
+reported the exact clean commit.
+
+Passed focused checks:
+- Adapter and receiver tests, including malformed/alternate URL forms, offsets,
+  controls, real-output telemetry, cancelled opens, stale seek callbacks,
+  startup/progress watchdogs, natural EOF versus user stop/failure, host queue
+  advancement and native-to-ordinary-audio handoff.
+- Existing control/Node, GUI, network-media, feed-video and pinned upstream
+  YouTube/parser/local-video package tests.
+- Vet for changed adapter/receiver/output paths; GUI/control vet and module
+  verification also passed during the implementation.
+- No-screen output package check with `board_biscuit`; clean diff checks.
+
 A race-instrumented attempt could not execute: ThreadSanitizer rejected the
-host's 39-bit VMA layout (requires 48-bit). The remaining race compilation was
-cancelled; this is not a passed race check.
+host's 39-bit VMA layout (requires 48-bit). Remaining race compilation was
+cancelled. This is not a passed race check.
 
-Candidate build, installation, end-to-end remote controls, Music URL playback,
-queue transitions and actual decoder progress are still pending. Baseline
-device results above must not be represented as candidate validation.
+Hardware observations on the changed candidate:
+- The existing Speaker URL action started public video `4Sdxpry5pp4` through
+  the native backend. Status showed 1280x720, increasing frame counts and output
+  time rather than remaining at zero.
+- Remote pause reported paused; touch seek reached 76.465s with paused state
+  retained. Remote resume advanced to 79.494s and increased frames. Speaker stop
+  returned the URL player to idle and cleared its queue.
+- A two-item queue started the public tutorial at 130s, reached natural EOF,
+  and advanced to `music.youtube.com/watch?v=dQw4w9WgXcQ&t=10`, showing the
+  actual song, duration 213s and advancing 720p output. Explicit previous/next
+  commands returned the expected queue index and playback.
+- An unavailable but syntactically valid video stopped the queue with a safe
+  error, did not play its next item, and the Video stop command cleared the
+  failure/queue. A malformed video ID was rejected during validation.
+- Ordinary speaker audio replaced native URL playback: video became idle and a
+  matching ordinary-audio receipt completed with nonzero output frames.
+- Direct MP4 playback remained functional with the MDN CC0 flower fixture:
+  960x540, duration 5.056s and progressing frames/time. A separate Google sample
+  returned HTTP 403 and was not counted as a decoder regression or success.
+- The selected native account remained present after application replacement/
+  restart. No sign-out, credential conversion or account/settings migration was
+  performed. Volumes and mute states were unchanged; test playback ended idle.
+
+Limits: physical audibility still requires owner confirmation; authenticated
+HTTP and Home Assistant network transport were not independently exercised
+against the hardware (their common receiver/handler contracts were tested).
+Premium/private/age-restricted content, live-stream runtime behavior, owner
+sign-out and a second device remain unverified. Legacy browser retention is
+contract-tested, not a new successful signed-in browser playback claim.
+
+The final documentation-only update does not alter runtime sources. Final
+acceptance/merge remains the owner's decision.
