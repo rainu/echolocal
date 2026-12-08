@@ -3,12 +3,14 @@
 package localvideo
 
 import (
+	"context"
 	"sync"
 
 	"github.com/ygelfand/libcountertop/pkg/audio/resample"
 	"github.com/ygelfand/libcountertop/pkg/display/video"
 	"github.com/ygelfand/libcountertop/pkg/fetch"
 	"github.com/ygelfand/libcountertop/pkg/media/playback"
+	"github.com/ygelfand/libcountertop/pkg/media/sponsorblock"
 	"github.com/ygelfand/libcountertop/pkg/media/youtube"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 
@@ -17,27 +19,6 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 )
-
-// A selected signed-in native account is an explicit choice of the native path.
-// Otherwise a saved/uncertain browser connection retains its authorization
-// semantics. Neither route converts or removes credentials.
-func useBrowser(state string) bool {
-	_, native := config.YouTubeAccountsSection.Read().Current()
-	return browserRoute(state, native)
-}
-func browserRoute(state string, native bool) bool {
-	if native {
-		return false
-	}
-	switch state {
-	case "connected", "linking":
-		return true
-	case "disconnected", "expired":
-		return false
-	default:
-		return !native
-	}
-}
 
 func nativeResolver() *youtube.Resolver {
 	client := fetch.Client(0)
@@ -79,4 +60,13 @@ func nativeResolver() *youtube.Resolver {
 		return nil
 	}
 	return r
+}
+
+// nativeSkips delegates segment selection to the same upstream service as the app.
+func nativeSkips(ctx context.Context, id string) []sponsorblock.Segment {
+	segs, err := sponsorblock.Segments(ctx, fetch.Client(0), sponsorblock.URL, id, config.Get().Cast.YouTube.Skip)
+	if err != nil {
+		return nil
+	}
+	return segs
 }

@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
-	shared "github.com/ygelfand/libcountertop/pkg/media/localvideo"
 	"github.com/ygelfand/libcountertop/pkg/media/playback"
+	"github.com/ygelfand/libcountertop/pkg/media/sponsorblock"
 	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
 	"github.com/ygelfand/libcountertop/pkg/media/videostream"
 	"github.com/ygelfand/libcountertop/pkg/media/youtube"
@@ -30,20 +30,17 @@ type driver interface {
 	Stop()
 }
 
-// Options keeps a saved browser connection on its existing authenticated path.
-// There is deliberately no automatic fallback after native playback errors.
+// Options uses only the upstream native player and its canonical account store.
 type Options struct {
-	Resolver        *youtube.Resolver
-	Output          playback.Output
-	Browser         shared.Player
-	BrowserSelected func() bool
+	Skips    func(context.Context, string) []sponsorblock.Segment
+	Resolver *youtube.Resolver
+	Output   playback.Output
 }
 type Player struct {
 	control   sync.Mutex
 	o         Options
 	session   *session
 	active    atomic.Pointer[session]
-	browser   bool
 	newDriver func(context.Context, playback.Output) driver
 }
 type session struct {
@@ -65,7 +62,7 @@ type session struct {
 func New(o Options) *Player {
 	p := &Player{o: o}
 	p.newDriver = func(ctx context.Context, out playback.Output) driver {
-		return youtube.NewPlayer(ctx, youtube.PlayerOptions{Resolver: o.Resolver, Output: out, Label: "YouTube"})
+		return youtube.NewPlayer(ctx, youtube.PlayerOptions{Resolver: o.Resolver, Output: out, Label: "YouTube", Skips: o.Skips})
 	}
 	return p
 }
@@ -83,11 +80,6 @@ func (p *Player) Load(m cast.Media, at time.Duration, play bool) error {
 	p.control.Lock()
 	defer p.control.Unlock()
 	p.stopLocked()
-	if p.o.Browser != nil && p.o.BrowserSelected != nil && p.o.BrowserSelected() {
-		p.browser = true
-		slog.Info("YouTube URL backend", "backend", "legacy-browser")
-		return p.o.Browser.Load(m, at, play)
-	}
 	if p.o.Output == nil {
 		return errors.New("native YouTube output unavailable")
 	}
@@ -106,10 +98,6 @@ func (p *Player) Load(m cast.Media, at time.Duration, play bool) error {
 	return nil
 }
 func (p *Player) stopLocked() {
-	if p.browser {
-		_ = p.o.Browser.Stop()
-		p.browser = false
-	}
 	s := p.session
 	p.session = nil
 	p.active.Store(nil)
@@ -140,12 +128,6 @@ func (p *Player) Pause() error { return p.pause(true) }
 func (p *Player) pause(held bool) error {
 	p.control.Lock()
 	defer p.control.Unlock()
-	if p.browser {
-		if held {
-			return p.o.Browser.Pause()
-		}
-		return p.o.Browser.Play()
-	}
 	s := p.session
 	if s == nil {
 		return errIdle
@@ -172,9 +154,6 @@ func (p *Player) Seek(at time.Duration) error {
 	}
 	p.control.Lock()
 	defer p.control.Unlock()
-	if p.browser {
-		return p.o.Browser.Seek(at)
-	}
 	s := p.session
 	if s == nil {
 		return errIdle
@@ -197,9 +176,6 @@ func (p *Player) Seek(at time.Duration) error {
 func (p *Player) Snapshot() urlplayer.Snapshot {
 	p.control.Lock()
 	defer p.control.Unlock()
-	if p.browser {
-		return p.o.Browser.Snapshot()
-	}
 	s := p.session
 	if s == nil {
 		return urlplayer.Snapshot{State: "idle"}

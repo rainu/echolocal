@@ -11,7 +11,6 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
 	shared "github.com/ygelfand/libcountertop/pkg/media/localvideo"
 	"github.com/ygelfand/libcountertop/pkg/media/playback"
-	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
 	"github.com/ygelfand/libcountertop/pkg/media/videostream"
 	"github.com/ygelfand/libcountertop/pkg/media/youtube"
 )
@@ -256,44 +255,14 @@ func TestNaturalEOFVersusStopFailureAndDraining(t *testing.T) {
 	}
 }
 
-type browser struct {
-	calls    int
-	snapshot urlplayer.Snapshot
-}
-
-func (b *browser) Load(cast.Media, time.Duration, bool) error { b.calls++; return nil }
-func (b *browser) Play() error                                { b.calls++; return nil }
-func (b *browser) Pause() error                               { b.calls++; return nil }
-func (b *browser) Seek(time.Duration) error                   { b.calls++; return nil }
-func (b *browser) Stop() error                                { b.calls++; return nil }
-func (b *browser) Snapshot() urlplayer.Snapshot               { return b.snapshot }
-func TestSavedBrowserConnectionPinnedForWholeLoad(t *testing.T) {
-	b := &browser{snapshot: urlplayer.Snapshot{State: "paused", Frames: 42}}
-	selected := true
-	p := New(Options{Browser: b, BrowserSelected: func() bool { return selected }})
-	load(t, p, "https://youtu.be/4Sdxpry5pp4", true)
-	selected = false
-	_ = p.Play()
-	_ = p.Pause()
-	_ = p.Seek(time.Second)
-	if q := p.Snapshot(); q.Frames != 42 {
-		t.Fatal(q)
-	}
-	_ = p.Stop()
-	if b.calls != 5 {
-		t.Fatal(b.calls)
-	}
-}
-func TestNativeFailureNeverSilentlySwitchesToBrowser(t *testing.T) {
+func TestNativeFailureStopsOutput(t *testing.T) {
 	p, out, _ := setup(t)
-	b := &browser{}
-	p.o.Browser = b
 	s := load(t, p, "https://youtu.be/4Sdxpry5pp4", true)
 	s.Failed(errors.New("raw server URL and credential"))
-	if b.calls != 0 || out.plays != 0 {
-		t.Fatal("silent fallback")
+	if out.plays != 0 {
+		t.Fatal("failed source reached output")
 	}
-	if q := p.Snapshot(); q.State != "error" || q.Error == "" {
+	if q := p.Snapshot(); q.State != "error" || q.Error == "" || q.Error == "raw server URL and credential" {
 		t.Fatal(q)
 	}
 }
