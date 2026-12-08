@@ -37,7 +37,14 @@ func TestNetworkVideoFilenameReproduction(t *testing.T) {
 	store := configured(t)
 	player := Wrap(backend, store, NewTransport(store, nil))
 	for _, name := range []string{"First movie.mp4", "Second movie.mp4"} {
-		if err := player.Load(cast.Media{ContentID: "smb://media/folder/" + name, Metadata: cast.Metadata{Title: "Video"}}, 0, true); err != nil {
+		if err := player.Load(
+			cast.Media{
+				ContentID: "smb://media/folder/" + name,
+				Metadata:  cast.Metadata{Title: "Video"},
+			},
+			0,
+			true,
+		); err != nil {
 			t.Fatal(err)
 		}
 		if got := backend.media.Metadata.Title; got != name {
@@ -53,16 +60,36 @@ func TestNetworkVideoTitles(t *testing.T) {
 	long := strings.Repeat("映", 200) + ".mp4"
 	cases := []struct{ name, raw, metadata, want string }{
 		{"metadata", "smb://media/folder/movie.mp4", "A meaningful movie", "A meaningful movie"},
-		{"unicode metadata", "smb://media/folder/movie.mp4", "Über den Wolken – 日本語 🎬", "Über den Wolken – 日本語 🎬"},
+		{
+			"unicode metadata",
+			"smb://media/folder/movie.mp4",
+			"Über den Wolken – 日本語 🎬",
+			"Über den Wolken – 日本語 🎬",
+		},
 		{"whitespace", "smb://media/movie.mp4", "  A   movie  ", "A movie"},
 		{"missing metadata", "smb://media/folder/My%20movie.mp4", "", "My movie.mp4"},
 		{"placeholder", "smb://media/folder/movie.mp4", "Network video", "movie.mp4"},
-		{"unicode file", "smb://media/旅行/Über%20den%20Wolken%20日本語.mp4", "Video", "Über den Wolken 日本語.mp4"},
-		{"long metadata", "smb://media/movie.mp4", strings.Repeat("映", 200), strings.Repeat("映", 159) + "…"},
+		{
+			"unicode file",
+			"smb://media/旅行/Über%20den%20Wolken%20日本語.mp4",
+			"Video",
+			"Über den Wolken 日本語.mp4",
+		},
+		{
+			"long metadata",
+			"smb://media/movie.mp4",
+			strings.Repeat("映", 200),
+			strings.Repeat("映", 159) + "…",
+		},
 		{"long file", "smb://media/" + long, "", strings.Repeat("映", 159) + "…"},
 		{"absolute metadata", "smb://media/movie.mp4", "/private/movies/title.mp4", "movie.mp4"},
 		{"windows metadata", "smb://media/movie.mp4", "C:\\private\\movie.mp4", "movie.mp4"},
-		{"signed url", "smb://media/movie.mp4", "https://private.example/movie?token=synthetic-secret", "movie.mp4"},
+		{
+			"signed url",
+			"smb://media/movie.mp4",
+			"https://private.example/movie?token=synthetic-secret",
+			"movie.mp4",
+		},
 		{"encoded url", "smb://media/movie.mp4", "https%3A%2F%2Fprivate.example", "movie.mp4"},
 		{"userinfo", "smb://media/movie.mp4", "somebody@private.example", "movie.mp4"},
 		{"query", "smb://media/movie.mp4", "signature=synthetic-secret", "movie.mp4"},
@@ -70,7 +97,12 @@ func TestNetworkVideoTitles(t *testing.T) {
 		{"newline", "smb://media/movie.mp4", "Movie\nsecret", "movie.mp4"},
 		{"bidi", "smb://media/movie.mp4", "Movie\u202esecret", "movie.mp4"},
 		{"invalid utf8", "smb://media/movie.mp4", string([]byte{0xff}), "movie.mp4"},
-		{"hidden unsafe suffix", "smb://media/movie.mp4", strings.Repeat("A", 200) + "/private", "movie.mp4"},
+		{
+			"hidden unsafe suffix",
+			"smb://media/movie.mp4",
+			strings.Repeat("A", 200) + "/private",
+			"movie.mp4",
+		},
 		{"hostname", "smb://media/movie.mp4", "Movie on SERVER.EXAMPLE", "movie.mp4"},
 		{"share", "smb://media/movie.mp4", "videos", "movie.mp4"},
 		{"username", "smb://media/movie.mp4", "reader", "movie.mp4"},
@@ -88,10 +120,14 @@ func TestNetworkVideoTitles(t *testing.T) {
 			if err := p.Load(m, 0, true); err != nil {
 				t.Fatal(err)
 			}
-			if got := backend.media.Metadata; !reflect.DeepEqual(got, cast.Metadata{Title: tc.want}) {
+			if got := backend.media.Metadata; !reflect.DeepEqual(
+				got,
+				cast.Metadata{Title: tc.want},
+			) {
 				t.Fatalf("unexpected sanitized metadata: %#v", got)
 			}
-			if backend.media.ContentURL != "" || !strings.HasPrefix(backend.media.ContentID, "https://smb.media.invalid/") {
+			if backend.media.ContentURL != "" ||
+				!strings.HasPrefix(backend.media.ContentID, "https://smb.media.invalid/") {
 				t.Fatal("internal URL contract changed")
 			}
 		})
@@ -185,7 +221,14 @@ func TestNetworkVideoNonNetworkMediaUnchanged(t *testing.T) {
 		if err := p.Load(cast.Media{ContentID: "smb://media/old.mp4"}, 0, true); err != nil {
 			t.Fatal(err)
 		}
-		want := cast.Media{ContentID: raw, Metadata: cast.Metadata{Title: "Original label", Artist: "Artist", Images: []cast.Image{{URL: "https://example.org/art"}}}}
+		want := cast.Media{
+			ContentID: raw,
+			Metadata: cast.Metadata{
+				Title:  "Original label",
+				Artist: "Artist",
+				Images: []cast.Image{{URL: "https://example.org/art"}},
+			},
+		}
 		if err := p.Load(want, time.Second, false); err != nil {
 			t.Fatal(err)
 		}
@@ -212,7 +255,10 @@ func TestNetworkSeekRefusalKeepsControlsAndSanitizesDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 	backend.state.Seekable = false
-	if err := p.Seek(6 * time.Second); err == nil || !strings.Contains(err.Error(), "SEEK_UNSUPPORTED") {
+	if err := p.Seek(
+		6 * time.Second,
+	); err == nil ||
+		!strings.Contains(err.Error(), "SEEK_UNSUPPORTED") {
 		t.Fatal("missing seek explanation")
 	}
 	if p.Snapshot().State != "playing" {
@@ -224,11 +270,15 @@ func TestNetworkSeekRefusalKeepsControlsAndSanitizesDiagnostic(t *testing.T) {
 	if err := p.Play(); err != nil {
 		t.Fatal(err)
 	}
-	backend.state = urlplayer.Snapshot{State: "error", Error: "Seeking is unavailable. [ SEEK_UNSUPPORTED ]"}
-	if s := p.Snapshot(); !strings.Contains(s.Error, "SEEK_UNSUPPORTED") || strings.Contains(s.Error, "VIDEO_DECODE_FAILED") {
+	backend.state = urlplayer.Snapshot{
+		State: "error",
+		Error: "Seeking is unavailable. [ SEEK_UNSUPPORTED ]",
+	}
+	if s := p.Snapshot(); !strings.Contains(s.Error, "SEEK_UNSUPPORTED") ||
+		strings.Contains(s.Error, "VIDEO_DECODE_FAILED") {
 		t.Fatal("seek failure misclassified")
 	}
-	p.transport.fail("synthetic transport failure")
+	_ = p.transport.fail("synthetic transport failure")
 	if s := p.Snapshot(); s.Error != "synthetic transport failure" {
 		t.Fatal("transport cause lost")
 	}
