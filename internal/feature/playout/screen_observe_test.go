@@ -11,6 +11,7 @@ import (
 
 	"github.com/ygelfand/libcountertop/pkg/media/playback"
 	shared "github.com/ygelfand/libcountertop/pkg/media/playout"
+	"github.com/ygelfand/libcountertop/pkg/media/videostream"
 )
 
 type observedPictures struct{}
@@ -49,5 +50,47 @@ func TestObservedScreenCarriesExactSourceAndCancellation(t *testing.T) {
 	screen := &sourceScreen{Screen: probe}
 	if err := screen.Play(ctx, nil, pics, shared.Feed{}); !errors.Is(err, sentinel) {
 		t.Fatal("decoder result lost", err)
+	}
+}
+
+type ownershipProbe struct {
+	shared.Screen
+	page any
+}
+
+func (s ownershipProbe) Owns(view any) bool { return view == s.page }
+
+func TestScreenConstructorsPreserveOwnershipCapability(t *testing.T) {
+	for name, candidate := range map[string]shared.Screen{
+		"ordinary": screen(),
+		"observed": observedScreen(nil, func(_ context.Context, _ playback.Pictures, stream videostream.Stream) videostream.Stream {
+			return stream
+		}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			owner, ok := candidate.(interface{ Owns(any) bool })
+			if !ok {
+				t.Fatal("screen hides optional page ownership")
+			}
+			if owner.Owns(nil) {
+				t.Fatal("unopened screen owns nil page")
+			}
+		})
+	}
+}
+
+func TestSourceScreenPreservesOutputPageOwnership(t *testing.T) {
+	page, other := new(int), new(int)
+	wrapped := &sourceScreen{Screen: ownershipProbe{page: page}}
+	output := shared.New(shared.Options{Screen: wrapped})
+	if !output.OwnsPage(page) {
+		t.Fatal("wrapped output lost its player page")
+	}
+	if output.OwnsPage(other) || output.OwnsPage(nil) {
+		t.Fatal("wrapped output claimed another page")
+	}
+	output = shared.New(shared.Options{Screen: &sourceScreen{Screen: screenProbe{}}})
+	if output.OwnsPage(page) {
+		t.Fatal("screen without ownership claimed a page")
 	}
 }

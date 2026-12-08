@@ -66,3 +66,10 @@ func (s *sourceScreen) Play(
 ) error {
 	return s.Screen.Play(context.WithValue(ctx, observedSourceKey{}, pics), c, pics, f)
 }
+
+// Owns preserves the optional page-ownership contract used by feed autoplay.
+// Embedding playout.Screen alone does not promote this concrete-screen method.
+func (s *sourceScreen) Owns(view any) bool {
+	owner, ok := s.Screen.(interface{ Owns(any) bool })
+	return ok && owner.Owns(view)
+}
