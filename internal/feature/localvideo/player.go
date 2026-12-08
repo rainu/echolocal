@@ -65,6 +65,7 @@ type Receiver struct {
 	playlist                   *shared.Playlist
 	direct                     *urlplayer.Player
 	ownsPage                   func(any) bool
+	nativeActive               func() bool
 	entity                     *esphome.MediaPlayer
 	nextButton, previousButton *esphome.Button
 	volume                     Volume
@@ -137,6 +138,7 @@ var Get = sync.OnceValue(func() *Receiver {
 	r.network = network
 	r.feed = feed
 	r.youtube = y
+	r.nativeActive = native.Active
 	Source().Changed = func() { _ = r.player.Stop() }
 	media.Get().SetURLHandler(r.speaker)
 	return r
@@ -320,12 +322,12 @@ func (r *Receiver) speaker(c esphome.MediaCommand) (bool, error) {
 			return true, r.Command(c)
 		}
 		if !c.Announcement &&
-			((r.youtube != nil && r.youtube.Active()) || (r.network != nil && r.network.Active())) {
+			(r.youtubeActive() || (r.network != nil && r.network.Active())) {
 			_ = r.player.Stop()
 		}
 		return false, nil
 	}
-	if ((r.youtube != nil && r.youtube.Active()) || (r.network != nil && r.network.Active())) &&
+	if (r.youtubeActive() || (r.network != nil && r.network.Active())) &&
 		c.HasCommand {
 		switch c.Command {
 		case esphome.MediaPlayerPlay,
@@ -386,4 +388,9 @@ func stopTalkForVideo() error {
 		return errors.New("talk_handoff_busy")
 	}
 	return nil
+}
+
+// Both URL backends participate in the existing speaker handoff contract.
+func (r *Receiver) youtubeActive() bool {
+	return (r.youtube != nil && r.youtube.Active()) || (r.nativeActive != nil && r.nativeActive())
 }

@@ -460,3 +460,9 @@ func (w *source) Logo() string {
 }
 
 func (w *source) Waiting(waiting bool) { w.waiting.Store(waiting) }
+
+// Active includes a pending native open so ordinary media can cancel it.
+func (p *Player) Active() bool {
+	s := p.Snapshot()
+	return s.State != "idle" && s.State != "error"
+}
