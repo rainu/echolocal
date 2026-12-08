@@ -245,7 +245,7 @@ func (r *Receiver) Command(c esphome.MediaCommand) error {
 		return err
 	}
 	if c.HasCommand &&
-		!(c.HasMediaURL && c.MediaURL != "" && c.Command == esphome.MediaPlayerPlay) {
+		(!c.HasMediaURL || c.MediaURL == "" || c.Command != esphome.MediaPlayerPlay) {
 		switch c.Command {
 		case esphome.MediaPlayerPlay:
 			err = r.player.Play()
