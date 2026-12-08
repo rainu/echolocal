@@ -41,7 +41,7 @@ func (p *Player) Load(m cast.Media, at time.Duration, play bool) error {
 		}
 		m.ContentID = internal
 		m.ContentURL = ""
-		m.Metadata = cast.Metadata{Title: "Network video"}
+		m.Metadata = cast.Metadata{Title: videoTitle(raw, m.Metadata.Title, c)}
 	} else if u != nil && u.Hostname() == smburl.Host {
 		return smburl.ErrURL
 	}
