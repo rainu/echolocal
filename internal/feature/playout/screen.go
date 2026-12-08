@@ -73,3 +73,11 @@ func (s *sourceScreen) Owns(view any) bool {
 	owner, ok := s.Screen.(interface{ Owns(any) bool })
 	return ok && owner.Owns(view)
 }
+
+// NewObserved uses the same native player screen with source-scoped decoder telemetry.
+func NewObserved(
+	nav *playback.Navigation,
+	observe func(context.Context, playback.Pictures, videostream.Stream) videostream.Stream,
+) *playout.Output {
+	return newOutput(observedScreen(nav, observe))
+}
