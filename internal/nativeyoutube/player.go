@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -84,6 +85,7 @@ func (p *Player) Load(m cast.Media, at time.Duration, play bool) error {
 	p.stopLocked()
 	if p.o.Browser != nil && p.o.BrowserSelected != nil && p.o.BrowserSelected() {
 		p.browser = true
+		slog.Info("YouTube URL backend", "backend", "legacy-browser")
 		return p.o.Browser.Load(m, at, play)
 	}
 	if p.o.Output == nil {
@@ -92,6 +94,7 @@ func (p *Player) Load(m cast.Media, at time.Duration, play bool) error {
 	if at == 0 {
 		at = v.Start
 	}
+	slog.Info("YouTube URL backend", "backend", "native")
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &session{output: p.o.Output, cancel: cancel, desiredPause: !play,
 		status: urlplayer.Snapshot{State: "loading"}, opened: time.Now(), progress: time.Now()}

@@ -145,10 +145,12 @@ resolution or maintain another account store.
   settings section. It neither exports nor copies account credentials into a
   browser profile. Account selection is used with the same upstream semantics:
   signed-in reporting is not authenticated stream/Premium entitlement proof.
-- A confirmed connected or linking legacy browser account retains the browser
-  path for the entire load. With uncertain browser state, the native path is
-  selected only when a native account is already selected. Confirmed
-  disconnected/expired browser state permits native public playback.
+- A selected signed-in native app account explicitly selects native URL
+  playback. Without that native selection, connected/linking or uncertain
+  legacy browser state retains the browser path for the entire load.
+  Confirmed disconnected/expired browser state permits native public playback.
+  Existing browser credentials remain available if the native account is no
+  longer selected; no stored connection is removed.
 - There is no automatic browser retry after native failure, and no account
   deletion, sign-out or conversion. The existing browser connection UI/API
   still describes that separate legacy connection, not the native app account.

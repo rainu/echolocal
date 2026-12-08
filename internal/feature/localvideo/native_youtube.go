@@ -18,14 +18,17 @@ import (
 	"github.com/ygelfand/echolocal/internal/hardware/speaker"
 )
 
-// A confirmed legacy connection keeps its browser-based authorization semantics.
-// With uncertain browser state, only an explicitly selected native account can
-// choose the native path. No token/session conversion or silent error fallback.
+// A selected signed-in native account is an explicit choice of the native path.
+// Otherwise a saved/uncertain browser connection retains its authorization
+// semantics. Neither route converts or removes credentials.
 func useBrowser(state string) bool {
 	_, native := config.YouTubeAccountsSection.Read().Current()
 	return browserRoute(state, native)
 }
 func browserRoute(state string, native bool) bool {
+	if native {
+		return false
+	}
 	switch state {
 	case "connected", "linking":
 		return true
