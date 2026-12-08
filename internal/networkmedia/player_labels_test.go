@@ -203,3 +203,42 @@ func TestNetworkVideoNonNetworkMediaUnchanged(t *testing.T) {
 		}
 	}
 }
+
+func TestNetworkSeekRefusalKeepsControlsAndSanitizesDiagnostic(t *testing.T) {
+	store := configured(t)
+	backend := &labelPlayer{}
+	p := Wrap(backend, store, NewTransport(store, nil))
+	if err := p.Load(cast.Media{ContentID: "smb://media/synthetic.mpg"}, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	backend.state.Seekable = false
+	if err := p.Seek(6 * time.Second); err == nil || !strings.Contains(err.Error(), "SEEK_UNSUPPORTED") {
+		t.Fatal("missing seek explanation")
+	}
+	if p.Snapshot().State != "playing" {
+		t.Fatal("refusal disrupted playback")
+	}
+	if err := p.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Play(); err != nil {
+		t.Fatal(err)
+	}
+	backend.state = urlplayer.Snapshot{State: "error", Error: "Seeking is unavailable. [ SEEK_UNSUPPORTED ]"}
+	if s := p.Snapshot(); !strings.Contains(s.Error, "SEEK_UNSUPPORTED") || strings.Contains(s.Error, "VIDEO_DECODE_FAILED") {
+		t.Fatal("seek failure misclassified")
+	}
+	p.transport.fail("synthetic transport failure")
+	if s := p.Snapshot(); s.Error != "synthetic transport failure" {
+		t.Fatal("transport cause lost")
+	}
+	if err := p.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Load(cast.Media{ContentID: "smb://media/synthetic.mpg"}, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	if p.Snapshot().State != "playing" {
+		t.Fatal("later load wedged")
+	}
+}

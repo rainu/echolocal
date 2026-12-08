@@ -8,6 +8,8 @@ import subprocess
 import urllib.request
 
 MATRIX = [
+ ("ps-mpeg2-mp2-long-gop.mpg", "mpeg2video", "mp2", ["-g", "240", "-bf", "0", "-sc_threshold", "1000000000"]),
+ ("ts-h264-aac-long-gop.ts", "libx264", "aac", ["-preset", "ultrafast", "-g", "240", "-keyint_min", "240", "-sc_threshold", "0", "-bf", "0"]),
  ("asf-wmv1-wma2.wmv", "wmv1", "wmav2", []),
  ("asf-wmv2-wma2.wmv", "wmv2", "wmav2", []),
  ("asf-mpeg4-wma2.asf", "mpeg4", "wmav2", []),

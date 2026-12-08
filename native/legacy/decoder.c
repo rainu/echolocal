@@ -34,6 +34,7 @@ static AVCodecContext *vc, *ac;
 static AVFormatContext *fmt;
 static int vi = -1, ai = -1;
 static int64_t next_audio_pts = AV_NOPTS_VALUE;
+static int audio_started, seek_rejected_packets, seek_rejected_bytes, video_keyframe;
 
 static int transfer(int fd, void *p, size_t n, int writing) {
     while (n) {
@@ -162,6 +163,16 @@ static AVCodecContext *decoder(int stream) {
 	fail("UNSUPPORTED_CODEC_PROFILE");
     return c;
 }
+// Permit only the bounded undecodable audio prefix of a seek. Once any audio
+// frame has decoded, even preroll errors are real corruption and remain fatal.
+static int audio_prefix(int64_t pts, int bytes) {
+    if (!start_us || audio_started || pts == AV_NOPTS_VALUE || pts >= start_us ||
+        bytes < 0 || seek_rejected_packets >= 8 || bytes > 65536 - seek_rejected_bytes)
+        return 0;
+    seek_rejected_packets++;
+    seek_rejected_bytes += bytes;
+    return 1;
+}
 static void frames(AVCodecContext *c, int video, AVPacket *p) {
     // Theora represents unchanged pictures by empty packets. Sending those to
     // avcodec would be mistaken for a drain request. Preserve their timestamps
@@ -176,6 +187,13 @@ static void frames(AVCodecContext *c, int video, AVPacket *p) {
 	return;
     }
     int sent = avcodec_send_packet(c, p);
+    // A demux seek can expose a partial leading audio frame. Permit only a
+    // bounded prefix before the target and before the first decoded audio.
+    // Corruption at startup, after resynchronization or at the target is fatal.
+    if (sent == AVERROR_INVALIDDATA && p && !video &&
+	audio_prefix(p->pts == AV_NOPTS_VALUE ? AV_NOPTS_VALUE : timestamp(p->pts, ai), p->size)) {
+	return;
+    }
     if (sent < 0) {
 	fprintf(stderr, "decode rejected codec=%s video=%d bytes=%d flags=%d error=%d\n",
 		c->codec->name, video, p ? p->size : -1, p ? p->flags : 0, sent);
@@ -186,6 +204,8 @@ static void frames(AVCodecContext *c, int video, AVPacket *p) {
 	fail("DECODER_MEMORY");
     int err;
     while ((err = avcodec_receive_frame(c, f)) >= 0) {
+	if (!video)
+	    audio_started = 1;
 	int64_t stamp = video ? f->best_effort_timestamp : f->pts;
 	int64_t pts;
 	if (!video && audio_only)
@@ -358,6 +378,50 @@ static AVPacket *ordered_packet(void) {
     return p;
 }
 
+// Timestamp-based demux seeks (notably MPEG-PS) may land in a PES packet,
+// not at a video random-access point. Find a keyframe at/before the target;
+// exponentially widen preroll when the first keyframe is too late. Re-seek to
+// the same anchor before decoding so audio preroll is retained as well.
+static void seek_start(void) {
+    if (!start_us)
+        return;
+    if (!seekable)
+        fail("SEEK_UNSUPPORTED");
+    int64_t back = 0;
+    for (;;) {
+        int64_t anchor = start_us > back ? start_us - back : 0;
+        if (av_seek_frame(fmt, -1, anchor + origin, AVSEEK_FLAG_BACKWARD) < 0)
+            fail("SEEK_UNSUPPORTED");
+        AVPacket *packet = av_packet_alloc();
+        if (!packet)
+            fail("DECODER_MEMORY");
+        int found = 0, packets = 0, err;
+        int64_t bytes = 0;
+        while ((err = av_read_frame(fmt, packet)) >= 0) {
+            bytes += packet->size;
+            if (++packets > 512 || bytes > (8U << 20))
+                break;
+            if (packet->stream_index == vi && (packet->flags & AV_PKT_FLAG_KEY)) {
+                int64_t pts = packet->pts == AV_NOPTS_VALUE ? packet->dts : packet->pts;
+                found = pts != AV_NOPTS_VALUE && (!anchor || timestamp(pts, vi) <= start_us);
+                break;
+            }
+            av_packet_unref(packet);
+        }
+        av_packet_free(&packet);
+        if (err < 0 && err != AVERROR_EOF)
+            fail("MEDIA_READ_FAILED");
+        if (found) {
+            if (av_seek_frame(fmt, -1, anchor + origin, AVSEEK_FLAG_BACKWARD) < 0)
+                fail("SEEK_UNSUPPORTED");
+            return;
+        }
+        if (!anchor)
+            fail("SEEK_UNSUPPORTED");
+        back = back ? back * 2 : AV_TIME_BASE;
+    }
+}
+
 int main(int argc, char **argv) {
     audio_only = argc == 2 && !strcmp(argv[1], "--audio");
     if (!audio_only && argc != 4)
@@ -444,9 +508,7 @@ int main(int argc, char **argv) {
     if (ai >= 0)
 	ac = decoder(ai);
     origin = fmt->start_time == AV_NOPTS_VALUE ? 0 : fmt->start_time;
-    if (start_us &&
-	(!seekable || av_seek_frame(fmt, -1, start_us + origin, AVSEEK_FLAG_BACKWARD) < 0))
-	fail("SEEK_UNSUPPORTED");
+    seek_start();
     uint8_t meta[24];
     AV_WL32(meta, vw);
     AV_WL32(meta + 4, vh);
@@ -457,6 +519,13 @@ int main(int argc, char **argv) {
     AVPacket *p;
     while ((p = ordered_packet()) != NULL) {
 	if (p->stream_index == vi) {
+	    if (start_us && !video_keyframe) {
+		if (!(p->flags & AV_PKT_FLAG_KEY)) {
+		    av_packet_free(&p);
+		    continue;
+		}
+		video_keyframe = 1;
+	    }
 	    if (platform)
 		compressed(p);
 	    else
@@ -465,6 +534,8 @@ int main(int argc, char **argv) {
 	    frames(ac, 0, p);
 	av_packet_free(&p);
     }
+    if (start_us && !video_keyframe)
+	fail("SEEK_UNSUPPORTED");
     if (platform)
 	compressed(NULL);
     else if (vc)

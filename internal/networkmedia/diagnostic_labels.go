@@ -8,6 +8,8 @@ import (
 
 var errorMessages = map[string]map[string]string{
 	"en": {
+		"seek":            "Seeking is unavailable for this source or video index. Restart from the beginning or select another video.",
+		"stage_seek":      "seek video",
 		"format":          "%s [Step: %s; code: %s]",
 		"stage_connect":   "connect to server",
 		"stage_auth":      "SMB negotiation/sign-in",
@@ -46,6 +48,8 @@ var errorMessages = map[string]map[string]string{
 		"stage_decode":    "decode video",
 	},
 	"de": {
+		"seek":            "Spulen ist für diese Quelle oder diesen Videoindex nicht verfügbar. Von Anfang an starten oder ein anderes Video wählen.",
+		"stage_seek":      "Video spulen",
 		"format":          "%s [Schritt: %s; Code: %s]",
 		"stage_connect":   "Server verbinden",
 		"stage_auth":      "SMB-Aushandlung/Anmeldung",
@@ -84,6 +88,8 @@ var errorMessages = map[string]map[string]string{
 		"stage_decode":    "Video dekodieren",
 	},
 	"it": {
+		"seek":            "La ricerca non è disponibile per questa sorgente o indice video. Riavviare dall'inizio o scegliere un altro video.",
+		"stage_seek":      "ricerca nel video",
 		"format":          "%s [Fase: %s; codice: %s]",
 		"stage_connect":   "connessione al server",
 		"stage_auth":      "negoziazione/accesso SMB",
@@ -122,6 +128,8 @@ var errorMessages = map[string]map[string]string{
 		"stage_decode":    "decodifica video",
 	},
 	"vi": {
+		"seek":            "Không thể tua nguồn hoặc chỉ mục video này. Phát lại từ đầu hoặc chọn video khác.",
+		"stage_seek":      "tua video",
 		"format":          "%s [Bước: %s; mã: %s]",
 		"stage_connect":   "kết nối máy chủ",
 		"stage_auth":      "thương lượng/đăng nhập SMB",

@@ -62,11 +62,26 @@ func (p *Player) Snapshot() urlplayer.Snapshot {
 	if network && s.State == "error" {
 		if e := p.transport.Error(); e != "" {
 			s.Error = e
+		} else if strings.Contains(s.Error, "[ SEEK_UNSUPPORTED ]") {
+			s.Error = playbackDiagnostic("seek", "seek", "SEEK_UNSUPPORTED")
 		} else {
 			s.Error = playbackDiagnostic("decode", "decode", "VIDEO_DECODE_FAILED")
 		}
 	}
 	return s
+}
+
+// A refused seek must not discard the current playable source. Keep transport
+// diagnostics scoped to an accepted new read rather than a previous attempt.
+func (p *Player) Seek(at time.Duration) error {
+	p.mu.Lock()
+	network := p.network
+	p.mu.Unlock()
+	if network && !p.Player.Snapshot().Seekable {
+		return publicError(playbackDiagnostic("seek", "seek", "SEEK_UNSUPPORTED"))
+	}
+	p.transport.ClearError()
+	return p.Player.Seek(at)
 }
 
 type publicError string
