@@ -138,40 +138,18 @@ func registerNodeConvenience(a *connection.NodeAccess) {
 			}, nil
 		},
 	)
-	var powerMu sync.Mutex
-	previous := 70
-	previousAuto := false
-	poweredOff := false
+
 	add(
-		"display.power.set",
-		"display",
+		"display.power.set", "display",
 		func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var p struct{ On *bool }
 			if decodeNode(raw, &p) != nil || p.On == nil {
 				return nil, errors.New("invalid_params")
 			}
-			powerMu.Lock()
-			defer powerMu.Unlock()
 			if *p.On {
 				idle.Get().Wake()
-				if poweredOff || config.Get().Screen.Backlight == 0 {
-					if screen.Get().Set("backlight", strconv.Itoa(previous)) != nil {
-						return nil, errors.New("operation_failed")
-					}
-					if previousAuto && screen.Get().Set("auto", "on") != nil {
-						return nil, errors.New("operation_failed")
-					}
-					poweredOff = false
-				}
-			} else if !poweredOff {
-				cfg := config.Get().Screen
-				previous, previousAuto = cfg.Backlight, cfg.Mode == schema.ModeAuto
-				if screen.Get().Set("auto", "off") != nil ||
-					screen.Get().Set("backlight", "0") != nil {
-					return nil, errors.New("operation_failed")
-				}
-				poweredOff = true
 			}
+			screen.Get().SetPower(*p.On)
 			return map[string]bool{"on": *p.On}, nil
 		},
 	)

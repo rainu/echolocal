@@ -70,7 +70,7 @@ var nodeSettingsPolicies = map[string]nodeSettingsPolicy{
 	},
 	"screen": {
 		"display",
-		"backlight auto style font size theme drawer drawer.hide alert timer keyboard language marks touches custom.background custom.surface custom.text custom.muted custom.accent custom.accent2",
+		"video.backlight video.auto backlight auto style font size theme drawer drawer.hide alert timer keyboard language marks touches custom.background custom.surface custom.text custom.muted custom.accent custom.accent2",
 	},
 	"speaker":    {"audio", "eq resampling speaker_output headphone_output speaker_gain"},
 	"thermostat": {"settings", "look tab"},
