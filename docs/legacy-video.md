@@ -175,3 +175,40 @@ not enabled in this extension because the evaluated paths require additional
 timestamp handling.
 
 QuickTime IMA4 startup is covered by TestNativeSmallAudioStartup: the helper groups tiny PCM frames into 20ms records using a fixed 3840-byte buffer. Timestamp discontinuities flush partial records rather than being concealed; EOF retains the final partial block. This prevents packet-count backpressure from starving asynchronous first-presentation reporting.
+
+## Seeking and random-access boundaries
+
+Refs #142. Reproduced with original 12-second synthetic MPEG-PS files:
+MPEG-1 video / MP2 (294,912 bytes), MPEG-2 video / AC3 (311,296 bytes).
+Both play from zero; seeking to 6 seconds and then 2 seconds previously
+failed with INVALID_COMPRESSED_DATA. The first rejected audio packets were
+partial MP2/AC3 frames; after audio resynchronization, non-key MPEG video
+packets exposed the second failure. These failures reproduce without SMB,
+in the same byte-range bridge used by HTTP(S) and SMB; this is not a claim
+that every reported network seek failure has the same cause.
+
+Timestamp-based demux seeks can land inside PES/frame boundaries. The helper
+now finds a video keyframe at/before the requested target, widening the
+preroll anchor exponentially when necessary, then re-seeks with audio
+preroll retained. Non-random-access video is withheld until that keyframe.
+Only invalid leading audio before the target and before the first decoded
+audio frame may be skipped: at most eight packets and 64 KiB. Invalid data
+at startup, at/after the target or after audio resynchronization remains an
+error. Scans are bounded to 512 packets / 8 MiB per anchor, with the existing
+30-second helper startup deadline and transport cancellation unchanged.
+Missing keyframes/index support report SEEK_UNSUPPORTED rather than blaming
+compressed data. Seekability still depends on byte-range access; a refused
+seek must leave current playback and subsequent controls usable.
+
+Generate at least eight seconds (12 recommended) using fixtures.py; its two
+long-GOP inputs exercise retrying an earlier anchor. Run the library's
+TestNativeFixtureSeekRegression (complete A/V draining at 0, 6, 2 seconds),
+TestNativeHTTPSAndUnavailableSeek, TestRejectedSeekKeepsPlaybackUsable and
+TestNativeSeekDiagnostic. Ordinary H.264/AAC MP4 must keep its builtin path.
+The native seek-policy-test.c includes decoder.c and links against the same
+FFmpeg libraries; cross-compile with the helper's flags and run on the target
+to verify packet/byte limits and strict post-preroll corruption handling.
+
+These synthetic/decoder tests do not establish original-file SMB behavior,
+physical speaker quality or subjective lip synchronization. Record actual
+player/transport checks separately; do not infer them from decoder success.
