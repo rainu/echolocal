@@ -199,7 +199,7 @@ old item was paused). Failed starts, including asynchronous loading errors and
 The navigation command waits for the selected item to play/pause (or complete).
 If no playable item exists in that direction, it returns ErrNavigation
 (HTTP 409) and restores the original item at its saved position and playing/paused
-state; the queue and history remain available. Restoration reloads the original
+state (from the beginning for a non-seekable source); the queue and history\nremain available. Restoration reloads the original
 source once, so a brief interruption is possible. If that source itself can no
 longer load, normal sanitized playback failure handling applies.
 Status reads, stop and replacement remain available while navigation waits;
