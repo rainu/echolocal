@@ -196,10 +196,19 @@ without URL/volume fields. Status includes 1-based `playlist_index`,
 Navigation starts the adjacent list item at time zero, playing (also when the
 old item was paused). Failed starts, including asynchronous loading errors and
 100-second loading timeouts, skip in the requested direction without wrapping.
-The navigation command waits for the selected item to play/pause (or complete).
+HTTP and Node navigation wait for selection to play/pause (or complete), for
+at most two seconds or until the caller context ends, whichever comes first.
+If an accepted selection is still loading, HTTP returns 202 and Node returns
+`{"accepted":true,"pending":true}`, not playback success. Navigation continues
+independently; inspect video status for the result. A context cancelled before
+acceptance does not start navigation (HTTP 408). HA buttons and UI navigation
+dispatch asynchronously so slow sources cannot stall their connection.
+The bound applies to waiting for asynchronous startup, not synchronous player
+load/teardown work, which retains the player's own cancellation contract.
 If no playable item exists in that direction, it returns ErrNavigation
 (HTTP 409) and restores the original item at its saved position and playing/paused
-state (from the beginning for a non-seekable source); the queue and history\nremain available. Restoration reloads the original
+state (from the beginning for a non-seekable source); the queue and history
+remain available. Restoration reloads the original
 source once, so a brief interruption is possible. If that source itself can no
 longer load, normal sanitized playback failure handling applies.
 Status reads, stop and replacement remain available while navigation waits;

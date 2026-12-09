@@ -352,10 +352,17 @@ func (r *Receiver) PlayFeed(p photos.Picture) error {
 // ESPHome's media command enum has no next/previous values. Expose actual HA
 // button entities rather than advertising unsupported media-player features.
 func (r *Receiver) Navigate(previous bool) error { return shared.Navigate(r.player, previous) }
+func (r *Receiver) NavigateContext(ctx context.Context, previous bool) error {
+	return shared.NavigateContext(ctx, r.player, previous)
+}
 func (r *Receiver) navigationCommand(previous bool) {
-	if err := r.Navigate(previous); err != nil {
-		slog.Warn("video playlist navigation unavailable", "reason", err)
-	}
+	// ESPHome dispatches button commands inline on its API connection reader.
+	// Never make that connection wait for video startup.
+	safe.Go("video button navigation", func() {
+		if err := r.Navigate(previous); err != nil && !errors.Is(err, shared.ErrNavigationPending) {
+			slog.Warn("video playlist navigation unavailable")
+		}
+	})
 }
 
 // StopAutomation cancels only local voice transport, not the underlying chat or
