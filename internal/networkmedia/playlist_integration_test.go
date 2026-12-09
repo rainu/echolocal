@@ -49,14 +49,14 @@ func TestVideoPlaylistSMBFixture(t *testing.T) {
 	}
 	if err := q.LoadLinks(
 		[]string{"smb://media/missing.mp4", "smb://media/second.mp4"},
-	); err == nil {
-		t.Fatal("missing SMB video accepted")
+	); err != nil {
+		t.Fatal("missing SMB video prevented the next item")
 	}
 	q.Tick()
-	if len(reader.data) != 2 || q.Snapshot().State != "error" {
-		t.Fatal("failed SMB item advanced")
+	if len(reader.data) != 3 || q.Snapshot().State != "playing" {
+		t.Fatal("failed SMB item did not advance")
 	}
-	if err := q.LoadLinks([]string{"smb://media/first.mp4"}); err != nil || len(reader.data) != 3 {
+	if err := q.LoadLinks([]string{"smb://media/first.mp4"}); err != nil || len(reader.data) != 4 {
 		t.Fatal("SMB failure wedged later playback")
 	}
 }

@@ -199,8 +199,11 @@ func TestNetworkVideoPlaylistIdentityAndControls(t *testing.T) {
 	}
 	backend.state.State = "error"
 	queue.Tick()
+	assertTitle(1)
+	backend.state.State = "error"
+	queue.Tick()
 	if backend.media.Metadata.Title != "" || queue.Snapshot().State != "error" {
-		t.Fatal("error left stale identity")
+		t.Fatal("final error left stale identity")
 	}
 	// Read API remains URL/metadata-free; no credentials or private source data.
 	handler := localvideo.New(queue)

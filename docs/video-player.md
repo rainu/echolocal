@@ -110,7 +110,8 @@ rather than waiting indefinitely; retry after connectivity recovers. Pictured
 tracks require decoder frames. Picture-less tracks instead require actual audio
 output-clock advancement, including their 45-second startup and 30-second stall
 checks. Pause/resume, seek, stop, queue bounds and natural EOF
-use the same source. A failed item stops the queue; there is no browser fallback.
+use the same source. A failed item is skipped once and the next item starts in
+the original order; there is no browser fallback.
 Closing the controlling browser does not stop device playback.
 
 This integration uses the upstream account semantics. A selected account and
@@ -221,3 +222,23 @@ The native GUI and URL entry points share one account/session/visitor provider.
 Resetting the anonymous identity in the app invalidates the URL provider's cached
 visitor too, without a restart; existing in-flight requests are not retroactively
 revoked. Both resolvers use the native app's bounded fetch timeout.
+
+## Playlist failure handling
+
+The existing load action accepts either one `url` or an ordered `urls` array
+(up to 100 entries). Home Assistant carries the array as a JSON string in
+`media_content_id`; the web Video page and Node video action use the same queue.
+
+An entry that cannot load, reports a playback error, or remains loading for
+100 seconds is skipped once. Consecutive failures advance without retrying or
+wrapping. If the final entry fails (including an entirely unplayable list),
+playback stops with a sanitized error and no remaining navigation. A later
+load request can start normally. If a later entry plays successfully, the
+skipped entry does not leave that healthy playback in an error state.
+
+Logs identify the one-based item position, list length and a fixed failure
+category, not the source URL or raw provider error. Stop, output handoff, and
+a replacement request cancel the old queue; they never schedule its later
+entries. Invalid requests are rejected before changing the current queue.
+
+Refs #145.

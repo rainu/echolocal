@@ -247,3 +247,25 @@ func TestHomeAssistantNavigationButtonsFollowHostPlaylist(t *testing.T) {
 		t.Fatal("HA navigation resurrected stopped queue")
 	}
 }
+
+func TestHomeAssistantPlaylistContinuesAfterPlaybackError(t *testing.T) {
+	p := &fakePlayer{state: "idle"}
+	r := newReceiver(p, &fakeVolume{})
+	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: `["https://example.com/a","https://example.com/b","https://example.com/c"]`}); err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{"https://example.com/b", "https://example.com/c"} {
+		p.state = "error"
+		r.playlist.Tick()
+		r.syncState()
+		if p.loaded != next || r.entity.State() != esphome.MediaPlayerPlaying {
+			t.Fatal("failed item ended HA playlist")
+		}
+	}
+	p.state = "error"
+	r.playlist.Tick()
+	r.syncState()
+	if r.entity.State() != esphome.MediaPlayerIdle || r.playlist.Snapshot().State != "error" {
+		t.Fatal("failed final item did not finish")
+	}
+}
