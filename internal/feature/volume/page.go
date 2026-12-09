@@ -5,6 +5,7 @@ import (
 
 	"github.com/ygelfand/libcountertop/pkg/display/idleview"
 	sharedshell "github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/display/videopage"
 	sharedview "github.com/ygelfand/libcountertop/pkg/display/volume"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 
@@ -44,6 +45,9 @@ func Page() sharedshell.View { return page() }
 
 func showing(s config.Stream) bool {
 	top := shell.Get().Top()
+	if inlineMedia(top, s) {
+		return true
+	}
 	if top == sharedshell.View(page()) {
 		return true
 	}
@@ -56,3 +60,9 @@ type chimes struct{}
 func (chimes) Chime() schema.Chime     { return config.Get().Feedback.Chime }
 func (chimes) SetChime(c schema.Chime) { feedback.Get().SetChime(c) }
 func (chimes) Preview(s schema.Stream) { feedback.Preview(s) }
+
+// The video player owns an inline media control; do not cover it with a popup.
+func inlineMedia(top sharedshell.View, stream config.Stream) bool {
+	_, video := top.(*videopage.Page)
+	return video && stream == config.StreamMedia
+}
