@@ -3,9 +3,14 @@
 package localvideo
 
 import (
+	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/ygelfand/echolocal/internal/networkmedia"
 	esphome "github.com/ygelfand/go-esphome-device"
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
 	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
@@ -267,5 +272,38 @@ func TestHomeAssistantPlaylistContinuesAfterPlaybackError(t *testing.T) {
 	r.syncState()
 	if r.entity.State() != esphome.MediaPlayerIdle || r.playlist.Snapshot().State != "error" {
 		t.Fatal("failed final item did not finish")
+	}
+}
+
+func TestReceiverSingleDisabledSMBPreservesPublicDiagnostic(t *testing.T) {
+	store := networkmedia.New(filepath.Join(t.TempDir(), "disabled.json"))
+	backend := &fakePlayer{}
+	network := networkmedia.Wrap(backend, store, networkmedia.NewTransport(store, nil))
+	// Include the production handoff wrapper: it must not erase public markers.
+	r := newReceiver(network, &fakeVolume{}, func() error { return nil })
+	w := httptest.NewRecorder()
+	r.handler.ServeHTTP(w, httptest.NewRequest("POST", "/", strings.NewReader(
+		`{"action":"load","url":"smb://media/movie.mp4"}`)))
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "SOURCE_DISABLED") {
+		t.Fatal("HTTP diagnostic lost", w.Code, w.Body.String())
+	}
+	if len(backend.calls) != 2 || backend.calls[0] != "stop" || backend.calls[1] != "stop" {
+		t.Fatal("disabled source reached decoder", backend.calls)
+	}
+	for range 3 {
+		r.playlist.Tick()
+	}
+	if s := r.Snapshot(); s.State != "error" || !strings.Contains(s.Error, "SOURCE_DISABLED") {
+		t.Fatal("receiver diagnostic lost", s)
+	}
+	w = httptest.NewRecorder()
+	r.handler.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	var status urlplayer.Snapshot
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(status.Error, "SOURCE_DISABLED") ||
+		strings.Contains(w.Body.String(), "smb:") {
+		t.Fatal("status diagnostic lost or private", w.Body.String())
 	}
 }

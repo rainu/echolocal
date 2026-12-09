@@ -51,6 +51,11 @@ func (p *Player) Load(m cast.Media, at time.Duration, play bool) error {
 	e := p.Player.Load(m, at, play)
 	if e == nil {
 		p.network = network
+	} else if network {
+		// Preserve only the transport category, not an outer URL error.
+		if diagnostic := p.transport.Error(); diagnostic != "" {
+			return publicError(diagnostic)
+		}
 	}
 	return e
 }
@@ -67,6 +72,7 @@ func (p *Player) Snapshot() urlplayer.Snapshot {
 		} else {
 			s.Error = playbackDiagnostic("decode", "decode", "VIDEO_DECODE_FAILED")
 		}
+		s.PublicError = s.Error
 	}
 	return s
 }

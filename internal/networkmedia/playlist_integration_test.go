@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,6 +47,15 @@ func TestVideoPlaylistSMBFixture(t *testing.T) {
 	q.Tick()
 	if len(reader.data) != 2 || q.Snapshot().State != "idle" {
 		t.Fatal("SMB sequence repeated or did not finish")
+	}
+	// Assert the missing item's public error before a later success clears it.
+	err := q.LoadLinks([]string{"smb://media/missing.mp4"})
+	if err == nil || !strings.Contains(err.Error(), "STATUS_OBJECT_NAME_NOT_FOUND") ||
+		!strings.Contains(q.Snapshot().Error, "STATUS_OBJECT_NAME_NOT_FOUND") {
+		t.Fatal("missing SMB diagnostic lost")
+	}
+	if strings.Contains(err.Error(), "smb:") || strings.Contains(err.Error(), "missing.mp4") {
+		t.Fatal("private SMB diagnostic")
 	}
 	if err := q.LoadLinks(
 		[]string{"smb://media/missing.mp4", "smb://media/second.mp4"},
