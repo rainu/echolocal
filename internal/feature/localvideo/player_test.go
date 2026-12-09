@@ -3,10 +3,18 @@
 package localvideo
 
 import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/ygelfand/echolocal/internal/networkmedia"
 	esphome "github.com/ygelfand/go-esphome-device"
+	"github.com/ygelfand/go-esphome-device/api"
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
 	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
 )
@@ -230,20 +238,193 @@ func TestHomeAssistantNavigationButtonsFollowHostPlaylist(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
+	waitSelection := func(index int) {
+		t.Helper()
+		deadline := time.Now().Add(time.Second)
+		for time.Now().Before(deadline) {
+			r.playlist.Tick()
+			if r.Snapshot().PlaylistIndex == index {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatal("HA navigation missed selection", index)
+	}
 	r.nextButton.OnPress()
-	if p.loaded != "https://example.com/b.mp4" {
-		t.Fatal("HA next missed list")
-	}
+	waitSelection(2)
 	r.previousButton.OnPress()
-	if p.loaded != "smb://media/a.mp4" {
-		t.Fatal("HA previous missed history")
-	}
+	waitSelection(1)
 	if err := r.player.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	n := len(p.calls)
+	r.playlist.Stop()
 	r.nextButton.OnPress()
-	if len(p.calls) != n {
+	time.Sleep(30 * time.Millisecond)
+	r.playlist.Tick()
+	if r.Snapshot().PlaylistLength != 0 {
 		t.Fatal("HA navigation resurrected stopped queue")
+	}
+}
+
+func TestHomeAssistantPlaylistContinuesAfterPlaybackError(t *testing.T) {
+	p := &fakePlayer{state: "idle"}
+	r := newReceiver(p, &fakeVolume{})
+	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: `["https://example.com/a","https://example.com/b","https://example.com/c"]`}); err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{"https://example.com/b", "https://example.com/c"} {
+		p.state = "error"
+		r.playlist.Tick()
+		r.syncState()
+		if p.loaded != next || r.entity.State() != esphome.MediaPlayerPlaying {
+			t.Fatal("failed item ended HA playlist")
+		}
+	}
+	p.state = "error"
+	r.playlist.Tick()
+	r.syncState()
+	if r.entity.State() != esphome.MediaPlayerIdle || r.playlist.Snapshot().State != "error" {
+		t.Fatal("failed final item did not finish")
+	}
+}
+
+func TestReceiverSingleDisabledSMBPreservesPublicDiagnostic(t *testing.T) {
+	store := networkmedia.New(filepath.Join(t.TempDir(), "disabled.json"))
+	backend := &fakePlayer{}
+	network := networkmedia.Wrap(backend, store, networkmedia.NewTransport(store, nil))
+	// Include the production handoff wrapper: it must not erase public markers.
+	r := newReceiver(network, &fakeVolume{}, func() error { return nil })
+	w := httptest.NewRecorder()
+	r.handler.ServeHTTP(w, httptest.NewRequest("POST", "/", strings.NewReader(
+		`{"action":"load","url":"smb://media/movie.mp4"}`)))
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "SOURCE_DISABLED") {
+		t.Fatal("HTTP diagnostic lost", w.Code, w.Body.String())
+	}
+	if len(backend.calls) != 2 || backend.calls[0] != "stop" || backend.calls[1] != "stop" {
+		t.Fatal("disabled source reached decoder", backend.calls)
+	}
+	for range 3 {
+		r.playlist.Tick()
+	}
+	if s := r.Snapshot(); s.State != "error" || !strings.Contains(s.Error, "SOURCE_DISABLED") {
+		t.Fatal("receiver diagnostic lost", s)
+	}
+	w = httptest.NewRecorder()
+	r.handler.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	var status urlplayer.Snapshot
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(status.Error, "SOURCE_DISABLED") ||
+		strings.Contains(w.Body.String(), "smb:") {
+		t.Fatal("status diagnostic lost or private", w.Body.String())
+	}
+}
+
+func TestReceiverReservedSMBHostRetainsBadRequest(t *testing.T) {
+	store := networkmedia.New(filepath.Join(t.TempDir(), "disabled.json"))
+	network := networkmedia.Wrap(&fakePlayer{}, store, networkmedia.NewTransport(store, nil))
+	r := newReceiver(network, &fakeVolume{}, func() error { return nil })
+	w := httptest.NewRecorder()
+	r.handler.ServeHTTP(w, httptest.NewRequest("POST", "/", strings.NewReader(
+		`{"action":"load","url":"https://smb.media.invalid/private?token=secret"}`)))
+	if w.Code != 400 || strings.Contains(w.Body.String(), "secret") ||
+		strings.Contains(w.Body.String(), "Playback command is not available") {
+		t.Fatal("SMB validation mapping lost", w.Code, w.Body.String())
+	}
+}
+
+// The asynchronous button and queue worker share this fake, so it must also
+// serialize status reads instead of relying on the test goroutine's timing.
+type loadingButtonPlayer struct {
+	mu      sync.Mutex
+	state   string
+	loads   int
+	loading chan struct{}
+}
+
+func (p *loadingButtonPlayer) Load(cast.Media, time.Duration, bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.loads++
+	p.state = "playing"
+	if p.loads > 1 {
+		p.state = "loading"
+		select {
+		case p.loading <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+func (p *loadingButtonPlayer) Stop() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.state = "idle"
+	return nil
+}
+func (*loadingButtonPlayer) Play() error              { return nil }
+func (*loadingButtonPlayer) Pause() error             { return nil }
+func (*loadingButtonPlayer) Seek(time.Duration) error { return nil }
+func (p *loadingButtonPlayer) Snapshot() urlplayer.Snapshot {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return urlplayer.Snapshot{State: p.state}
+}
+func TestHomeAssistantLoadingNavigationDispatchesAndStopCancels(t *testing.T) {
+	p := &loadingButtonPlayer{loading: make(chan struct{}, 1)}
+	r := newReceiver(p, &fakeVolume{})
+	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: `["https://example.com/a","https://example.com/b"]`}); err != nil {
+		t.Fatal(err)
+	}
+	defer r.player.Stop()
+	entities := esphome.NewEntities()
+	if err := entities.Add(r.nextButton, r.previousButton); err != nil {
+		t.Fatal(err)
+	}
+	returned := make(chan error, 1)
+	go func() {
+		returned <- entities.Handle(context.Background(), nil,
+			&api.ButtonCommandRequest{Key: r.nextButton.Key()})
+	}()
+	select {
+	case <-returned:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("HA API button blocked")
+	}
+	select {
+	case <-p.loading:
+	case <-time.After(time.Second):
+		t.Fatal("button not dispatched")
+	}
+	if err := r.Command(esphome.MediaCommand{HasCommand: true, Command: esphome.MediaPlayerStop}); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		r.playlist.Tick()
+	}
+	if s := r.Snapshot(); s.State != "idle" || s.PlaylistLength != 0 {
+		t.Fatal("stop did not cancel", s)
+	}
+}
+func TestReceiverNavigationHonorsCallerContext(t *testing.T) {
+	p := &loadingButtonPlayer{loading: make(chan struct{}, 1)}
+	r := newReceiver(p, &fakeVolume{})
+	_ = r.Command(
+		esphome.MediaCommand{
+			HasMediaURL: true,
+			MediaURL:    `["https://example.com/a","https://example.com/b"]`,
+		},
+	)
+	defer r.player.Stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if err := r.NavigateContext(ctx, false); err == nil || time.Since(start) > time.Second {
+		t.Fatal("receiver ignored deadline", err)
+	}
+	_ = r.player.Stop()
+	if r.Snapshot().PlaylistLength != 0 {
+		t.Fatal("pending receiver navigation survived stop")
 	}
 }

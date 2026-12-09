@@ -110,7 +110,8 @@ rather than waiting indefinitely; retry after connectivity recovers. Pictured
 tracks require decoder frames. Picture-less tracks instead require actual audio
 output-clock advancement, including their 45-second startup and 30-second stall
 checks. Pause/resume, seek, stop, queue bounds and natural EOF
-use the same source. A failed item stops the queue; there is no browser fallback.
+use the same source. A failed item is skipped once and the next item starts in
+the original order; there is no browser fallback.
 Closing the controlling browser does not stop device playback.
 
 This integration uses the upstream account semantics. A selected account and
@@ -177,11 +178,10 @@ Other playback taking the output also cancels the queue rather than resuming it
 later. After the last video, playback returns to idle. Service restart discards
 the in-memory queue; links are never persisted.
 
-An item that fails to load/decode **stops the entire playlist**, not skips it.
-Status becomes `error` with a sanitized message; no later item is started.
-Loading for 100 seconds also cancels the queue. A new valid request recovers
-without a restart. A valid replacement whose first item is unreachable cancels
-the previous playlist, too. Validation errors leave the old playlist untouched.
+Failed loads/decodes and 100-second loading timeouts skip to the next item.
+Exhaustion stops the queue with a sanitized error; a new request recovers without
+a restart. See "Playlist failure handling" below. Replacement cancels the old
+list even when the new entries fail. Validation errors leave it untouched.
 GET/status does not expose playlist URLs.
 
 ### Previous and next video
@@ -194,10 +194,32 @@ without URL/volume fields. Status includes 1-based `playlist_index`,
 `playlist_length`, `has_next` and `has_previous`; URLs are not disclosed.
 
 Navigation starts the adjacent list item at time zero, playing (also when the
-old item was paused). It never wraps. No active playlist or a list boundary
-returns HTTP 409 without altering playback. Stop, replacement, handoff and
-failure clear history as well as future items; navigation cannot resurrect an
-old list. Natural EOF after a manual step continues from the selected position.
+old item was paused). Failed starts, including asynchronous loading errors and
+100-second loading timeouts, skip in the requested direction without wrapping.
+HTTP and Node navigation wait for selection to play/pause (or complete), for
+at most two seconds or until the caller context ends, whichever comes first.
+If an accepted selection is still loading, HTTP returns 202 and Node returns
+`{"accepted":true,"pending":true}`, not playback success. Navigation continues
+independently; inspect video status for the result. A context cancelled before
+acceptance does not start navigation (HTTP 408). HA buttons and UI navigation
+dispatch asynchronously so slow sources cannot stall their connection.
+The bound applies to waiting for asynchronous startup, not synchronous player
+load/teardown work, which retains the player's own cancellation contract.
+If no playable item exists in that direction, it returns ErrNavigation
+(HTTP 409) and restores the original item at its saved position and playing/paused
+state (from the beginning for a non-seekable source); the queue and history
+remain available. Restoration reloads the original
+source once, so a brief interruption is possible. If that source itself can no
+longer load, normal sanitized playback failure handling applies.
+Status reads, stop and replacement remain available while navigation waits;
+stop, replacement or output handoff cancels the pending navigation without
+restoring the old item.
+
+Once an item plays/pauses, subsequent playback errors and natural EOF progress
+forward again. No active playlist or a direct list boundary returns HTTP 409
+without altering playback. Stop, replacement, handoff and exhausted automatic
+progression clear history as well as future items; navigation cannot resurrect
+an old list. Natural EOF after a manual step continues from the selected position.
 
 ESPHome's media-player command enum does not support next/previous track.
 Home Assistant therefore gets two real button entities, **Video next** and
@@ -221,3 +243,27 @@ The native GUI and URL entry points share one account/session/visitor provider.
 Resetting the anonymous identity in the app invalidates the URL provider's cached
 visitor too, without a restart; existing in-flight requests are not retroactively
 revoked. Both resolvers use the native app's bounded fetch timeout.
+
+## Playlist failure handling
+
+The existing load action accepts either one `url` or an ordered `urls` array
+(up to 100 entries). Home Assistant carries the array as a JSON string in
+`media_content_id`; the web Video page and Node video action use the same queue.
+
+An entry that cannot load, reports a playback error, or remains loading for
+100 seconds is skipped once. Consecutive failures advance without retrying or
+wrapping. During automatic progression or a new load, if the final entry fails
+(including an entirely unplayable list),
+playback stops with a sanitized error and no remaining navigation. A later
+load request can start normally. If a later entry plays successfully, the
+skipped entry does not leave that healthy playback in an error state.
+
+Logs identify the one-based item position, list length and a fixed failure
+category, not the source URL or raw provider error. Already sanitized public
+diagnostics (for example `SOURCE_DISABLED`, `VIDEO_DECODE_FAILED` and
+`SEEK_UNSUPPORTED`) survive the queue, including single-URL loads; unknown
+provider errors use a fixed generic message. Stop, output handoff, and
+a replacement request cancel the old queue; they never schedule its later
+entries. Invalid requests are rejected before changing the current queue.
+
+Refs #145.

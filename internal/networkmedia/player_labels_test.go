@@ -199,8 +199,11 @@ func TestNetworkVideoPlaylistIdentityAndControls(t *testing.T) {
 	}
 	backend.state.State = "error"
 	queue.Tick()
+	assertTitle(1)
+	backend.state.State = "error"
+	queue.Tick()
 	if backend.media.Metadata.Title != "" || queue.Snapshot().State != "error" {
-		t.Fatal("error left stale identity")
+		t.Fatal("final error left stale identity")
 	}
 	// Read API remains URL/metadata-free; no credentials or private source data.
 	handler := localvideo.New(queue)
@@ -290,5 +293,42 @@ func TestNetworkSeekRefusalKeepsControlsAndSanitizesDiagnostic(t *testing.T) {
 	}
 	if p.Snapshot().State != "playing" {
 		t.Fatal("later load wedged")
+	}
+}
+
+func TestNetworkQueuePreservesSanitizedAsyncDiagnostics(t *testing.T) {
+	for _, kind := range []string{"decode", "seek", "transport"} {
+		t.Run(kind, func(t *testing.T) {
+			store := configured(t)
+			backend := &labelPlayer{}
+			tr := NewTransport(store, nil)
+			q := localvideo.NewPlaylist(Wrap(backend, store, tr))
+			if err := q.LoadLinks([]string{"smb://media/movie.mp4"}); err != nil {
+				t.Fatal(err)
+			}
+			backend.state = urlplayer.Snapshot{State: "error", Error: "private URL token=secret"}
+			code := "VIDEO_DECODE_FAILED"
+			if kind == "seek" {
+				backend.state.Error = "[ SEEK_UNSUPPORTED ]"
+				code = "SEEK_UNSUPPORTED"
+			}
+			if kind == "transport" {
+				_ = tr.fail(
+					playbackDiagnostic("missing", "metadata", "STATUS_OBJECT_NAME_NOT_FOUND"),
+				)
+				code = "STATUS_OBJECT_NAME_NOT_FOUND"
+			}
+			for range 2 {
+				s := q.Snapshot()
+				if !strings.Contains(s.Error, code) || strings.Contains(s.Error, "secret") {
+					t.Fatal("public diagnostic lost", s)
+				}
+				q.Tick()
+			}
+			if err := q.LoadLinks([]string{"https://example.com/good.mp4"}); err != nil ||
+				q.Snapshot().Error != "" {
+				t.Fatal("old diagnostic retained", err)
+			}
+		})
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"net/url"
 
 	esphome "github.com/ygelfand/go-esphome-device"
+	sharedvideo "github.com/ygelfand/libcountertop/pkg/media/localvideo"
 	"github.com/ygelfand/libcountertop/pkg/media/smburl"
 
 	"github.com/ygelfand/echolocal/internal/component"
@@ -125,7 +126,7 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 				connection.NodeOperation{
 					Command:     "audio.control." + e.ObjectID,
 					Group:       "audio",
-					Description: "Control this speaker media-player entity: play/pause/stop/mute/unmute/volume_up/volume_down/toggle, optional HTTP(S) media URL including public YouTube/YouTube Music video links, or smb://media/path from the owner-configured share (no announcements for YouTube or SMB), volume 0..1. announcement applies only with a URL. Video also accepts next/previous commands and ordered urls instead of url; stop clears the queue and failures stop it. Starting or resuming video ends local OpenClaw Talk on this device before playback. Speaker mute is not microphone mute. URL responses acknowledge acceptance only; regular speaker URLs return a requestId to match in audio.recent from echolocal.audio.status for actual playback/failure.",
+					Description: "Control speaker media: play/pause/stop/mute/unmute/volume_up/volume_down/toggle; optional HTTP(S) url (public YouTube included) or smb://media/path; volume 0..1. announcement requires url and excludes YouTube/SMB. Video accepts ordered urls instead of url and next/previous. Failed entries skip once; automatic exhaustion ends playback. Navigation skips in the requested direction without wrapping. Exhaustion returns 409 and restores position/pause state (non-seekable: from zero), retaining the queue. Wait is bounded by caller context or 2s; accepted/pending means navigation continues, not playback success. Stop/replacement/handoff cancels it. Progression after startup is forward. Safe diagnostics survive. Starting/resuming video ends local OpenClaw Talk. Speaker mute is not microphone mute. URL replies acknowledge acceptance; ordinary speaker URLs include requestId for actual result in audio.recent from echolocal.audio.status",
 					Parameters:  nodeMediaParameters(e.ObjectID),
 					Run: func(ctx context.Context, raw json.RawMessage) (any, error) {
 						var p struct {
@@ -146,11 +147,7 @@ func registerNodeRegistry(a *connection.NodeAccess) {
 							if ctx.Err() != nil || !a.Granted("audio") {
 								return nil, errors.New("cancelled")
 							}
-							if err := localvideo.Get().
-								Navigate(p.Command == "previous"); err != nil {
-								return nil, err
-							}
-							return map[string]bool{"done": true}, nil
+							return nodeVideoNavigate(ctx, localvideo.Get(), p.Command == "previous")
 						}
 						cmd := esphome.MediaCommand{}
 						if p.Command != "" {
@@ -350,4 +347,19 @@ func nodeMediaParameters(id string) nodeSchema {
 		}
 	}
 	return nodeObject(mediaParams)
+}
+
+// The receipt distinguishes a completed selection from accepted navigation
+// that outlived the caller's context or the queue's two-second waiting bound.
+func nodeVideoNavigate(ctx context.Context, player interface {
+	NavigateContext(context.Context, bool) error
+}, previous bool) (any, error) {
+	err := player.NavigateContext(ctx, previous)
+	if errors.Is(err, sharedvideo.ErrNavigationPending) {
+		return map[string]bool{"accepted": true, "pending": true}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"done": true}, nil
 }
