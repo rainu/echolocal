@@ -285,6 +285,7 @@ func (s *session) checkLocked(now time.Time) {
 func (s *session) failLocked(message string) {
 	s.status.State = "error"
 	s.status.Error = message
+	s.status.PublicError = message
 	s.status.Ended = false
 	s.cancel()
 	if s.wrapped != nil {

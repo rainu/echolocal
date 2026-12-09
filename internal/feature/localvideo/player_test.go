@@ -307,3 +307,16 @@ func TestReceiverSingleDisabledSMBPreservesPublicDiagnostic(t *testing.T) {
 		t.Fatal("status diagnostic lost or private", w.Body.String())
 	}
 }
+
+func TestReceiverReservedSMBHostRetainsBadRequest(t *testing.T) {
+	store := networkmedia.New(filepath.Join(t.TempDir(), "disabled.json"))
+	network := networkmedia.Wrap(&fakePlayer{}, store, networkmedia.NewTransport(store, nil))
+	r := newReceiver(network, &fakeVolume{}, func() error { return nil })
+	w := httptest.NewRecorder()
+	r.handler.ServeHTTP(w, httptest.NewRequest("POST", "/", strings.NewReader(
+		`{"action":"load","url":"https://smb.media.invalid/private?token=secret"}`)))
+	if w.Code != 400 || strings.Contains(w.Body.String(), "secret") ||
+		strings.Contains(w.Body.String(), "Playback command is not available") {
+		t.Fatal("SMB validation mapping lost", w.Code, w.Body.String())
+	}
+}

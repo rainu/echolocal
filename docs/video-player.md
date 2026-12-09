@@ -195,12 +195,22 @@ without URL/volume fields. Status includes 1-based `playlist_index`,
 
 Navigation starts the adjacent list item at time zero, playing (also when the
 old item was paused). Failed starts, including asynchronous loading errors and
-timeouts, skip in the requested direction without wrapping. Once an item is
-observed playing/paused, subsequent playback errors and natural EOF progress
-forward again. It never wraps. No active playlist or a list boundary
-returns HTTP 409 without altering playback. Stop, replacement, handoff and
-exhausted failures clear history as well as future items; navigation cannot
-resurrect an old list. Natural EOF after a manual step continues from the selected position.
+100-second loading timeouts, skip in the requested direction without wrapping.
+The navigation command waits for the selected item to play/pause (or complete).
+If no playable item exists in that direction, it returns ErrNavigation
+(HTTP 409) and restores the original item at its saved position and playing/paused
+state; the queue and history remain available. Restoration reloads the original
+source once, so a brief interruption is possible. If that source itself can no
+longer load, normal sanitized playback failure handling applies.
+Status reads, stop and replacement remain available while navigation waits;
+stop, replacement or output handoff cancels the pending navigation without
+restoring the old item.
+
+Once an item plays/pauses, subsequent playback errors and natural EOF progress
+forward again. No active playlist or a direct list boundary returns HTTP 409
+without altering playback. Stop, replacement, handoff and exhausted automatic
+progression clear history as well as future items; navigation cannot resurrect
+an old list. Natural EOF after a manual step continues from the selected position.
 
 ESPHome's media-player command enum does not support next/previous track.
 Home Assistant therefore gets two real button entities, **Video next** and
@@ -233,7 +243,8 @@ The existing load action accepts either one `url` or an ordered `urls` array
 
 An entry that cannot load, reports a playback error, or remains loading for
 100 seconds is skipped once. Consecutive failures advance without retrying or
-wrapping. If the final entry fails (including an entirely unplayable list),
+wrapping. During automatic progression or a new load, if the final entry fails
+(including an entirely unplayable list),
 playback stops with a sanitized error and no remaining navigation. A later
 load request can start normally. If a later entry plays successfully, the
 skipped entry does not leave that healthy playback in an error state.

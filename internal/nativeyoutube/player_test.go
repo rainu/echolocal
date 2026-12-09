@@ -468,3 +468,24 @@ func TestPicturedBufferingStillTimesOut(t *testing.T) {
 		t.Fatal(q)
 	}
 }
+
+func TestNativeFailureRemainsPublicThroughQueue(t *testing.T) {
+	p, _, _ := setup(t)
+	q := shared.NewPlaylist(p)
+	if err := q.LoadLinks([]string{"https://youtu.be/4Sdxpry5pp4"}); err != nil {
+		t.Fatal(err)
+	}
+	p.session.Failed(errors.New("private upstream token=secret"))
+	const message = "Native YouTube could not open this video. It may be unavailable or require a different playback path."
+	if s := q.Snapshot(); s.Error != message {
+		t.Fatal("pending diagnostic lost", s)
+	}
+	q.Tick()
+	if s := q.Snapshot(); s.Error != message {
+		t.Fatal("terminal diagnostic lost", s)
+	}
+	if err := q.LoadLinks([]string{"https://youtu.be/4Sdxpry5pp4"}); err != nil ||
+		q.Snapshot().Error != "" {
+		t.Fatal("stale diagnostic", err)
+	}
+}
