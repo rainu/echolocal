@@ -267,3 +267,33 @@ a replacement request cancel the old queue; they never schedule its later
 entries. Invalid requests are rejected before changing the current queue.
 
 Refs #145.
+
+## Independent brightness profiles
+
+Display settings contain **Non-video brightness / Non-video auto brightness**
+and **Video brightness / Video auto brightness**. Both pairs are persistent and
+independent. Existing brightness settings remain the non-video profile; an
+upgraded installation starts the new video profile at 70% with automatic mode.
+
+When the player displays video, it applies the Video profile. Reveal the player
+controls to adjust its brightness or tap the current mode to switch between
+Manual and Automatic. Dragging the player brightness slider selects Manual;
+the settings slider can instead adjust the bias while Automatic stays enabled.
+The mode and saved percentage are shown only with the normal transient controls.
+Automatic mode uses the existing ambient-light algorithm and requires a working
+ambient-light sensor.
+
+Completion, stop, errors, leaving the player, or an interrupting foreground view
+restore the Non-video profile. Returning to a still-running video or starting
+another video reapplies the saved Video profile. Buffering and pause retain it.
+Neither profile changes hardware volume controls. A service restart starts in
+the Non-video profile; playback itself is not resumed.
+
+The same settings are available through the existing authenticated settings API
+and reviewed Node settings: domain `screen`, names `backlight`, `auto`,
+`video.backlight`, and `video.auto`. Brightness values are decimal strings
+0–100; automatic toggles accept `on` or `off`. The generic display brightness
+command still configures the Non-video profile. Display power-off is a temporary
+runtime override and does not erase either profile.
+
+Refs #144.

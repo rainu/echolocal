@@ -16,7 +16,6 @@ import (
 
 	"github.com/ygelfand/echolocal/internal/board"
 	"github.com/ygelfand/echolocal/internal/component"
-	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/diag"
 	"github.com/ygelfand/echolocal/internal/feature/screen"
 	"github.com/ygelfand/echolocal/internal/hardware/alsps"
@@ -45,8 +44,9 @@ type Auto struct {
 
 	auto *brightness.Auto
 
-	mu     sync.Mutex
-	sensor *alsps.Sensor
+	mu       sync.Mutex
+	sensor   *alsps.Sensor
+	revision uint64
 }
 
 var (
@@ -136,13 +136,19 @@ func (a *Auto) Night(n schema.Night) { a.auto.Night(n) }
 func (a *Auto) Rising(share func() (float64, bool)) { a.auto.Rising(share) }
 
 func (a *Auto) follow(lux float64) {
-	step := a.auto.Follow(lux, config.Get().Screen)
-	if step.Report {
-		a.ambient.Set(float32(math.Round(step.Ambient*10) / 10))
-	}
-	if step.Apply {
-		a.apply(step.Level)
-	}
+	screen.Get().FollowBrightness(func(c schema.Screen, revision uint64) {
+		if a.revision != revision {
+			a.auto.Reset()
+			a.revision = revision
+		}
+		step := a.auto.Follow(lux, c)
+		if step.Report {
+			a.ambient.Set(float32(math.Round(step.Ambient*10) / 10))
+		}
+		if step.Apply {
+			a.apply(step.Level)
+		}
+	})
 }
 
 func (a *Auto) apply(level int) {
