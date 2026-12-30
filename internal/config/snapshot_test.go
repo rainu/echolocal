@@ -1,8 +1,9 @@
 package config
 
 import (
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"testing"
+
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 
 	"github.com/ygelfand/libcountertop/pkg/settings/settingtest"
 )

@@ -220,10 +220,11 @@ func nodeRecordMP4(ctx context.Context, stream nodeRecording) (any, error) {
 		if frame.Flags&2 != 0 || len(au) == 0 {
 			continue
 		}
-		sample, err := fmp4.NewSampleH264(0, au)
+		payload, err := h264.AVCC(au).Marshal()
 		if err != nil {
 			return nil, errors.New("capture_unavailable")
 		}
+		sample := &fmp4.Sample{Payload: payload, IsNonSyncSample: !h264.IsRandomAccess(au)}
 		// Begin only at a decodable keyframe.
 		if len(samples) == 0 && sample.IsNonSyncSample {
 			continue

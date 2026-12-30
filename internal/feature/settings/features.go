@@ -96,8 +96,6 @@ func featuresPage() *sharedshell.Page {
 	}, shell.Get().Push)
 }
 
-func castPage() *sharedshell.Page { return servicePages().Cast() }
-
 func dialPage() *sharedshell.Page {
 	return sharedsettings.ServicePage(say.T("features.dial"), chromecast.Dial().Settings())
 }

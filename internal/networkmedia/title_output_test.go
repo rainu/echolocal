@@ -29,7 +29,13 @@ func TestNetworkVideoUIFacingIdentity(t *testing.T) {
 	wav.Write(make([]byte, 4096))
 	output := &labelOutput{sources: make(chan playback.Source, 4), failures: make(chan error, 4)}
 	client := &http.Client{Transport: titleRoundTrip(func(r *http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"audio/wav"}}, Body: io.NopCloser(bytes.NewReader(wav.Bytes())), ContentLength: int64(wav.Len()), Request: r}, nil
+		return &http.Response{
+			StatusCode:    200,
+			Header:        http.Header{"Content-Type": []string{"audio/wav"}},
+			Body:          io.NopCloser(bytes.NewReader(wav.Bytes())),
+			ContentLength: int64(wav.Len()),
+			Request:       r,
+		}, nil
 	})}
 	direct := urlplayer.New(urlplayer.Options{HTTP: client, Output: output, Screen: true})
 	source := configured(t)
@@ -40,7 +46,11 @@ func TestNetworkVideoUIFacingIdentity(t *testing.T) {
 		{"smb://media/folder/旅行.mp4", "", "旅行.mp4"},
 		{"smb://media/folder/movie.mp4", "A meaningful movie", "A meaningful movie"},
 	} {
-		if err := player.Load(cast.Media{ContentID: tc.raw, Metadata: cast.Metadata{Title: tc.title}}, 0, true); err != nil {
+		if err := player.Load(
+			cast.Media{ContentID: tc.raw, Metadata: cast.Metadata{Title: tc.title}},
+			0,
+			true,
+		); err != nil {
 			t.Fatal(err)
 		}
 		select {

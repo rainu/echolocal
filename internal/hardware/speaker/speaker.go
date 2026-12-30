@@ -426,7 +426,11 @@ func (p *Player) Write(ctx context.Context, out []int16) error {
 		return nil
 	}
 	if queued >= 0 && queued <= Rate {
-		p.voiceMeter.offer(p.voiceEpoch, time.Now().Add(time.Duration(max(0, queued-len(out)/Channels))*time.Second/Rate), p.voicePeriod)
+		p.voiceMeter.offer(
+			p.voiceEpoch,
+			time.Now().Add(time.Duration(max(0, queued-len(out)/Channels))*time.Second/Rate),
+			p.voicePeriod,
+		)
 	} else {
 		p.voiceMeter.reset()
 	}
