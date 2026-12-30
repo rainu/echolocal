@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package chromecast
 
@@ -24,6 +24,7 @@ import (
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/dhcp"
 	"github.com/ygelfand/echolocal/internal/feature/message"
+	"github.com/ygelfand/echolocal/internal/feature/timesync"
 	"github.com/ygelfand/echolocal/internal/hardware/display"
 	"github.com/ygelfand/echolocal/internal/layout"
 	"github.com/ygelfand/echolocal/internal/ui"
@@ -74,7 +75,9 @@ var host = sync.OnceValue(func() *engine.Host {
 			t := pictures()()
 			return t.Width, t.Height
 		},
-		Tuning: Tuning(),
+		WatchZone: timesync.Get().WatchZone,
+		Tuning:    Tuning(),
+		Driver:    engine.FindDriver(),
 	})
 })
 
@@ -121,7 +124,9 @@ func nameservers() []string {
 
 func pictures() func() playback.Target {
 	return func() playback.Target {
-		return video.Target(display.Get(), component.Board().MaxFPS)
+		t := video.Target(display.Get(), component.Board().MaxFPS)
+		t.DecodeWidth, t.DecodeHeight = component.Board().DecodeWidth, component.Board().DecodeHeight
+		return t
 	}
 }
 

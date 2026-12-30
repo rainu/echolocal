@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package gui
 
@@ -16,12 +16,12 @@ import (
 	sharedcomponent "github.com/ygelfand/libcountertop/pkg/runtime/component"
 	"github.com/ygelfand/libcountertop/pkg/runtime/service"
 	"github.com/ygelfand/libcountertop/pkg/say"
-	tesseraview "github.com/ygelfand/libcountertop/pkg/tessera/widgets"
 
 	"github.com/ygelfand/echolocal/internal/board"
 	"github.com/ygelfand/echolocal/internal/component"
 	"github.com/ygelfand/echolocal/internal/config"
 	"github.com/ygelfand/echolocal/internal/feature/a2dp"
+	"github.com/ygelfand/echolocal/internal/feature/apps"
 	"github.com/ygelfand/echolocal/internal/feature/assistant"
 	"github.com/ygelfand/echolocal/internal/feature/cameras"
 	"github.com/ygelfand/echolocal/internal/feature/chromecast"
@@ -83,6 +83,7 @@ var Get = sync.OnceValue(func() *screens.App {
 		},
 		UI:           look,
 		Weather:      config.WeatherSection,
+		Media:        config.MediaSection,
 		Brand:        theme.Brand,
 		Logo:         echoui.Logo().Light,
 		Night:        echoui.Logo().Dark,
@@ -107,18 +108,10 @@ var Get = sync.OnceValue(func() *screens.App {
 		Adopted:   func() bool { return config.Get().API.Adopted },
 		Saver:     idle.Get(),
 		Visuals:   settings.Visuals(),
-		Tessera: tesseraview.New(tesseraview.Dependencies{
-			UI:      look,
-			Screens: tessera.Get(),
-			Perform: homeassistant.Get().Perform,
-
-			HomeAfterIdle: homecontrol.Get().ReturnHome,
-			Logo:          echoui.Logo(),
-		}),
-		Firmware: tessera.Firmware(),
-		Lovelace: lovelace.Get(),
-		Forecast: weather.Get(),
-		Warnings: nws.Get(),
+		Firmware:  tessera.Firmware(),
+		Lovelace:  lovelace.Get(),
+		Forecast:  weather.Get(),
+		Warnings:  nws.Get(),
 
 		WeatherEntities: func() shell.View { return settings.WeatherEntities() },
 		CamerasPage:     func() shell.View { return cameras.Get().Page() },
@@ -128,6 +121,7 @@ var Get = sync.OnceValue(func() *screens.App {
 		BluetoothSources: func() shell.View {
 			return sharedsettings.BluetoothSourcesPage(a2dp.Get(), featureshell.Get())
 		},
+		Caster:  chromecast.Caster(),
 		Lyrics:  lyrics.Build(product.Get()),
 		Volume:  volume.Get(),
 		Streams: config.Streams(),
@@ -169,6 +163,7 @@ var Get = sync.OnceValue(func() *screens.App {
 		extendCalendar,
 		extendCalls,
 		extendCameras,
+		extendIPTV,
 		extendJellyfin,
 		extendLock,
 		extendMirror,
@@ -178,6 +173,7 @@ var Get = sync.OnceValue(func() *screens.App {
 		extendRadio,
 		extendRecipes,
 		extendShopping,
+		extendStremio,
 		extendSync,
 		extendTV,
 		extendTwitch,
@@ -193,5 +189,6 @@ var Get = sync.OnceValue(func() *screens.App {
 		extend(look, &o, self)
 	}
 	app = screens.New(o)
+	apps.Get().Add(app.CastApp())
 	return app
 })

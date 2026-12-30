@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package control
 
@@ -75,10 +75,12 @@ var coverage = settingtest.Shared.With(settingtest.Coverage{
 		"Ring.Light.Blue":       "the same",
 		"Ring.Light.Effect":     "the same",
 
-		"Lounge.Device":   "the Echo Dot's YouTube lounge; the Shows run none",
-		"Lounge.Music":    "the same",
-		"Lounge.Video":    "the same",
-		"Lounge.OnDemand": "the same",
+		"Lounge.Device":      "the Echo Dot's YouTube lounge; the Shows run none",
+		"Lounge.Music":       "the same",
+		"Lounge.MusicSecret": "the same",
+		"Lounge.Video":       "the same",
+		"Lounge.VideoSecret": "the same",
+		"Lounge.OnDemand":    "the same",
 	},
 })
 

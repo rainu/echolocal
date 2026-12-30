@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package gui
 
@@ -35,6 +35,7 @@ func extendCameras(ui *widgets.UI, o *screens.Options, _ func() *screens.App) {
 		Shell:         featureshell.Get(),
 		Photos:        photos.Get().Source("app"),
 		Settings:      config.PhotosSection,
+		Palette:       ui.Palette,
 		PlayVideo:     localvideo.Get().PlayFeed,
 		AutoplayVideo: localvideo.Get().AutoplayFeed,
 		Page:          func() shell.View { return settings.Visuals().Photos() },

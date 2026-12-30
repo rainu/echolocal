@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 // Package openclawconfig implements owner configuration, not Node commands.
 // Mount Handler ONLY through webapi.Options.Pages (existing owner auth).

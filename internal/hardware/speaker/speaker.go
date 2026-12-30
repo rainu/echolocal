@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ygelfand/libcountertop/pkg/audio/aec"
 	"github.com/ygelfand/libcountertop/pkg/audio/alsa"
 	"github.com/ygelfand/libcountertop/pkg/audio/mix"
 	"github.com/ygelfand/libcountertop/pkg/audio/tone"
@@ -73,7 +74,6 @@ type Player struct {
 	voiceMu    sync.Mutex
 	voice      upsample.Resampler
 	resampling upsample.Kind
-	splices    atomic.Uint64
 
 	stereo  bool
 	tuning  *asp.Tuning
@@ -82,37 +82,41 @@ type Player struct {
 	on      atomic.Bool
 	stale   atomic.Bool
 
-	tap    atomic.Pointer[tapTo]
-	tapSum []float32
-	tapBuf []int16
+	engine   *mix.Engine
+	buf      []byte
+	buffered atomic.Int64
+
+	room    *aec.Ring
+	roomed  atomic.Bool
+	mono    []int16
+	from    uint64
+	anchor  sync.Mutex
+	playing uint64
+	at      time.Time
 
 	underruns atomic.Uint64
 
 	deaf atomic.Uint64
 
-	bus mix.Bus
-	sum []float32
-
-	written     atomic.Uint64
+	sum         []float32
 	voiceMeter  playbackMeter
 	voicePeriod float64
+	voiceEpoch  uint64
 }
 
-func (p *Player) Attach(s mix.Source) { p.bus.Attach(s) }
+func (p *Player) Engine() *mix.Engine { return p.engine }
 
-func (p *Player) Written() uint64 { return p.written.Load() }
+func (p *Player) Attach(s mix.Source) { p.engine.Attach(s) }
 
-func (p *Player) Latency() time.Duration {
-	pb, _ := p.device()
-	if pb == nil {
-		return 0
-	}
-	frames, err := pb.Delay()
-	if err != nil {
-		return 0
-	}
-	return time.Duration(max(frames, 0)+period) * time.Second / Rate
-}
+func (p *Player) SetTap(t mix.Tap) { p.engine.SetTap(t) }
+
+func (p *Player) Written() uint64 { return p.engine.Written() }
+
+func (p *Player) Latency() time.Duration { return p.engine.Latency() }
+
+func (p *Player) DuckMedia(on bool) { p.engine.DuckMedia(on) }
+
+func (p *Player) SetActive(on bool) { p.engine.SetActive(on) }
 
 func New() *Player {
 	saved := config.Get().Speaker
@@ -121,8 +125,11 @@ func New() *Player {
 		headphoneMode: saved.HeadphoneOutput,
 		gain:          int32(saved.SpeakerGain),
 		stereo:        component.Board().Stereo,
+		room:          aec.NewRing(Rate),
 	}
 	p.routing = routeFor(pluggedIn(), p.speakerMode, p.headphoneMode)
+	p.engine = p.newEngine()
+	p.engine.DuckDB = func() float64 { return config.Get().Media.DuckDB }
 	p.voice, p.resampling = upsample.New(upsample.Sinc, Rate)
 	p.SetVolume(VolumeSteps)
 	p.on.Store(config.DefaultASP)
@@ -199,6 +206,7 @@ func (p *Player) open() error {
 		return fmt.Errorf("speaker: opening mixer: %w", err)
 	}
 
+	p.prepare(m)
 	pb, err := alsa.OpenPlayback(Card, PlaybackDevice, alsa.Config{
 		Channels:   Channels,
 		Rate:       Rate,
@@ -318,13 +326,22 @@ func (p *Player) watchJack(ctx context.Context) {
 	}
 }
 
-func (p *Player) choose() {
-	_, mixer := p.device()
-	if mixer == nil {
-		return
-	}
+type controls interface {
+	Find(name string) (alsa.Control, error)
+	SetEnum(name, item string) error
+	SetInt(name string, v uint32) error
+	SetBytes(name string, data []byte) error
+}
+
+// prepare readies the mixer for opening playback, which comes before Run.
+func (p *Player) prepare(m controls) {
+	p.choose(m)
+	write(m, p.sequences().before)
+}
+
+func (p *Player) choose(m controls) {
 	seq := sequencesFor(func(c string) bool {
-		_, err := mixer.Find(c)
+		_, err := m.Find(c)
 		return err == nil
 	})
 	p.pathMu.Lock()
@@ -343,7 +360,10 @@ func (p *Player) apply(seq []kctl) {
 	if mixer == nil {
 		return
 	}
+	write(mixer, seq)
+}
 
+func write(mixer controls, seq []kctl) {
 	for _, c := range seq {
 		var err error
 		switch {
@@ -365,11 +385,9 @@ func (p *Player) Run(ctx context.Context) error {
 	if pb == nil {
 		return errors.New("speaker: the playback device is not held")
 	}
-	buf := make([]byte, period*Channels*Bits/8)
 
 	// The vendor HAL's route change order: route with the amplifier off, let the codec idle, enable the amplifier, feed.
 	out := p.Output()
-	p.choose()
 	p.apply(p.sequences().init)
 	p.route()
 
@@ -384,41 +402,76 @@ func (p *Player) Run(ctx context.Context) error {
 	p.OnOutput.Emit(out)
 	safe.Go("jack watcher", func() { p.watchJack(ctx) })
 
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil
-		}
-
-		epoch := p.voiceMeter.epoch()
-		p.gate(p.fill(buf))
-		if err := mix.Send(ctx, pb, buf, &p.underruns); err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return err
-		}
-		p.written.Add(period)
-		delay, err := pb.Delay()
-		if err == nil && delay >= 0 && delay <= Rate {
-			p.voiceMeter.offer(
-				epoch,
-				time.Now().Add(time.Duration(max(0, delay-period))*time.Second/Rate),
-				p.voicePeriod,
-			)
-		} else {
-			p.voiceMeter.reset()
-		}
-	}
+	return p.engine.Run(ctx)
 }
 
-type tapTo struct{ mix.Tap }
-
-func (p *Player) SetTap(t mix.Tap) {
-	if t == nil {
-		p.tap.Store(nil)
-		return
+func (p *Player) Write(ctx context.Context, out []int16) error {
+	pb, _ := p.device()
+	if pb == nil {
+		return errors.New("speaker: the playback device is not held")
 	}
-	p.tap.Store(&tapTo{t})
+	if cap(p.buf) < len(out)*2 {
+		p.buf = make([]byte, len(out)*2)
+	}
+	buf := p.buf[:len(out)*2]
+	for i, v := range out {
+		binary.LittleEndian.PutUint16(buf[i*2:], uint16(v))
+	}
+	if err := mix.Send(ctx, pb, buf, &p.underruns); err != nil {
+		return err
+	}
+	queued, err := pb.Delay()
+	if err != nil {
+		p.voiceMeter.reset()
+		return nil
+	}
+	if queued >= 0 && queued <= Rate {
+		p.voiceMeter.offer(
+			p.voiceEpoch,
+			time.Now().Add(time.Duration(max(0, queued-len(out)/Channels))*time.Second/Rate),
+			p.voicePeriod,
+		)
+	} else {
+		p.voiceMeter.reset()
+	}
+	p.voicePeriod = 0
+	queued = max(queued, 0)
+	p.buffered.Store(int64(queued))
+	p.anchor.Lock()
+	p.playing, p.at = p.from+uint64(len(out)/Channels)-uint64(queued), time.Now()
+	p.anchor.Unlock()
+	return nil
+}
+
+func (p *Player) Playing() (frame uint64, at time.Time, ok bool) {
+	p.anchor.Lock()
+	defer p.anchor.Unlock()
+	return p.playing, p.at, !p.at.IsZero()
+}
+
+func (p *Player) Room(from uint64, dst []int16) bool {
+	return p.roomed.Load() && p.room.Read(from, dst)
+}
+
+func (p *Player) Delay() time.Duration {
+	return time.Duration(p.buffered.Load()) * time.Second / Rate
+}
+
+func (p *Player) Played(out, room []int16, from uint64) {
+	p.gate(p.engine.Feeding())
+	if cap(p.mono) < len(out)/Channels {
+		p.mono = make([]int16, len(out)/Channels)
+	}
+	p.mono = p.mono[:len(out)/Channels]
+	clear(p.mono)
+	if room != nil {
+		for f := range p.mono {
+			p.mono[f] = int16((int32(room[f*Channels]) + int32(room[f*Channels+1])) / Channels)
+		}
+	}
+	p.room.Commit(from, p.mono)
+	p.roomed.Store(room != nil)
+	p.from = from
 }
 
 func (p *Player) gate(playing bool) {
@@ -439,13 +492,9 @@ func (p *Player) gate(playing bool) {
 	}
 }
 
-func (p *Player) fill(buf []byte) bool {
-	const n = period * Channels
-	parts, take, rendered := p.bus.Parts(p.written.Load(), n)
-	if take > 0 && take < n {
-		p.splices.Add(1)
-	}
-
+func (p *Player) Render(parts []mix.Part, dst []int16) {
+	p.voiceEpoch = p.voiceMeter.epoch()
+	n := len(dst)
 	out := p.Output()
 	mono := out == OutputSpeaker && !p.stereo
 	tuned := out == OutputSpeaker && p.tuning != nil && p.on.Load()
@@ -456,15 +505,6 @@ func (p *Player) fill(buf []byte) bool {
 	}
 	sum := p.sum[:n]
 	clear(sum)
-	tap := p.tap.Load()
-	var tapSum []float32
-	if tap != nil {
-		if cap(p.tapSum) < n {
-			p.tapSum, p.tapBuf = make([]float32, n), make([]int16, n)
-		}
-		tapSum = p.tapSum[:n]
-		clear(tapSum)
-	}
 
 	voiceEnergy := 0.
 	voiceSamples := 0
@@ -480,11 +520,6 @@ func (p *Player) fill(buf []byte) bool {
 				voiceEnergy += v * v
 			}
 			voiceSamples += len(part.Samples)
-		}
-		if tap != nil {
-			for i, v := range part.Samples {
-				tapSum[i] += float32(v) * gain
-			}
 		}
 		if !tuned {
 			addScaled(sum, part.Samples, gain, mono)
@@ -510,20 +545,12 @@ func (p *Player) fill(buf []byte) bool {
 	if voiceSamples > 0 {
 		p.voicePeriod = math.Sqrt(voiceEnergy / float64(voiceSamples))
 	}
-	if tap != nil {
-		for i, v := range tapSum {
-			p.tapBuf[i] = mix.Clamp(int32(v))
-		}
-		tap.Offer(p.tapBuf)
-	}
-
 	if tuned {
 		p.runChains(out, sum)
 	}
 	for i, v := range sum {
-		binary.LittleEndian.PutUint16(buf[i*2:], uint16(mix.Clamp(int32(v))))
+		dst[i] = mix.Clamp(int32(v))
 	}
-	return take > 0 || rendered
 }
 
 func (p *Player) runChains(out Output, sum []float32) {
@@ -601,34 +628,26 @@ func (p *Player) PlayStream(s config.Stream, samples []int16) {
 		return
 	}
 
-	p.bus.Push(s, samples)
+	p.engine.Push(s, samples)
 }
 
-func (p *Player) Take() []int16 { return p.bus.Take(config.StreamMedia) }
+func (p *Player) Take() []int16 { return p.engine.Take(config.StreamMedia) }
 
-type Lane struct {
-	p *Player
-	s config.Stream
-}
+func (p *Player) Lane(s config.Stream) mix.Lane { return p.engine.Lane(s) }
 
-func (p *Player) Lane(s config.Stream) Lane { return Lane{p: p, s: s} }
-
-func (l Lane) Play(samples []int16)         { l.p.PlayStream(l.s, samples) }
-func (l Lane) Take() []int16                { return l.p.bus.Take(l.s) }
-func (l Lane) Adjust(rewrite func([]int16)) { l.p.bus.Adjust(l.s, rewrite) }
-func (l Lane) Queued() int                  { return l.p.bus.StreamLen(l.s) / Channels }
-func (l Lane) Drain() {
-	l.p.bus.ClearStream(l.s)
-	if l.s == config.StreamVoice {
-		l.p.voiceMeter.reset()
+func (p *Player) newEngine() *mix.Engine {
+	e := mix.NewEngine(mix.Format{Rate: Rate, Channels: Channels, Period: period}, p)
+	e.Drained = func(s config.Stream) {
+		if s == config.StreamVoice {
+			p.voiceMeter.reset()
+		}
 	}
+	return e
 }
-func (l Lane) Speed(times int)   { l.p.bus.SetSpeed(l.s, times, Channels) }
-func (l Lane) Duck(gain float32) { l.p.bus.Duck(l.s, gain) }
 
-func (p *Player) Adjust(rewrite func([]int16)) { p.bus.Adjust(config.StreamMedia, rewrite) }
-
-func (p *Player) Heard(s config.Stream, within time.Duration) bool { return p.bus.Heard(s, within) }
+func (p *Player) Heard(s config.Stream, within time.Duration) bool {
+	return p.engine.Bus.Heard(s, within)
+}
 
 func (p *Player) PlayVoice(mono []int16) {
 	p.voiceMu.Lock()
@@ -639,7 +658,7 @@ func (p *Player) PlayVoice(mono []int16) {
 }
 
 func (p *Player) Drain() {
-	p.bus.Clear()
+	p.engine.Clear()
 	p.voiceMeter.reset()
 
 	p.voiceMu.Lock()
@@ -672,7 +691,7 @@ func (p *Player) Resampling() config.Resampling {
 	return config.Resampling(p.resampling)
 }
 
-func (p *Player) Splices() uint64 { return p.splices.Load() }
+func (p *Player) Splices() uint64 { return p.engine.Splices() }
 
 func (p *Player) Underruns() uint64 { return p.underruns.Load() }
 
@@ -682,7 +701,7 @@ func (p *Player) Clipped() uint64 {
 	return p.voice.Clipped()
 }
 
-func (p *Player) Queued() int { return p.bus.Len() / Channels }
+func (p *Player) Queued() int { return p.engine.Len() / Channels }
 
 func (p *Player) Beep(freq float64, ms int, level float64) {
 	p.Chime(config.StreamFeedback, level, tone.Note{Freq: freq, Ms: ms})
@@ -698,20 +717,22 @@ func (p *Player) Overlay(s config.Stream, samples []int16) {
 		return
 	}
 
-	p.bus.Overlay(s, samples)
+	p.engine.Overlay(s, samples)
 }
 
 func (p *Player) SetLevel(s config.Stream, level int) {
-	p.bus.SetGain(s, float32(volume.Clamp(level))/100)
+	p.engine.SetGain(s, float32(volume.Clamp(level))/100)
 }
 
-func (p *Player) Mute(s config.Stream, on bool) { p.bus.Mute(s, on) }
+func (p *Player) Mute(s config.Stream, on bool) { p.engine.Mute(s, on) }
 
-func (p *Player) Muted(s config.Stream) bool { return p.bus.Muted(s) }
+func (p *Player) Muted(s config.Stream) bool { return p.engine.Muted(s) }
 
 func (p *Player) SetVolume(step int) { p.step.Store(int32(max(0, min(step, VolumeSteps)))) }
 
 func (p *Player) Step() int { return int(p.step.Load()) }
+
+func (p *Player) MainGain() float32 { return volume.Gain(p.Step() * 100 / VolumeSteps) }
 
 func (p *Player) Close() error {
 	p.apply(p.sequences().close)

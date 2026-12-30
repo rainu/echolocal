@@ -5,7 +5,7 @@
 <a href="https://github.com/ygelfand/echolocal/releases/latest"><img src="https://shields.io/github/v/release/ygelfand/echolocal?style=for-the-badge&color=5da3a6" alt="Version"></a>
 <a href="https://github.com/ygelfand/echolocal/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ygelfand/echolocal/ci.yml?style=for-the-badge&label=Build&color=3fbf5f" alt="Build"></a>
 <a href="https://buymeacoffee.com/ygelfand"><img src="https://img.shields.io/badge/Buy_me_a_coffee-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=000" alt="Buy me a coffee"></a>
-<a href="https://discord.gg/efWnv89pg2"><img src="https://img.shields.io/badge/Join_the_community-5865f2?style=for-the-badge&logo=discord&logoColor=fff" alt="Join the community on Discord"></a>
+<a href="https://discord.gg/efWnv89pg2"><img src="https://img.shields.io/discord/1558296703294115912?style=for-the-badge&logo=discord&logoColor=fff&label=Discord&color=5865f2" alt="Join the community on Discord"></a>
 <a href="https://www.echolocal.link"><img src="https://img.shields.io/badge/Docs-www.echolocal.link-ff8a2a?style=for-the-badge" alt="Documentation"></a>
 
 An open-source replacement for Alexa on supported Echo Dots and Echo Shows, with Home Assistant
@@ -35,14 +35,15 @@ Home Assistant and browser interface.
 
 ## Devices
 
-| Device                | Codename | OS          | Status       |
-| --------------------- | -------- | ----------- | ------------ |
-| Echo Dot (2nd gen)    | biscuit  | Fire OS 6.x | Supported    |
-| Echo (2nd gen)        | radar    | Fire OS 6.x | Experimental |
-| Echo Show 5 (1st gen) | checkers | Fire OS 6.x | Supported    |
-| Echo Show 5 (2nd gen) | cronos   | Fire OS 6.x | Supported    |
-| Echo Show 8 (1st gen) | crown    | Fire OS 6.x | Supported    |
-| Echo Show 8 (2nd gen) | athena   | Fire OS 7.x | Supported    |
+| Device                   | Codename | OS          | Status       |
+| ------------------------ | -------- | ----------- | ------------ |
+| Echo Dot (2nd gen)       | biscuit  | Fire OS 6.x | Supported    |
+| Echo Dot (3rd gen, 2018) | donut    | Fire OS 6.x | Experimental |
+| Echo (2nd gen)           | radar    | Fire OS 6.x | Experimental |
+| Echo Show 5 (1st gen)    | checkers | Fire OS 6.x | Supported    |
+| Echo Show 5 (2nd gen)    | cronos   | Fire OS 6.x | Supported    |
+| Echo Show 8 (1st gen)    | crown    | Fire OS 6.x | Supported    |
+| Echo Show 8 (2nd gen)    | athena   | Fire OS 7.x | Supported    |
 
 ## Additional devices supported by our sister project [LANovo](https://github.com/ygelfand/LANovo)
 
@@ -138,6 +139,8 @@ custom tones, groups and a health view. It works with
 You need the device connected over USB with TWRP as its recovery. Follow the XDA guide for yours:
 
 - [Echo Dot (2nd gen)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-2nd-gen-2016-biscuit.4761416/), on Fire OS 6
+- [Echo Dot (3rd gen)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-3rd-gen-2018-donut.4801400/), on Fire OS 6. It has no USB port: the USB lines are on test pads inside
+- [Echo (2nd gen)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/), on Fire OS 6
 - [Echo Show 5 (1st gen)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-1st-gen-2019-checkers.4762900)
 - [Echo Show 5 (2nd gen)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-2nd-gen-2021-cronos.4772596)
 - [Echo Show 8 (1st gen)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-8-1st-gen-2019-crown.4766687)
@@ -189,7 +192,8 @@ The full guide, with every setting and where to find it, is at
 ## Building it yourself
 
 ```sh
-make build-echod                  # echod for the Echo Dot
+make build-echod                  # echod for the Echo Dot (2nd gen) and Echo (2nd gen)
+make build-echod BOARD=donut      # echod for the Echo Dot (3rd gen)
 make build-echod BOARD=crown      # echod for an Echo Show: checkers, cronos, crown or athena
 make install-echod                # build, install and restart it on the attached device (requires prior full installation)
 ```

@@ -1,6 +1,6 @@
 ---
 title: Music and casting
-description: The media player, Sendspin, AirPlay, Chromecast, Bluetooth speaker and the sound machine.
+description: The media player, Sendspin, AirPlay, Chromecast, Bluetooth speaker, Bluetooth headphones and speakers, and the sound machine.
 ---
 
 import { Image } from 'astro:assets';
@@ -62,6 +62,11 @@ The state is a connection/playback diagnostic; a paused group can retain the `pl
 If it stays at `waiting`, check discovery between Music Assistant and the device. Turning
 **Sendspin** off disconnects it and removes its network advertisement.
 
+If the volume slider in Music Assistant moves but the loudness doesn't change, open the device's
+player settings in Music Assistant and set **Volume control** to **Follow protocol**. Music Assistant
+can list the device as an AirPlay player, and **Native volume control** then sends the volume over
+AirPlay while the music plays over Sendspin.
+
 ## Music app (Echo Show)
 
 **Music** in [Apps](/features/apps/) controls Music Assistant on any of its speakers, not only the
@@ -98,6 +103,26 @@ Echo Shows support audio and video. The Echo Dot supports YouTube and YouTube Mu
 YouTube skips [SponsorBlock](https://sponsor.ajay.app) segments; pick which kinds under
 **Cast receiver → Skip segments**, listed on [Settings on the screen](/use/settings/#cast-receiver).
 
+## Cast to another device
+
+On the Echo Shows.
+Send what's playing to a Chromecast, a TV with Chromecast built in, or another display on the
+network. **Cast receiver** can stay off on the device you cast from.
+
+1. While something plays, tap the cast button in the top-right corner of the video or the player.
+   It shows only for media that can be cast.
+2. Pick a device under **Cast to**. Video lists only devices with a screen.
+
+Playback moves once the other device starts playing. If it can't play the stream, its row shows a
+red alert icon and playback stays where it was.
+
+While casting, the player controls the other device: play, pause, stop and volume. Tap the cast
+button again to move to a different device. The other device fetches the stream itself, so it needs
+to reach the source and support its format.
+
+The **Cast** app in [Apps](/features/apps/) lists the devices that are playing something. Tap one to
+control it from the device, even if the cast was started elsewhere.
+
 ## Bluetooth speaker
 
 On the Echo Shows.
@@ -109,6 +134,49 @@ When more than one Bluetooth device is connected, choose a device under **Connec
 This keeps the selected source until you choose another, it disconnects, or you select
 **Automatic source switching** again. Automatic mode follows a source when it starts an audio
 stream.
+
+## Bluetooth headphones and speakers
+
+The device can also play its own sound on Bluetooth headphones and speakers, several at once.
+
+On an Echo Show, open **Settings → Connected services → Bluetooth
+headphones and speakers**. On every device, including the Echo Dot, use **Bluetooth speakers** on
+the [web page](/use/web/).
+
+1. Put the speaker or headphones in pairing mode.
+2. Under **Nearby**, tap it. The device pairs and connects; **Scan again** looks again.
+3. Play something on the device. Its sound moves to the speaker.
+
+Each remembered speaker shows **Playing**, **Connected**, **Connecting** or **Not connected**, with:
+
+| | |
+|---|---|
+| **Connect automatically** | Reconnects whenever the speaker is in range |
+| **Level** | Turns this speaker down, in dB, relative to the others |
+| **Delay adjustment** | Moves this speaker earlier or later, in ms, to line it up with the rest |
+| **Disconnect** | Drops it until you connect it again or the device restarts |
+| **Forget** | Removes it and its pairing; connecting again pairs from scratch |
+
+Two switches decide what else happens, on the same page and in Home Assistant:
+
+| Setting | Entity | |
+|---|---|---|
+| **Also play here** | `switch.<device>_also_play_here` | Keeps playing on the device too. Off by default |
+| **Bluetooth media only** | `switch.<device>_bluetooth_media_only` | Sends only music and video to the speakers; alerts and the assistant's voice stay on the device. Off by default |
+
+With **Also play here** off, anything that isn't sent to a speaker still plays on the device.
+
+The speaker's volume follows the device's media volume, and turning the speaker's own volume
+changes the device's. A speaker with a screen shows the track, cover art and the tracks up next
+from the [Music Assistant queue](#sendspin); choose one there to play it. Next and previous on the
+speaker skip tracks on the device.
+
+Looking for nearby speakers while others are playing can make their sound stutter briefly.
+
+Home Assistant can do the same through actions on the device: `bluetooth_speakers` lists them,
+`bluetooth_speaker_scan` looks for nearby ones, and `bluetooth_speaker_connect`,
+`bluetooth_speaker_disconnect`, `bluetooth_speaker_forget` and `bluetooth_speaker_set` act on one by
+its address.
 
 ## Sound machine
 

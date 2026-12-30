@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 // Package youtubeidentity shares the native account provider across entry points.
 package youtubeidentity

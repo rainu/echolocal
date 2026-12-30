@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package videoplayer
 
@@ -14,9 +14,8 @@ func NewPage(c sharedpage.Controls) *sharedpage.Page {
 	return sharedpage.New(
 		c,
 		sharedpage.Dependencies{
-			Shell:      shell.Get(),
-			Brightness: screen.Get(),
-			Left:       func() { media.Card().Left() },
+			Shell: shell.Get(), Brightness: screen.Get(),
+			Left: func(c sharedpage.Controls) { media.Card().Left(c) },
 		},
 	)
 }

@@ -1,12 +1,12 @@
 module github.com/ygelfand/echolocal
 
-go 1.27.0
+go 1.27.3
 
 require (
 	charm.land/bubbles/v2 v2.1.1
 	charm.land/bubbletea/v2 v2.0.8
 	charm.land/lipgloss/v2 v2.0.5
-	github.com/bluenviron/mediacommon/v2 v2.9.5
+	github.com/bluenviron/mediacommon/v2 v2.10.1
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/cloudsoda/go-smb2 v0.0.0-20261105190815-95be04a983b8
 	github.com/gen2brain/webp v0.6.4
@@ -15,8 +15,8 @@ require (
 	github.com/pion/webrtc/v4 v4.2.22
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
-	github.com/ygelfand/go-esphome-device v0.0.23
-	github.com/ygelfand/libcountertop v0.1.1-0.20261206222449-c3e5d509b85a
+	github.com/ygelfand/go-esphome-device v0.0.24
+	github.com/ygelfand/libcountertop v0.1.1-0.20261229034649-5f4ce57ef49f
 	github.com/zserge/microwakeword v0.0.0-20260330234603-bfaf3840114e
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
@@ -27,16 +27,19 @@ require (
 require (
 	charm.land/huh/v2 v2.0.3 // indirect
 	filippo.io/cpace v0.0.0-20210101143347-24d601e2e469 // indirect
+	github.com/Eyevinn/go-608 v0.9.0 // indirect
+	github.com/Eyevinn/mp4ff v0.55.0 // indirect
 	github.com/Sendspin/sendspin-go v1.8.2 // indirect
-	github.com/abema/go-mp4 v1.7.3 // indirect
+	github.com/abema/go-mp4 v1.7.4 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
 	github.com/antzucaro/matchr v0.0.0-20221106193745-7bed6ef61ef9 // indirect
 	github.com/asticode/go-astikit v0.30.0 // indirect
-	github.com/asticode/go-astits v1.16.0 // indirect
+	github.com/asticode/go-astisub v0.45.0 // indirect
+	github.com/asticode/go-astits v1.17.0 // indirect
 	github.com/at-wat/ebml-go v0.19.4 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/beevik/ntp v1.5.0 // indirect
-	github.com/bluenviron/gohlslib/v2 v2.4.5 // indirect
+	github.com/bluenviron/gohlslib/v2 v2.4.9 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/charmbracelet/harmonica v0.2.0 // indirect
 	github.com/charmbracelet/ultraviolet v0.0.0-20260703014108-f5a850f9c2b7 // indirect
@@ -54,6 +57,8 @@ require (
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
+	github.com/gen2brain/aac v0.2.1 // indirect
+	github.com/gen2brain/demux v0.1.2 // indirect
 	github.com/gen2brain/jpegn v0.6.2 // indirect
 	github.com/geoffgarside/ber v1.1.0 // indirect
 	github.com/go-chi/chi/v5 v5.5.0 // indirect
@@ -66,6 +71,7 @@ require (
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gopacket/gopacket v1.7.7 // indirect
+	github.com/gravity-zero/ac3go v0.0.0-20261007223721-c900a36ba623 // indirect
 	github.com/gtank/ristretto255 v0.1.2 // indirect
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/hashicorp/go-uuid v1.0.3 // indirect
@@ -102,7 +108,7 @@ require (
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/pierrec/lz4/v4 v4.1.14 // indirect
 	github.com/pion/datachannel v1.6.3 // indirect
-	github.com/pion/dtls/v3 v3.1.9 // indirect
+	github.com/pion/dtls/v3 v3.1.16 // indirect
 	github.com/pion/ice/v4 v4.4.4 // indirect
 	github.com/pion/interceptor v0.1.49 // indirect
 	github.com/pion/logging v0.2.4 // indirect
@@ -128,13 +134,13 @@ require (
 	github.com/subosito/gotenv v1.6.0 // indirect
 	github.com/tdewolff/parse/v2 v2.25.0 // indirect
 	github.com/tfriedel6/canvas v0.12.1 // indirect
-	github.com/tphakala/go-aac v0.7.0 // indirect
-	github.com/tphakala/simd v1.9.0 // indirect
+	github.com/tphakala/go-aac v0.7.1 // indirect
+	github.com/tphakala/simd v1.11.0 // indirect
 	github.com/u-root/uio v0.0.0-20230220225925-ffce2a382923 // indirect
 	github.com/ulikunitz/xz v0.5.17 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
-	github.com/ygelfand/plexgo v0.31.7 // indirect
+	github.com/ygelfand/plexgo v0.31.8 // indirect
 	github.com/ygelfand/reolinkproxy v0.0.0-20261026000641-3a2fddcfed4f // indirect
 	github.com/yuin/goldmark v1.8.7 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
@@ -150,6 +156,6 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261210090845-b3500524e1b7
+replace github.com/ygelfand/libcountertop => github.com/rainu/libcountertop v0.0.0-20261230160023-0b7a055f1fa0
 
 replace github.com/cloudsoda/go-smb2 => github.com/teleskope-engineering/go-smb2 v0.0.0-20261012205718-c142340de407

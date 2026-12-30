@@ -29,10 +29,8 @@ var screenOnly = []string{
 	"github.com/ygelfand/echolocal/internal/feature/message",
 	"github.com/ygelfand/echolocal/internal/feature/assistant",
 	"github.com/ygelfand/echolocal/internal/feature/homecontrol",
-	"github.com/ygelfand/echolocal/internal/feature/a2dp",
 	"github.com/ygelfand/echolocal/internal/feature/drm",
 	"github.com/ygelfand/echolocal/internal/feature/weather",
-	"github.com/ygelfand/libcountertop/pkg/bluetooth",
 	"github.com/ygelfand/libcountertop/pkg/display/videopage",
 	"github.com/ygelfand/libcountertop/pkg/display/screens",
 	"github.com/ygelfand/libcountertop/pkg/display/gogui",
@@ -44,6 +42,12 @@ var castAudio = []string{
 	"github.com/ygelfand/echolocal/internal/feature/playout",
 	"github.com/ygelfand/libcountertop/pkg/media/cast",
 	"github.com/ygelfand/libcountertop/pkg/media/playout",
+}
+
+var bluetoothAudio = []string{
+	"github.com/ygelfand/echolocal/internal/feature/a2dp",
+	"github.com/ygelfand/libcountertop/pkg/bluetooth",
+	"github.com/ygelfand/libcountertop/pkg/bluetooth/a2dp",
 }
 
 var youtubeLounge = []string{
@@ -101,7 +105,8 @@ func echodDeps(t *testing.T, tags string) []string {
 
 func TestOnlyHelperBoardsEmbedTheHelper(t *testing.T) {
 	for tags, want := range map[string]bool{
-		"board_biscuit":          false,
+		"noscreen,board_biscuit": false,
+		"noscreen,board_donut":   false,
 		"board_checkers":         false,
 		"board_checkers,payload": true,
 		"board_cronos,payload":   true,
@@ -122,8 +127,8 @@ func TestOnlyHelperBoardsEmbedTheHelper(t *testing.T) {
 	}
 }
 
-func TestBiscuitLinksNoShowFeatures(t *testing.T) {
-	for _, tag := range []string{"board_biscuit"} {
+func TestNoScreenBoardsLinkNoShowFeatures(t *testing.T) {
+	for _, tag := range []string{"noscreen,board_biscuit", "noscreen,board_donut"} {
 		deps := echodDeps(t, tag)
 		for _, pkg := range slices.Concat(screenOnly, castOnly, cameraOnly) {
 			if slices.Contains(deps, pkg) {
@@ -135,7 +140,7 @@ func TestBiscuitLinksNoShowFeatures(t *testing.T) {
 				t.Errorf("%q links Show package %s", tag, pkg)
 			}
 		}
-		for _, pkg := range slices.Concat(castAudio, dotCast, youtubeLounge) {
+		for _, pkg := range slices.Concat(castAudio, dotCast, youtubeLounge, bluetoothAudio) {
 			if !slices.Contains(deps, pkg) {
 				t.Errorf("%q does not link %s", tag, pkg)
 			}
@@ -149,13 +154,13 @@ var (
 		"github.com/ygelfand/libcountertop/pkg/camera/",
 		"github.com/ygelfand/libcountertop/pkg/input/touch",
 	}
-	biscuitDisplay = []string{
+	noScreenDisplay = []string{
 		"github.com/ygelfand/libcountertop/pkg/display/theme",
 	}
 )
 
 func showTree(pkg string) bool {
-	if slices.Contains(biscuitDisplay, pkg) {
+	if slices.Contains(noScreenDisplay, pkg) {
 		return false
 	}
 	return slices.ContainsFunc(showTrees, func(tree string) bool {
@@ -166,7 +171,7 @@ func showTree(pkg string) bool {
 func TestShowsLinkCastAndCamera(t *testing.T) {
 	for _, tag := range []string{"board_checkers", "board_cronos", "board_crown"} {
 		deps := echodDeps(t, tag)
-		for _, pkg := range slices.Concat(castAudio, castOnly, cameraOnly, youtubeLounge) {
+		for _, pkg := range slices.Concat(castAudio, castOnly, cameraOnly, youtubeLounge, bluetoothAudio) {
 			if !slices.Contains(deps, pkg) {
 				t.Errorf("%s does not link %s", tag, pkg)
 			}

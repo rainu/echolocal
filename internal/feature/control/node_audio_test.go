@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package control
 
@@ -9,11 +9,12 @@ import (
 	"time"
 
 	"encoding/json"
+	"strings"
+	"testing"
+
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
 	sharedvideo "github.com/ygelfand/libcountertop/pkg/media/localvideo"
 	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
-	"strings"
-	"testing"
 
 	esphome "github.com/ygelfand/go-esphome-device"
 )

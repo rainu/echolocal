@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package localvideo
 
@@ -12,11 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ygelfand/echolocal/internal/networkmedia"
 	esphome "github.com/ygelfand/go-esphome-device"
 	"github.com/ygelfand/go-esphome-device/api"
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
 	"github.com/ygelfand/libcountertop/pkg/media/urlplayer"
+
+	"github.com/ygelfand/echolocal/internal/networkmedia"
 )
 
 type fakePlayer struct {
@@ -269,7 +270,12 @@ func TestHomeAssistantNavigationButtonsFollowHostPlaylist(t *testing.T) {
 func TestHomeAssistantPlaylistContinuesAfterPlaybackError(t *testing.T) {
 	p := &fakePlayer{state: "idle"}
 	r := newReceiver(p, &fakeVolume{})
-	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: `["https://example.com/a","https://example.com/b","https://example.com/c"]`}); err != nil {
+	if err := r.Command(
+		esphome.MediaCommand{
+			HasMediaURL: true,
+			MediaURL:    `["https://example.com/a","https://example.com/b","https://example.com/c"]`,
+		},
+	); err != nil {
 		t.Fatal(err)
 	}
 	for _, next := range []string{"https://example.com/b", "https://example.com/c"} {
@@ -374,7 +380,12 @@ func (p *loadingButtonPlayer) Snapshot() urlplayer.Snapshot {
 func TestHomeAssistantLoadingNavigationDispatchesAndStopCancels(t *testing.T) {
 	p := &loadingButtonPlayer{loading: make(chan struct{}, 1)}
 	r := newReceiver(p, &fakeVolume{})
-	if err := r.Command(esphome.MediaCommand{HasMediaURL: true, MediaURL: `["https://example.com/a","https://example.com/b"]`}); err != nil {
+	if err := r.Command(
+		esphome.MediaCommand{
+			HasMediaURL: true,
+			MediaURL:    `["https://example.com/a","https://example.com/b"]`,
+		},
+	); err != nil {
 		t.Fatal(err)
 	}
 	defer r.player.Stop()
@@ -397,7 +408,9 @@ func TestHomeAssistantLoadingNavigationDispatchesAndStopCancels(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("button not dispatched")
 	}
-	if err := r.Command(esphome.MediaCommand{HasCommand: true, Command: esphome.MediaPlayerStop}); err != nil {
+	if err := r.Command(
+		esphome.MediaCommand{HasCommand: true, Command: esphome.MediaPlayerStop},
+	); err != nil {
 		t.Fatal(err)
 	}
 	for range 3 {

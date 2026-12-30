@@ -1,9 +1,8 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package all
 
 import (
-	_ "github.com/ygelfand/echolocal/internal/feature/a2dp"
 	_ "github.com/ygelfand/echolocal/internal/feature/apps"
 	_ "github.com/ygelfand/echolocal/internal/feature/assistant"
 	_ "github.com/ygelfand/echolocal/internal/feature/brightness"

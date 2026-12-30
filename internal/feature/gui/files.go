@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package gui
 
@@ -206,13 +206,19 @@ func extendFiles(_ *widgets.UI, o *screens.Options, _ func() *screens.App) {
 }
 
 // One immutable, bounded photo; the Photos app owns rendering and navigation.
-type filePhoto struct{ data []byte }
+type filePhoto struct {
+	data  []byte
+	shown bool
+}
+
+func (p *filePhoto) Empty() bool { return len(p.data) == 0 && !p.shown }
 
 func (p *filePhoto) Next() (photos.Picture, bool) {
 	if p.data == nil {
 		return photos.Picture{}, false
 	}
 	data := p.data
+	p.shown = true
 	p.data = nil
 	return photos.Picture{ID: "local-file", Data: data}, true
 }
