@@ -59,19 +59,18 @@ func TestVoiceMeterOnlyMeasuresSubmittedVoiceAndRespectsMute(t *testing.T) {
 		pcm[i] = 8000
 	}
 	p := newTestPlayer()
-	buf := make([]byte, len(pcm)*2)
 	for _, stream := range []config.Stream{config.StreamMedia, config.StreamFeedback} {
-		p.bus.Push(stream, pcm)
-		p.fill(buf)
+		p.engine.Push(stream, pcm)
+		played(t, p)
 		if p.voicePeriod != 0 {
 			t.Fatal("unrelated audio animated mouth", stream)
 		}
 	}
-	p.bus.Push(config.StreamVoice, pcm)
+	p.engine.Push(config.StreamVoice, pcm)
 	if p.VoiceLevel() != 0 {
 		t.Fatal("queued audio animated mouth")
 	}
-	p.fill(buf)
+	played(t, p)
 	if p.voicePeriod <= 0 {
 		t.Fatal("missing voice measurement")
 	}
@@ -87,15 +86,15 @@ func TestVoiceMeterOnlyMeasuresSubmittedVoiceAndRespectsMute(t *testing.T) {
 		t.Fatal("drain retained output")
 	}
 	p.Mute(config.StreamVoice, true)
-	p.bus.Push(config.StreamVoice, pcm)
-	p.fill(buf)
+	p.engine.Push(config.StreamVoice, pcm)
+	played(t, p)
 	if p.voicePeriod != 0 {
 		t.Fatal("muted stream animated mouth")
 	}
 	p.Mute(config.StreamVoice, false)
 	p.SetVolume(0)
-	p.bus.Push(config.StreamVoice, pcm)
-	p.fill(buf)
+	p.engine.Push(config.StreamVoice, pcm)
+	played(t, p)
 	if p.voicePeriod != 0 {
 		t.Fatal("zero output volume animated mouth")
 	}

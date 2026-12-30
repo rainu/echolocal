@@ -59,7 +59,13 @@ type Board struct {
 
 	SignalsBoot bool
 
+	// RecoveryAIO is a recovery whose kernel panics on the asynchronous USB reads its adbd makes.
+	RecoveryAIO bool
+
 	BootHooks []string
+
+	// FirewallHook is the script the board's firewall.sh runs last; empty is layout.FirewallHook.
+	FirewallHook string
 
 	Model string
 
@@ -73,6 +79,12 @@ type Board struct {
 
 	MuteDir string
 
+	// MuteReports is a driver whose KEY_MUTE says the microphones were cut or released, by the button or by software.
+	MuteReports bool
+
+	// DHCPAborts is a dhcpcd that dies when it is sent a hostname, taking the lease with it.
+	DHCPAborts bool
+
 	// A screen capture reads back through the same rotation it was drawn with.
 	PanelRotation int
 
@@ -83,6 +95,9 @@ type Board struct {
 	Tessera Tessera
 
 	RadioZone string
+
+	// LuxInput is a pattern for a light sensor whose driver names its reading as metrics.LuxPath does not expect.
+	LuxInput string
 
 	SecureDecoders map[string]string
 

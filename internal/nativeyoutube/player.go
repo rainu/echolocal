@@ -67,7 +67,6 @@ func New(o Options) *Player {
 			youtube.PlayerOptions{
 				Resolver: o.Resolver,
 				Output:   out,
-				Label:    "YouTube",
 				Skips:    o.Skips,
 			},
 		)

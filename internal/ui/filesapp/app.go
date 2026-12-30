@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 // Package filesapp is the standalone Files presentation of the shared browser.
 package filesapp

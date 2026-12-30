@@ -89,7 +89,7 @@ The Wi‑Fi network, IP and MAC address, router and DHCP lease, all read-only. C
 | Cast receiver → | Chromecast, with a page per app ([below](#cast-receiver)) | Off | `switch.<device>_playback_cast_receiver` |
 | AirPlay | Mirror the screen and sound from a Mac, iPhone or iPad ([Music and casting](/features/music/#airplay)) | Off | `switch.<device>_playback_airplay` |
 | Intercom → | Calls with other devices ([below](#intercom)) | | |
-| Bluetooth proxy | A Bluetooth LE proxy for Home Assistant | Off | `switch.<device>_bluetooth_proxy` |
+| Bluetooth proxy → | A [Bluetooth LE proxy](/features/bluetooth/) for Home Assistant, and how much radio time it spends scanning: 9, 5, 2 or 1% | Off, 9% | `switch.<device>_bluetooth_proxy`, `select.<device>_bluetooth_scanning` |
 | Bluetooth speaker → | Play from a phone over Bluetooth, and choose between connected devices ([Music and casting](/features/music/#bluetooth-speaker)) | Off | `switch.<device>_bluetooth_speaker` |
 | Camera stream → | RTSP and ONVIF, with a username and password ([below](#camera-stream)) | Off | `switch.<device>_camera_rtsp_server` |
 
@@ -127,6 +127,8 @@ The Wi‑Fi network, IP and MAC address, router and DHCP lease, all read-only. C
 | Ring, Video ring, Ringback | The sounds for an audio call, a video call, and while you wait | Ring, Ring, Ringback | `select.<device>_ring_tone`, `select.<device>_video_ring_tone`, `select.<device>_ringback_tone` |
 | Pause wake word during calls | Don't listen for the wake word on a call | On | `switch.<device>_pause_wake_word_during_calls` |
 | Video stream | Send the camera's main or sub stream | Main | `select.<device>_call_video_stream` |
+| Kiosk Satellite → Kiosk Satellite calls | Call [Kiosk Satellite](/features/intercom/#kiosk-satellite) devices and take their calls | Off | `switch.<device>_kiosk_satellite_calls` |
+| Kiosk Satellite → Intercom key | The key shared with those devices, made when the calls are turned on | | `text.<device>_intercom_key` |
 
 The Echo Show 8 (2nd gen) can send the main or sub stream. Other Echo Shows send the main stream,
 even when Sub is selected.
@@ -167,6 +169,7 @@ even when Sub is selected.
 | Fit, Transition | How the wallpaper fills the screen and changes | [Fit](/features/photos/#fit), [Transition](/features/photos/#transition) | Auto, Fade | `select.<device>_screen_wallpaper_fit`, `select.<device>_screen_wallpaper_transition` |
 | Photos app next photo every | | 5 s to 5 min, Never | 15 s | `select.<device>_screen_photos_app_next_photo_every` |
 | Photos app fit, Photos app transition | | | Slow pan, Fade | `select.<device>_screen_photos_app_fit`, `select.<device>_screen_photos_app_transition` |
+| Photos app photo details | Description, place, month and year ([Photo details](/features/photos/#photo-details)) | | Off | `switch.<device>_screen_photos_app_photo_details` |
 | Immich → | Server, API key and which photos ([Photos](/features/photos/#connect-immich)) | | Off | `switch.<device>_screen_immich_photos` |
 | Google Photos → | Up to four shared album links ([Photos](/features/photos/#google-photos)) | | Off | `switch.<device>_screen_google_photos` |
 
@@ -236,6 +239,7 @@ Under **Settings → Display → Screen saver**.
 | Start after | Idle time before the screen saver | 30 s, 1, 2, 5, 15 min, Never | 1 min | `select.<device>_screen_idle_screen_after` |
 | Visual 1, Visual 2 | Up to two [visuals](/use/visuals/), drawn together, or [Photos](/features/photos/#screen-saver). **Screen off**, last in Visual 1, turns the screen off while the screen saver shows; a touch wakes it | None, Photos or any of the 33; Visual 1 also Screen off | None | `select.<device>_screen_idle_visual_1`, `select.<device>_screen_idle_visual_2` |
 | Next photo every, Photo fit, Transition | Shown when a slot is Photos | 10 s to 5 min | 30 s, Slow pan, Fade | `select.<device>_screen_screen_saver_next_photo_every`, `select.<device>_screen_screen_saver_photo_fit`, `select.<device>_screen_screen_saver_photo_transition` |
+| Photo details | Shown when a slot is Photos. Description, place, month and year ([Photo details](/features/photos/#photo-details)) | | Off | `switch.<device>_screen_screen_saver_photo_details` |
 | Visual 1 audio, Visual 2 audio | What each visual reacts to | Microphone and speaker, Microphone, Speaker | Both | `select.<device>_screen_idle_visual_1_listens_to`, `select.<device>_screen_idle_visual_2_listens_to` |
 | Clock face | | None or a face | Plain | `select.<device>_screen_idle_clock_face` |
 | Vertical position, Horizontal position | | Top/Center/Bottom or Random; Left/Center/Right or Random | Random, Random | `select.<device>_screen_idle_clock_vertical_position`, `select.<device>_screen_idle_clock_horizontal_position` |
@@ -308,7 +312,7 @@ uploaded; each of the other sounds adds its own default tone to that list.
 |---|---|---|---|---|
 | Alert style | How [messages](/features/messages/) appear | Banner, Card, Toast, Full screen | Banner | `select.<device>_screen_alert_style` |
 | Info, Success, Warning, Alert chime | The sound for each message tone | Chimes and custom tones | Ding, Chirp, Rise, Trouble | `select.<device>_playback_info_chime`, `select.<device>_playback_success_chime`, `select.<device>_playback_warning_chime`, `select.<device>_playback_alert_chime` |
-| Timer style | How timers appear | Bar, Banner, Dial, Full screen, Clock face, Corner | Bar | `select.<device>_screen_timer_style` |
+| Timer style | How timers appear | Bar, Banner, Dial, Full screen, Clock face, Corner, Split | Bar | `select.<device>_screen_timer_style` |
 | Timer sound | | Chimes and custom tones | Timer | `select.<device>_playback_timer_sound` |
 | Timer rings for | How long a finished timer or an alarm rings | 1, 5, 15, 30 min | 15 min | `select.<device>_playback_timer_rings_for` |
 | Wake light | The screen's color during an alarm's wake light | Sunrise, White, Ember | Sunrise | `select.<device>_playback_wake_light` |
@@ -411,6 +415,7 @@ lock.
 | ADB over network | An unauthenticated root shell on port 5555. Anyone on your network can use it | Off | `switch.<device>_adb_over_network` |
 | Show touches | **Dots**: a dot under each finger. **Details**: every finger with crosshairs, and the number of fingers down and the last gesture in a corner | Off | `select.<device>_screen_show_touches` |
 | Visuals | A full-screen gallery of every visual | | `select.<device>_screen_visual` |
+| Clocks | Every clock face at a position and size you pick; tap a face to see it full screen, tap again to go back. Your clock settings don't change | | — |
 | Visual frame rate limit | Cap the visuals' frame rate | 60 | `select.<device>_screen_visual_frame_cap` |
 | Visual seed | Fix a visual's random layout (0 is random) | 0 | `number.<device>_screen_visual_seed` |
 | Low memory mode | Run cast apps' receiver pages in the browser's low-memory mode | Off | — |

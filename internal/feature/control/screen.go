@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 package control
 
@@ -8,7 +8,6 @@ import (
 	sharedapps "github.com/ygelfand/libcountertop/pkg/display/apps"
 	"github.com/ygelfand/libcountertop/pkg/inference/asr"
 	harness "github.com/ygelfand/libcountertop/pkg/runtime/control"
-	"github.com/ygelfand/libcountertop/pkg/runtime/control/btcmd"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/castcmd"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/displaycmd"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/doorbellcmd"
@@ -19,7 +18,6 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/thermostatcmd"
 
 	"github.com/ygelfand/echolocal/internal/config"
-	"github.com/ygelfand/echolocal/internal/feature/a2dp"
 	"github.com/ygelfand/echolocal/internal/feature/apps"
 	"github.com/ygelfand/echolocal/internal/feature/chromecast"
 	"github.com/ygelfand/echolocal/internal/feature/doorbell"
@@ -62,6 +60,7 @@ func showing(t *harness.Tree) {
 		screencmd.Warning(nws.Get),
 		screencmd.Wallpaper(poster.Get),
 		screencmd.Reload(lovelace.Get),
+		screencmd.Engine(chromecast.Engine),
 		screencmd.App(func() []sharedapps.App { return apps.Get().List() }),
 	)
 	t.Add(harness.DeviceTask, ready)
@@ -69,13 +68,13 @@ func showing(t *harness.Tree) {
 		return asr.Prepare(ctx, layout.SpeechHelper, parts.Speech(), layout.ModelDir)
 	}))
 	t.Top(
-		btcmd.Command(a2dp.Get(), "echolocal"),
 		callCommand(),
 		cameraCommand(),
 		doorbellcmd.Command(doorbell.Get),
 		homealarmcmd.Command(homealarm.Get, homealarm.Shown),
 		thermostatcmd.Command(thermostat.Get, thermostat.Shown),
-		castcmd.Command(chromecast.Page),
 	)
 	t.Top(homecmd.Commands(homeassistant.Get())...)
 }
+
+func castPage() func() castcmd.Page { return chromecast.Page }

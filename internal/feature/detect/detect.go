@@ -36,10 +36,11 @@ func init() {
 
 type Detect struct {
 	*detect.Engine
-	busy   *wakeBusy
-	stop   *detect.StopWord
-	pryon  *detect.PryonSwitch
-	gemini *detect.GeminiSwitch
+	chooser *detect.Chooser
+	busy    *wakeBusy
+	stop    *detect.StopWord
+	pryon   *detect.PryonSwitch
+	gemini  *detect.GeminiSwitch
 }
 
 var (
@@ -80,7 +81,7 @@ func newDetect() *Detect {
 	}
 	e.OnDetect = func(d sharedwake.Detection) {
 		if d.Slot == detect.StopSlot {
-			voice.Get().Interrupt()
+			voice.Get().StopWord()
 			return
 		}
 		voice.Get().Heard(d)
@@ -93,7 +94,11 @@ func newDetect() *Detect {
 			return pryon.Options{Helper: layout.PryonHelper, Library: wake.Pryon().Library()}, nil
 		}
 	}
-	d := &Detect{Engine: e, busy: newWakeBusy(led.Get().Busy(), e.Ready)}
+	d := &Detect{
+		Engine:  e,
+		chooser: &detect.Chooser{Engine: e, Count: wakeword.Slots, Pending: wake.Lib().Pending},
+		busy:    newWakeBusy(led.Get().Busy(), e.Ready),
+	}
 	reload := func() {
 		wake.Lib().Reload()
 		if err := e.Load(); err != nil {
@@ -132,7 +137,12 @@ func newDetect() *Detect {
 		return nil
 	}
 
-	voice.Get().OnWakeWord(d.load, diag.Get().Measure)
+	again := voice.Get().OnWakeWord(d.load, diag.Get().Measure)
+	wake.Lib().Fetched.Listen(func(struct{}) {
+		if again() {
+			component.Reconnect.Emit(struct{}{})
+		}
+	})
 	light := &downloadLight{busy: led.Get().Busy()}
 	wake.Lib().Preparing.Listen(light.show)
 
@@ -151,7 +161,7 @@ func (d *Detect) Restore(c config.Config)      { d.stop.Restore(c.Wake.Stop.Thre
 
 func (d *Detect) load(ids []string) []string {
 	d.busy.begin()
-	accepted, loaded := detect.Choose(d.Engine, wake.Lib().Ensure(ids), ids, wakeword.Slots)
+	accepted, loaded := d.chooser.Choose(wake.Lib().Ensure(ids), ids)
 	d.busy.waitFor(loaded)
 	return accepted
 }

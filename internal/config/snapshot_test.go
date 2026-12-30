@@ -1,10 +1,15 @@
 package config
 
 import (
+	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"testing"
 
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+	"github.com/ygelfand/libcountertop/pkg/settings/settingtest"
 )
+
+func TestACloneSharesNothingWithItsOriginal(t *testing.T) {
+	settingtest.Detached(t, cloneConfig)
+}
 
 func TestSnapshotOwnsEveryMutableSettingsCollection(t *testing.T) {
 	s, err := Load(t.TempDir() + "/state.json")

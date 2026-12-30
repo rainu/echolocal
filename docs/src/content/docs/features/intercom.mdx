@@ -3,7 +3,7 @@ title: Intercom
 description: Calls and broadcasts between devices on your network.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 import { Image } from 'astro:assets';
 import intercom from '../../../assets/screens/show-intercom.png';
 import call from '../../../assets/screens/hacs-call.png';
@@ -45,9 +45,10 @@ data:
 
 ## Calling from Home Assistant
 
-With the [EchoLocal integration](/start/integration/), an Echo Show's card has a phone button: call
-the Show from a dashboard in a browser or the Home Assistant app, with audio or video. Sound and
-video go straight between the browser and the Show, so the browser has to be on the same network.
+With the [EchoLocal integration](/start/integration/), call an Echo from a dashboard in a browser or
+the Home Assistant app, with audio, or video on an Echo Show. Use the phone button on the device's
+card, or add a [call card](/start/integration/#the-call-card) with one or more devices. To call
+while you're out, see [Calling from outside your home](#calling-from-outside-your-home).
 
 <Image src={call} alt="Calling an Echo Show from its card: Call and Video buttons" class="screen-wide" />
 
@@ -63,6 +64,10 @@ Say **"broadcast"** or **"announce"** and speak your message after the tone. It 
 talking, up to 30 seconds, and plays on every other device in this home. **"Broadcast dinner is
 ready"** sends the words as speech instead, using the assistant's voice; this needs the
 [EchoLocal integration](/start/integration/).
+
+On an Echo Show, **Intercom → Broadcast to all** is live: hold **Hold to talk** and the other devices
+play your voice as you speak. The page lists who hears you. Tap **Done** when you're finished. A
+device within earshot can echo. Devices on an older version are left out until they're updated.
 
 A device receiving one plays a chime, then the message; an Echo Show also shows who it's from.
 Broadcasts don't play during a call or while an alarm rings. Turn **Receive broadcasts** off to stop
@@ -98,3 +103,100 @@ Assistant:
 
 The **Call** and **Call with** sensors in Home Assistant show the call in progress.
 
+
+## Kiosk Satellite
+
+Call tablets and other devices running [Kiosk Satellite](https://kiosksatellite.com) on your network,
+and take their calls, with audio or video. The Echo Dot takes audio only.
+This is off by default. While it's off, the device doesn't look for kiosks or announce itself to
+them.
+
+<Steps>
+
+1. On the kiosk, open **Settings → Intercom** and turn on **Enable intercom**. Its remote admin has to
+   be on too.
+
+2. On the device, open **Settings → Connected services → Intercom → Kiosk Satellite** and turn on
+   **Kiosk Satellite calls**. On the Echo Dot, use its [web page](/use/web/)
+   or Home Assistant. It makes an **Intercom key** if it has none.
+
+3. Give both the same key. Copy the device's from its [web page](/use/web/), where the eye button
+   shows it, and paste it on the kiosk under **Change key**. Or paste the kiosk's key into
+   **Intercom key** on the device. A key is at least 16 characters.
+
+</Steps>
+
+Kiosks then appear in **Intercom** with your other devices. One that can't be called right now stays
+in the list with the reason:
+
+| Status | Meaning |
+|---|---|
+| **Different key** | The two keys don't match |
+| **Intercom off** | The intercom is off on the kiosk |
+| **Do not disturb** | The kiosk isn't taking calls |
+| **Not answering** | The kiosk can't be reached |
+
+To call from a kiosk, swipe right from the left edge of its screen to open **Quick Controls**, then
+tap **Intercom**.
+
+- **No picture from the kiosk:** turn on **Enable camera** in the kiosk's camera settings. It's off by
+  default. Then answer with **Video**.
+- **No sound from the kiosk:** its **Talk mode** starts as **Push to talk**, which only sends while
+  **Hold to talk** is held. **Hands free** keeps its microphone on.
+- **Encryption** follows the kiosk's **Encrypt communications** setting. There's nothing to set on the
+  device.
+- **Auto-answer** and the [home key](#home-key) don't apply to kiosks: their calls always ring.
+- **Announcements:** a [broadcast](#broadcasts) from the device also plays on the kiosks that are
+  ready, and **Announce to all** on a kiosk plays here. To take them, **Receive broadcasts** and
+  **Incoming calls** both have to be on.
+
+## Calling from outside your home
+
+Calls from a dashboard also work away from home, from any browser or phone that can open your Home
+Assistant over HTTPS. The call itself doesn't go through Home Assistant: sound and video go
+straight between the two ends when both networks allow it. Many home routers and mobile networks
+don't, and those calls need a relay, called a TURN server. Without one, a call can ring and be
+answered, then end with **Couldn't connect from this network**.
+
+Update the device and the EchoLocal integration, then set up one of these. Nothing needs
+changing on the device or your router, unless you run your own server at home.
+
+| Relay | Set up |
+|---|---|
+| **Home Assistant Cloud** | Nothing. The subscription includes a relay |
+| **Cloudflare** | A free account and two values to copy, [below](#cloudflare) |
+| **Your own TURN server** | Its address and login, [below](#your-own-turn-server) |
+
+Calls stay encrypted between the browser and the device; a relay can't see or hear them.
+
+<Aside type="caution">
+**Auto-answer** also answers calls from outside your home. Turn it off, or choose who it answers,
+on any device where you wouldn't want that.
+</Aside>
+
+### Cloudflare
+
+Cloudflare's relay is free for the first 1,000 GB each month. It isn't part of Cloudflare Tunnel, and
+works with or without one.
+
+<Steps>
+
+1. In the Cloudflare dashboard, open [**Realtime → TURN Server**](https://dash.cloudflare.com/?to=/:account/realtime/turn)
+   and create a TURN app. An SFU app doesn't work here.
+
+2. Copy its **Turn Token ID** and **API Token**. The token is shown only once.
+
+3. In Home Assistant, open **Settings → Devices & services → EchoLocal → Configure → Cloudflare
+   TURN**, paste both and submit. Home Assistant checks them with Cloudflare.
+
+4. Close and reopen the Home Assistant app, turn off Wi‑Fi, and call.
+
+</Steps>
+
+### Your own TURN server
+
+Under **Settings → Devices & services → EchoLocal → Configure → TURN server**, enter its addresses,
+such as `turn:turn.example.com:3478`, and its username and password. Every Home Assistant user
+receives this login, so don't reuse a password. Servers already listed under
+[`web_rtc`](https://www.home-assistant.io/integrations/web_rtc/) in Home Assistant's configuration
+are used too.

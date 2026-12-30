@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 // Package assistantconfig owns local wake selection shared by device and web.
 package assistantconfig

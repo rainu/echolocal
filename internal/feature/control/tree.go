@@ -2,13 +2,14 @@ package control
 
 import (
 	"fmt"
-	"log/slog"
 
 	"github.com/spf13/cobra"
 
 	harness "github.com/ygelfand/libcountertop/pkg/runtime/control"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/alarmcmd"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/blecmd"
+	"github.com/ygelfand/libcountertop/pkg/runtime/control/btcmd"
+	"github.com/ygelfand/libcountertop/pkg/runtime/control/castcmd"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/firmwarecmd"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/i2ccmd"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/mixercmd"
@@ -17,8 +18,9 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/timercmd"
 	"github.com/ygelfand/libcountertop/pkg/runtime/control/voiceprintcmd"
 
-	"github.com/ygelfand/echolocal/internal/android/prop"
+	"github.com/ygelfand/echolocal/internal/feature/a2dp"
 	"github.com/ygelfand/echolocal/internal/feature/alarm"
+	"github.com/ygelfand/echolocal/internal/feature/chromecast"
 	"github.com/ygelfand/echolocal/internal/feature/discovery"
 	"github.com/ygelfand/echolocal/internal/feature/firmware"
 	"github.com/ygelfand/echolocal/internal/feature/media"
@@ -48,9 +50,11 @@ func (c *Control) tree() *cobra.Command {
 	t.Top(setCommand())
 	t.Top(firmwarecmd.Command(firmware.Get))
 	t.Top(blecmd.Command(ble.Get()))
+	t.Top(btcmd.Command(a2dp.Get(), "echolocal"))
 	t.Top(netcmd.Command(layout.WifiIface))
 	talkCommands(t)
 	t.Top(timercmd.Command(timer.Get))
+	t.Top(castcmd.Command(castPage(), func() castcmd.Groups { return chromecast.Get() }))
 	showing(t)
 	return t.Root()
 }
@@ -64,18 +68,9 @@ func telling() []*cobra.Command {
 		Args:      cobra.MaximumNArgs(1),
 		ValidArgs: []string{"debug", "info", "warn", "error"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			level, err := harness.LogLevel(&logging.Log.Level, args)
+			level, err := harness.LogLevel(logging.Levels, args)
 			if err != nil {
 				return err
-			}
-			if len(args) == 1 {
-				priority := "I"
-				if logging.Log.Level.Level() < slog.LevelInfo {
-					priority = "D"
-				}
-				if err := prop.Set("log.tag."+layout.LogTag, priority); err != nil {
-					return err
-				}
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), level)
 			return nil

@@ -1,4 +1,4 @@
-//go:build !board_biscuit
+//go:build !noscreen
 
 // Package filepicker presents the shared touch-menu file/directory picker.
 package filepicker
